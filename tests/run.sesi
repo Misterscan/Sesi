@@ -1,20 +1,22 @@
 allow "helpers/safe" in as safe
 
 fn runTest(testPath) {
-    // Encode the filename so the shell passes it through unchanged.
-    let encodedPath = js("process.stdout.write(Buffer.from(process.argv[2]).toString('hex'))", [testPath])
-    let launcher = "
-        const testPath = Buffer.from(process.argv[1], 'hex').toString();
-        const result = require('node:child_process').spawnSync(process.execPath, ['--import', 'tsx', testPath], {
+    return js("
+        const { execFileSync } = require('node:child_process');
+        const runtime = require('node:process');
+        const nodeArgs = ['--import', 'tsx', process.argv[2]];
+        let executable = runtime.execPath;
+        if (runtime.pkg) {
+            // pkg redirects a bare 'node' command to the Sesi executable.
+            executable = runtime.platform === 'win32' ? 'node.exe' : 'env';
+            if (executable === 'env') nodeArgs.unshift('node');
+        }
+        const output = execFileSync(executable, nodeArgs, {
             env: { ...process.env, SESI_SAFE_MODE: 'true', SESI_LOCAL_FS: 'false' },
-            stdio: 'inherit',
+            encoding: 'utf8',
         });
-        if (result.error) throw result.error;
-        if (result.signal) console.error('Test terminated by ' + result.signal);
-        process.exitCode = result.status ?? 1;
-    "
-    let command = swap(swap(launcher, "\r", ""), "\n", " ")
-    return exec("node -e \"" + command + "\" " + encodedPath)
+        process.stdout.write(output);
+    ", [testPath])
 }
 
 /**
