@@ -49,6 +49,7 @@ These helpers return CSS color strings you can pass to SVG shapes or raster draw
 | `Draw.rgba(r, g, b, a = 1)` | Creates an RGBA color. RGB uses 0–255; alpha is clamped to 0–1. |
 | `Draw.channel(n)` | Encodes a numeric component as two lowercase hex digits, clamping to 0–255 and flooring fractional values. For example, `Draw.channel(128)` returns `"80"`. |
 | `Draw.blend(a, b, t = 0.5)` | Interpolates two colors, including alpha, and returns an RGBA string. `t` is clamped to 0–1: `0` selects `a`, `1` selects `b`. |
+| `Draw.palette_ramp(t, stops)` | Samples sorted `[position, color]` pairs. It blends between neighboring stops, uses the nearest endpoint color outside the range, and returns `"transparent"` for an empty palette. |
 
 `blend` accepts the same colors as `Draw.pixel`: supported named colors, hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`), and CSS `rgb(...)` or `rgba(...)` strings. Use `channel` to build hex strings: `"#" + Draw.channel(r) + Draw.channel(g) + Draw.channel(b)`.
 
@@ -64,32 +65,36 @@ Draw.rect(0, 0, 120, 80, mixed)
 Draw.save_svg("mixed-color.svg", 120, 80)
 ```
 
-Raster pixels store the supplied alpha. A later pixel call at the same position replaces the earlier color; use `blend` explicitly when you want to mix colors.
+Raster pixels store the supplied alpha. A later pixel call at the same position replaces the earlier color. For source-over compositing, call `Draw.rgba_over(front, back)` with two `[r, g, b, a]` arrays. Use 0–255 for RGB and 0–1 for alpha. It returns an unrounded RGBA array, which you can pass component by component to `Draw.rgba` before painting the pixel.
 
 ---
 
-## Procedural Textures — `Draw.noise` and `Draw.fractal`
+## Procedural Textures
 
 These functions return numeric samples in [0, 1]. Use the samples to choose colors or control shape placement.
 
 ```
 Draw.noise(x, y = 0, seed = 0)
 Draw.fractal(x, y = 0, octaves = 4, persistence = 0.5, lacunarity = 2, seed = 0)
+Draw.warped_noise(x, y, strength, seed)
 ```
 
 `noise` produces smooth 2D value noise. The same coordinates and seed always produce the same sample, including at negative coordinates. Sample fractional coordinates, such as `x / 16`, to get gradual variation between neighboring pixels.
 
 `fractal` combines several noise layers and normalizes the result. `octaves` must be an integer from 1–32. `persistence` controls how strongly later layers contribute and must be in [0, 1]. `lacunarity` multiplies the coordinates between layers and must be positive. Each layer uses `seed + layer_index`, starting at zero. All numeric arguments must be finite.
 
+`warped_noise` offsets the coordinates with seeded noise before sampling four-octave fractal noise. Increase `strength` to bend texture features more. At zero strength it samples the original coordinates with `seed + 2`.
+
 ```sesi
 allow "std/draw" in as Draw
 allow "std/math" in as Math
 
+let terrain = [[0, "#16324f"], [0.45, "#40705a"], [1, "#b7e4c7"]]
 for y = 0 to 64 {
   for x = 0 to 64 {
-    let sample = Draw.fractal(x / 16, y / 16, 4, 0.5, 2, 42)
+    let sample = Draw.warped_noise(x / 16, y / 16, 2, 42)
     let t = Math.clamp(Math.lerp(-0.1, 1.1, sample))
-    Draw.pixel(x, y, Draw.blend("#16324f", "#b7e4c7", t))
+    Draw.pixel(x, y, Draw.palette_ramp(t, terrain))
   }
 }
 Draw.save_png("terrain.png", 64, 64)
@@ -102,8 +107,48 @@ The `std/math` helpers are useful for procedural drawing:
 | `Math.clamp(value, min = 0, max = 1)` | Bounds a finite number to the inclusive range; requires `min <= max`. |
 | `Math.lerp(a, b, t)` | Returns `(1 - t) * a + t * b`. Values of `t` outside 0–1 extrapolate. |
 | `Math.hash(value, seed = 0)` | Returns a deterministic hash of a number or string in [0, 1). The finite numeric seed is converted to a 32-bit integer. Useful for repeatable variation; not cryptographic. |
+| `Math.sq(x)` | Squares a number. |
+| `Math.frac(x)` | Returns `x - floor(x)`. For example, `Math.frac(-1.25)` returns `0.75`. |
+| `Math.rnd(x, y, s)` | Returns a repeatable pseudorandom value in [0, 1) for the given coordinates and seed `s`. |
+| `Math.clamp255(v)` | Floors a value and bounds it to 0–255. |
+| `Math.gauss(v)` | Returns the soft weight `exp(-v * v)`. It peaks at 1 when `v` is zero. |
+| `Math.mix(a, b, t)` | Interpolates two RGB arrays component by component and returns an unrounded RGB array. |
 
 For example, `Math.hash("tree-1", 42)` can provide a repeatable variation for a particular tree. See the [built-in function reference](../docs/BUILTINS.md#math-functions-stdmath) for more math functions.
+
+---
+
+## Shape Edges and Pixel Sampling
+
+Signed distances are negative inside a shape, zero at its edge, and positive outside.
+
+| Function | Description |
+| --- | --- |
+| `Draw.rounded_box_distance(x, y, half_w, half_h, radius)` | Measures the distance to a rounded rectangle centered at the local origin. Subtract the rectangle center from the sample coordinates first. The radius is clamped to the smaller half-extent. |
+| `Draw.capsule_distance(x, y, ax, ay, bx, by, radius)` | Measures the distance to a round-ended stroke between `[ax, ay]` and `[bx, by]`. Coincident endpoints give a circle. |
+| `Draw.edge_coverage(distance, width)` | Converts a signed distance to coverage in [0, 1]. Width 1 gives a one-pixel transition. A nonpositive width gives a hard edge. |
+| `Draw.supersample_rgb(x, y, sample)` | Calls a synchronous sampler at the four quarter-pixel offsets around the pixel center. The sampler returns an RGB array, and the helper averages those arrays into a CSS RGB string. |
+
+```sesi
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+fn sample_rounded_box(x, y) {
+  let distance = Draw.rounded_box_distance(x - 16, y - 16, 10, 6, 3)
+  let coverage = Draw.edge_coverage(distance, 1)
+  return Math.mix([18, 25, 38], [95, 190, 210], coverage)
+}
+
+let edge_color = Draw.supersample_rgb(26, 16, sample_rounded_box)
+Draw.pixel(26, 16, edge_color)
+show edge_color
+```
+
+## Camera Projection and Haze
+
+`Draw.project_camera(x, y, z, center_x, center_y, focal_px, near)` maps a camera-space point to `[screen_x, screen_y, z]`. Positive Z points forward and positive Y points up. The projected screen Y decreases as camera-space Y increases. Check for `null` before indexing the result, since points at or behind the near plane are clipped. The effective near plane is at least `0.000001`.
+
+`Draw.distance_haze(surface, haze, distance, density)` returns an RGBA string by blending the surface color toward the haze color. Greater distance or density gives more haze. Negative distance and density are treated as zero.
 
 ---
 
@@ -821,6 +866,8 @@ Draw.rgb(r, g, b)
 Draw.rgba(r, g, b, a = 1)
 Draw.channel(n)
 Draw.blend(a, b, t = 0.5)
+Draw.palette_ramp(t, stops)
+Draw.rgba_over(front, back)
 Draw.gradient(type, id, stops, options = {})
 Draw.style(cssText)
 Draw.raw(svgCode)
@@ -828,12 +875,27 @@ Draw.raw(svgCode)
 // Procedural samples (return numbers in [0, 1])
 Draw.noise(x, y = 0, seed = 0)
 Draw.fractal(x, y = 0, octaves = 4, persistence = 0.5, lacunarity = 2, seed = 0)
+Draw.warped_noise(x, y, strength, seed)
+
+// Shape edges, camera projection, and sampling
+Draw.rounded_box_distance(x, y, half_w, half_h, radius)
+Draw.capsule_distance(x, y, ax, ay, bx, by, radius)
+Draw.edge_coverage(distance, width)
+Draw.project_camera(x, y, z, center_x, center_y, focal_px, near)
+Draw.distance_haze(surface, haze, distance, density)
+Draw.supersample_rgb(x, y, sample)
 
 // Math helpers for procedural drawing
 allow "std/math" in as Math
 Math.clamp(value, min = 0, max = 1)
 Math.lerp(a, b, t)
 Math.hash(value, seed = 0)
+Math.sq(x)
+Math.frac(x)
+Math.rnd(x, y, s)
+Math.clamp255(v)
+Math.gauss(v)
+Math.mix(a, b, t)
 
 // Shapes (all accept optional custom attributes dictionary)
 Draw.rect(x, y, width, height, fill, options = {})

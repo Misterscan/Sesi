@@ -56,7 +56,7 @@ The generated installer files are written to `releases/`.
 
 **Migration is required for legacy syntax when upgrading to Sesi 1.8.5 or later.** That version replaced `print` with `show`, changed namespace imports from `in with Name` to `in as Name`, and removed `std/json` in favor of built-in JSON functions. If your scripts already use the current syntax, no migration is needed.
 
-Run [migrate.sesi](./migrate.sesi) with **Sesi 1.9.2 or later**, which provides the `to_json_str()` function used for compact JSON output. Download or copy the script into your workspace, then run it directly from that workspace:
+Run [migrate.sesi](./migrate.sesi) with **Sesi 1.9.3-beta or later**, which provides the `to_json_str()` function used for compact JSON output. Download or copy the script into your workspace, then run it directly from that workspace:
 
 ```bash
 # Review proposed changes without overwriting source files
@@ -280,7 +280,7 @@ Structured output allows you to extract structured data natively or via Reasonin
 ### Basic Structured Output
 
 ```sesi
-let rawJson = "{\"projectName\": \"Sesi\", \"version\": \"1.9.2\", \"status\": \"active\"}"
+let rawJson = "{\"projectName\": \"Sesi\", \"version\": \"1.9.3-beta\", \"status\": \"active\"}"
 let analysis = structured_output({projectName: string, version: string, status: string})(rawJson)
 show "Project: " analysis.projectName
 show "Version: " analysis.version

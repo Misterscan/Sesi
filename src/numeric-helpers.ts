@@ -18,6 +18,41 @@ export function createNumericHelpers() {
     return (1 - t) * a + t * b;
   }
 
+  function sq(x: number): number {
+    return finite(x, 'sq') ** 2;
+  }
+
+  function frac(x: number): number {
+    return finite(x, 'frac') - Math.floor(x);
+  }
+
+  function rnd(x: number, y: number, s: number): number {
+    finite(x, 'rnd'); finite(y, 'rnd'); finite(s, 'rnd');
+    return frac(Math.sin(x * 127.1 + y * 311.7 + s * 74.63) * 43758.5453);
+  }
+
+  function clamp255(v: number): number {
+    return Math.floor(clamp(finite(v, 'clamp255'), 0, 255));
+  }
+
+  function gauss(v: number): number {
+    finite(v, 'gauss');
+    return Math.exp(-(v * v));
+  }
+
+  function colorComponents(value: unknown, length: number, name: string): number[] {
+    if (!Array.isArray(value) || value.length !== length) {
+      throw new Error(`${name} expects color arrays with ${length} components`);
+    }
+    return Array.from(value, component => finite(component, name));
+  }
+
+  function mix(a: unknown, b: unknown, t: number): number[] {
+    const first = colorComponents(a, 3, 'mix');
+    const second = colorComponents(b, 3, 'mix');
+    return first.map((value, index) => lerp(value, second[index], t));
+  }
+
   /** FNV-1a over UTF-16 code units, normalized to [0, 1). Not cryptographic. */
   function hash(value: number | string, seed = 0): number {
     if (typeof value !== 'string') finite(value, 'hash');
@@ -60,5 +95,6 @@ export function createNumericHelpers() {
     }
     return total / weight;
   }
-  return { finite, clamp, lerp, hash, noise, fractal };
+  const mathHelpers = { clamp, lerp, hash, sq, frac, rnd, clamp255, gauss, mix };
+  return { mathHelpers, finite, clamp, lerp, hash, clamp255, colorComponents, noise, fractal };
 }

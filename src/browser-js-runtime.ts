@@ -423,8 +423,8 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
   let ui: ReturnType<typeof createBrowserUi> | undefined;
   const standard = (name: string): Record<string, any> => {
     if (name === 'std/math') {
-      const { clamp, lerp, hash } = numericFactory();
-      return { ...Object.fromEntries(Object.getOwnPropertyNames(Math).map(key => [key, property(Math, key)])), clamp, lerp, hash };
+      const { mathHelpers } = numericFactory();
+      return { ...Object.fromEntries(Object.getOwnPropertyNames(Math).map(key => [key, property(Math, key)])), ...mathHelpers };
     }
     if (name === 'std/time') return { now: Date.now, sleep: builtins.sleep };
     if (name === 'std/web' && uiFactory) return ui ??= uiFactory(fn => functionOrigins?.get(fn) ?? fn);

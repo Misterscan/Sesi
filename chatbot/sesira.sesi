@@ -151,7 +151,7 @@ try {
   expandedLibs = expandedLibs + "\n\n=== SESI MODULE: shell-automation (via sesi install Misterscan/shell-automation) ===\n" + (Safe.readFile("sesi_modules/shell-automation/index.sesi") || read("https://raw.githubusercontent.com/Misterscan/shell-automation/refs/heads/main/index.sesi"))
   expandedLibs = expandedLibs + "\n\n=== SESI MODULE: AutoWebpageDiagnostics (via sesi install Misterscan/AutoWebpageDiagnostics) ===\n" + (Safe.readFile("sesi_modules/AutoWebpageDiagnostics/main.sesi") || read("https://raw.githubusercontent.com/Misterscan/AutoWebpageDiagnostics/refs/heads/main/main.sesi"))
 } catch (e) { raise_error(e) }
-if !exists(".compacted_libs.sesi") {
+if !exists(".compacted_libs.sesi") || len(expandedLibs) != len(Safe.readFile(".compacted_libs.sesi")) {
   Safe.writeFile(".compacted_libs.sesi", expandedLibs) 
   sesi("helpers/sesi-minify.sesi", false, false, [".compacted_libs.sesi", ".compacted_libs.min.sesi"])
   rename(".compacted_libs.min.sesi", ".compacted_libs.sesi")

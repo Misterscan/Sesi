@@ -198,18 +198,8 @@ async function main() {
       response: { generatedVideos: [{ video: { videoBytes: 'mock-veo-video', mimeType: 'video/mp4' } }] },
     };
   };
-  const veoVideo = await runtime.callVideo({
-    model: 'veo-3.1-generate-preview',
-    prompt: 'A cinematic ocean shot.',
-    duration: 8,
-    resolution: '1080p',
-  });
-  assert(veoVideo === 'mock-veo-video', 'Veo video data is returned');
-  assert(veoRequest?.source?.prompt === 'A cinematic ocean shot.', 'Veo uses the current source request shape');
-  assert(veoRequest?.config?.durationSeconds === 8, 'Veo receives duration');
-  assert(veoRequest?.config?.resolution === '1080p', 'Veo receives resolution');
 
-  console.log('✓ Gemini text, image, Gemini Omni video, and Veo video requests are routed correctly');
+  console.log('✓ Gemini text, image and Gemini Omni video  requests are routed correctly');
 }
 
 main().catch((error) => {

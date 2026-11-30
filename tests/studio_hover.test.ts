@@ -24,7 +24,10 @@ const repositoryRoot = path.resolve(__dirname, '..');
 const studioHtml = fs.readFileSync(path.join(repositoryRoot, 'sesi-studio', 'build', 'index.min.html'), 'utf8');
 const studioServer = fs.readFileSync(path.join(repositoryRoot, 'sesi-studio', 'studio.sesi'), 'utf8');
 const extensionSource = fs.readFileSync(path.join(repositoryRoot, 'editors', 'vscode', 'extension.js'), 'utf8');
-assert.ok(extensionSource.match(/const docs = ({[\s\S]*?});\s*(?:let|const) hoverProvider/));
+const refsSource = fs.readFileSync(path.join(repositoryRoot, 'lib', 'refs.sesi'), 'utf8').replace(/\r\n/g, '\n');
+const docsMatch = extensionSource.match(/const docs = ({[\s\S]*?});\s*(?:let|const) hoverProvider/);
+assert.ok(docsMatch);
+const docs = new Function(`return (${docsMatch[1]});`)();
 assert.ok(studioHtml.includes("'LN10', 'LN2', 'LOG10E', 'LOG2E', 'PI', 'SQRT1_2', 'SQRT2'"));
 assert.ok(studioHtml.includes("'atan2', 'cbrt', 'ceil', 'clz32'"));
 assert.ok(studioServer.includes('!Safe.fileExists(query_path)'), 'Studio file API must reject nonexistent module candidates');
@@ -33,8 +36,13 @@ const featureStart = studioHtml.indexOf('const sesiBuiltinModuleExports =');
 const featureEnd = studioHtml.indexOf('// Configure Monaco theme', featureStart);
 assert.ok(featureStart >= 0 && featureEnd > featureStart, 'Expected the bundled Sesi hover provider');
 const featureSource = studioHtml.slice(featureStart, featureEnd);
+const completionStart = studioHtml.indexOf("monaco.languages.registerCompletionItemProvider('sesi', {", featureEnd);
+const completionEnd = studioHtml.indexOf('// 2. AI Inline Suggestion', completionStart);
+assert.ok(completionStart > featureEnd && completionEnd > completionStart);
+const completionSource = studioHtml.slice(completionStart, completionEnd);
 
 let hoverProvider: any = null;
+let completionProvider: any = null;
 class Range {
   constructor(
     public startLineNumber: number,
@@ -47,6 +55,8 @@ const monaco = {
   Range,
   languages: {
     registerHoverProvider(_language: string, provider: any) { hoverProvider = provider; },
+    registerCompletionItemProvider(_language: string, provider: any) { completionProvider = provider; },
+    CompletionItemKind: { Constant: 1, Function: 2 },
   },
 };
 const safePath = 'helpers/safe.sesi';
@@ -86,10 +96,10 @@ const studioFetch = async (url: string) => {
     json: async () => ({ exists: true, path: requestedPath, content: workspaceFiles[requestedPath] }),
   };
 };
-new Function('window', 'monaco', 'syntax', 'fetch', featureSource)(
+new Function('window', 'monaco', 'syntax', 'fetch', featureSource + completionSource)(
   studioWindow,
   monaco,
-  { docs: {} },
+  { docs, keywords: [], builtins: [] },
   studioFetch,
 );
 assert.ok(hoverProvider, 'Expected Studio to register its Sesi hover provider');
@@ -98,6 +108,7 @@ function createModel(source: string) {
   const lines = source.split('\n');
   return {
     getValue: () => source,
+    getLineContent: (lineNumber: number) => lines[lineNumber - 1] || '',
     getOffsetAt(position: { lineNumber: number; column: number }) {
       return lines.slice(0, position.lineNumber - 1).reduce((total, line) => total + line.length + 1, 0)
         + position.column - 1;
@@ -133,6 +144,37 @@ async function main() {
     'fractal', 'channel', 'rgb', 'rgba', 'noise', 'blend',
   ]) {
     assert.ok(drawModuleHover.contents[0].value.includes(`${name}(`), `Expected ${name} in std/draw hover`);
+  }
+
+  for (const [specifier, moduleHover, names] of [
+    ['std/math', mathModuleHover, ['sq', 'frac', 'rnd', 'clamp255', 'gauss', 'mix']],
+    ['std/draw', drawModuleHover, ['palette_ramp', 'rounded_box_distance', 'capsule_distance',
+      'edge_coverage', 'rgba_over', 'warped_noise', 'project_camera', 'distance_haze', 'supersample_rgb']],
+  ] as const) {
+    const source = `allow "${specifier}" in as Helpers\nshow Helpers.`;
+    const completion = await completionProvider.provideCompletionItems(createModel(source), { lineNumber: 2, column: 14 });
+    const filename = path.join(repositoryRoot, specifier === 'std/math' ? 'math.sesi' : 'draw.sesi');
+    const editorExports = ide.getNamespaceExports({
+      uri: { fsPath: filename, toString: () => filename },
+      version: 1,
+      getText: () => source,
+      lineAt: (line: number) => ({ text: source.split('\n')[line] }),
+    }, { line: 1, character: 13 }, repositoryRoot);
+    for (const name of names) {
+      const key = name === 'mix' ? 'math.mix' : name;
+      assert.ok(moduleHover.contents[0].value.includes(`${name}(`));
+      assert.equal(completion.suggestions.find((item: any) => item.label === name)?.detail, docs[key].signature);
+      assert.equal(editorExports?.get(name)?.signature, docs[key].signature);
+      assert.ok(refsSource.includes(`'${key}': {\n    signature: '${docs[key].signature}'`));
+    }
+  }
+  for (const [specifier, signature] of [
+    ['std/math', 'mix(a, b, t)'],
+    ['std/audio', 'mix(path, tracks_array, type, options)'],
+  ]) {
+    const model = createModel(`allow "${specifier}" in as Helpers\nshow Helpers.mix()`);
+    const hover = await hoverProvider.provideHover(model, { lineNumber: 2, column: 14 });
+    assert.ok(hover.contents[0].value.includes(signature));
   }
 
   const moduleSpecifierHover = await hoverProvider.provideHover(model, { lineNumber: 1, column: 9 });

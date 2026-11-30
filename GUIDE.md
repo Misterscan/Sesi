@@ -20,7 +20,7 @@ Sesi is a **clean, minimal, side-effect-oriented** scripting language. It is:
 ```sesi
 let name    = "Sesi"
 let retries: number = 3
-let version = 1.9.2
+let version = 1.9.3-beta
 let active  = true
 let missing         // null (uninitialized)
 ```
@@ -341,10 +341,10 @@ Sesi's unique string-composition primitive. Replaces template literals.
 
 ```sesi
 let name = "Ada"
-let ver  = "1.9.2"
+let ver  = "1.9.3-beta"
 
 prompt header {"Welcome to Sesi "ver". Hello, "name}
-// header = "Welcome to Sesi 1.9.2. Hello, Ada"
+// header = "Welcome to Sesi 1.9.3-beta. Hello, Ada"
 
 show header
 write_file("out.txt", header)
@@ -389,7 +389,7 @@ show "Hello, " + name + " version " + str(version)
 
 ```sesi
 export fn add(a, b) { return a + b }
-export let VERSION = "1.9.2"
+export let VERSION = "1.9.3-beta"
 ```
 
 ### Importing — `import` (named)
@@ -422,7 +422,7 @@ show Math.add(3, 4)
 
 | Module       | Common Alias | Description              |
 | ------------ | ------------ | ------------------------ |
-| `std/draw`   | `Draw`       | SVG vector drawing       |
+| `std/draw`   | `Draw`       | SVG and raster drawing   |
 | `std/db`     | `{db_open}`  | Embedded document DB     |
 | `std/audio`  | `Audio`      | Sound synthesis/playback |
 | `std/theory` | `Music`      | Music theory helpers     |
@@ -548,6 +548,35 @@ Draw.save_png(path, width, height, background?)
 ```
 
 Pixel calls write to a raster buffer, not the SVG. `pixel_grid` accepts array rows or compact string rows and expands each cell by `scale`. `save_png` encodes the buffer as a true RGBA PNG; the background defaults to transparent.
+
+### Scene Helpers
+
+| Function | Use |
+| --- | --- |
+| `Draw.palette_ramp(t, stops)` | Sample a palette of sorted `[position, color]` pairs and blend between stops. |
+| `Draw.rgba_over(front, back)` | Composite two `[r, g, b, a]` arrays, with RGB in 0–255 and alpha in 0–1. |
+| `Draw.warped_noise(x, y, strength, seed)` | Bend the sample coordinates before evaluating four-octave fractal noise. |
+| `Draw.rounded_box_distance(x, y, half_w, half_h, radius)` | Measure signed distance to a rounded rectangle centered at the local origin. |
+| `Draw.capsule_distance(x, y, ax, ay, bx, by, radius)` | Measure signed distance to a round-ended stroke between two points. |
+| `Draw.edge_coverage(distance, width)` | Turn signed distance into coverage in [0, 1]. Use width 1 for a one-pixel transition. |
+| `Draw.supersample_rgb(x, y, sample)` | Average four quarter-pixel samples from a synchronous function returning RGB arrays. Returns a CSS RGB string. |
+| `Draw.project_camera(x, y, z, center_x, center_y, focal_px, near)` | Project a camera-space point into `[screen_x, screen_y, z]`, or return `null` at or behind the near plane. |
+| `Draw.distance_haze(surface, haze, distance, density)` | Blend a surface color toward the haze color as viewing distance or density increases. |
+
+This example uses the projected depth to shade a point before placing it in the raster buffer.
+
+```sesi
+allow "std/draw" in as Draw
+
+let point = Draw.project_camera(2, 1, 8, 32, 32, 24, 0.1)
+if point != null {
+  let color = Draw.distance_haze("#f4a261", "#a8c9df", point[2], 0.12)
+  Draw.pixel(point[0], point[1], color)
+  show color
+}
+```
+
+See [SVG and Pixels](getting-started/SVG-AND-PIXELS.md#shape-edges-and-pixel-sampling) for a rounded edge sampling example.
 
 ### Layer Order
 
@@ -839,6 +868,20 @@ show Math.min(8, 3, 5)      // 3
 Constants: `E`, `LN10`, `LN2`, `LOG10E`, `LOG2E`, `PI`, `SQRT1_2`, `SQRT2`.
 
 Functions: `abs`, `acos`, `acosh`, `asin`, `asinh`, `atan`, `atanh`, `atan2`, `cbrt`, `ceil`, `clz32`, `cos`, `cosh`, `exp`, `expm1`, `floor`, `fround`, `hypot`, `imul`, `log`, `log1p`, `log2`, `log10`, `max`, `min`, `pow`, `random`, `round`, `sign`, `sin`, `sinh`, `sqrt`, `tan`, `tanh`, `trunc`.
+
+Sesi also provides helpers for interpolation, repeatable variation, and color calculations.
+
+| Function | Use |
+| --- | --- |
+| `Math.clamp(value, min = 0, max = 1)` | Bound a number to an inclusive range. |
+| `Math.lerp(a, b, t)` | Interpolate between two numbers. |
+| `Math.hash(value, seed = 0)` | Get a repeatable value in [0, 1) from a string or number and seed. |
+| `Math.sq(x)` | Square a number. |
+| `Math.frac(x)` | Get the fractional part as `x - floor(x)`. |
+| `Math.rnd(x, y, s)` | Get a repeatable pseudorandom value in [0, 1) from coordinates and seed `s`. |
+| `Math.clamp255(v)` | Floor a number and bound it to 0–255. |
+| `Math.gauss(v)` | Compute the Gaussian weight `exp(-v * v)`. |
+| `Math.mix(a, b, t)` | Interpolate two RGB arrays component by component. The result is an unrounded RGB array. |
 
 ### File I/O
 

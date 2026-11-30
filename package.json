@@ -1,11 +1,8 @@
 {
   "name": "@misterscan/sesi",
-  "version": "1.9.2",
+  "version": "1.9.3-beta",
   "description": "Sesi: A Concise, Legible Programming Language",
   "main": "dist/index.js",
-  "workspaces": [
-    "packages/sesi-game"
-  ],
   "bin": {
     "sesi": "bin/sesi.js"
   },
@@ -107,18 +104,18 @@
     "adm-zip": "0.6.1",
     "esbuild": "0.28.2",
     "html-to-text": "10.0.1",
-    "image-size": "2.1.0",
+    "image-size": "2.2.0",
     "js-tiktoken": "^1.0.21",
     "js-yaml": "5.5.0",
     "marked": "18.3.0",
-    "openai": "7.64.0",
+    "openai": "7.65.0",
     "playwright": "1.65.1",
     "turndown": "7.2.5",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "26.6.10",
+    "@types/node": "26.6.11",
     "@types/turndown": "^5.0.6",
     "globals": "17.14.0",
     "rcedit": "^5.0.2",

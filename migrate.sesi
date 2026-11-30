@@ -450,7 +450,7 @@ fn run_workspace_migration(options) {
       target_set = true
     }
   }
-  if !migrate { raise_error("MigrationError", "No action specified. Use 'run' to apply migrations.") }
+  if !migrate && !preview { raise_error("MigrationError", "No action specified. Use 'run' to apply migrations.") }
   if !exists(target) { raise_error("MigrationError", "Workspace or file does not exist: " + target) }
   let files = []
   collect_migration_files(target, files)

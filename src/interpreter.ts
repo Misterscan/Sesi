@@ -2443,13 +2443,17 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
     } else if (source === 'std/mpc') {
       return createMpcModule(this);
     } else if (source === 'std/math') {
-      const helpers = createNumericHelpers();
-      const mathHelpers: Record<string, Function> = { clamp: helpers.clamp, lerp: helpers.lerp, hash: helpers.hash };
-      for (const [name, params] of Object.entries({ clamp: ['value', 'min', 'max'], lerp: ['a', 'b', 't'], hash: ['value', 'seed'] })) {
+      const { mathHelpers } = createNumericHelpers();
+      const mathParams: Record<keyof typeof mathHelpers, string[]> = {
+        clamp: ['value', 'min', 'max'], lerp: ['a', 'b', 't'], hash: ['value', 'seed'],
+        sq: ['x'], frac: ['x'], rnd: ['x', 'y', 's'], clamp255: ['v'], gauss: ['v'], mix: ['a', 'b', 't'],
+      };
+      for (const name of Object.keys(mathParams) as (keyof typeof mathParams)[]) {
+        const call: Function = mathHelpers[name];
         exports.set(name, {
-          type: 'function', name, params: params.map(name => ({ name })),
+          type: 'function', name, params: mathParams[name].map(name => ({ name })),
           body: {} as any, closure: {} as any, isBuiltin: true,
-          builtin: (...args: RuntimeValue[]): RuntimeValue => mathHelpers[name](...args),
+          builtin: (...args: RuntimeValue[]): RuntimeValue => call(...args),
         });
       }
       const mathConstants: Record<string, number> = {
@@ -3702,7 +3706,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       });
       return exports;
     } else if (source === 'std/draw') {
-      const { finite, clamp, lerp, noise, fractal } = createNumericHelpers();
+      const { finite, clamp, lerp, clamp255, colorComponents, noise, fractal } = createNumericHelpers();
       let elements: string[] = [];
       let defs: string[] = [];
       let pixels = new Map<string, [number, number, number, number]>();
@@ -3763,24 +3767,122 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       const colorByte = (value: number): number => Math.round(clamp(finite(value, 'color'), 0, 255));
       const rgb = (r: number, g: number, b: number): string => `rgb(${colorByte(r)}, ${colorByte(g)}, ${colorByte(b)})`;
       const rgba = (r: number, g: number, b: number, a = 1): string => `rgba(${colorByte(r)}, ${colorByte(g)}, ${colorByte(b)}, ${clamp(a)})`;
+      const blend = (a: RuntimeValue, b: RuntimeValue, t = 0.5): string => {
+        const first = parsePixelColor(a), second = parsePixelColor(b);
+        const weight = clamp(t);
+        const channels = first.map((value, index) => lerp(value, second[index], weight));
+        return rgba(channels[0], channels[1], channels[2], channels[3] / 255);
+      };
+      const paletteRamp = (t: number, stops: RuntimeValue): string => {
+        finite(t, 'palette_ramp');
+        if (!Array.isArray(stops)) throw new Error('palette_ramp expects an array of [position, color] pairs');
+        let previous: { position: number; color: string } | undefined;
+        for (const stop of stops) {
+          if (!Array.isArray(stop) || stop.length !== 2 || typeof stop[1] !== 'string') {
+            throw new Error('palette_ramp expects [position, color] pairs');
+          }
+          const position = finite(stop[0], 'palette_ramp');
+          const color = stop[1];
+          if (t <= position) {
+            if (!previous) return color;
+            return blend(previous.color, color, (t - previous.position) / (position - previous.position));
+          }
+          previous = { position, color };
+        }
+        return previous?.color ?? 'transparent';
+      };
+      const roundedBoxDistance = (x: number, y: number, halfW: number, halfH: number, radius: number): number => {
+        [x, y, halfW, halfH, radius].forEach(value => finite(value, 'rounded_box_distance'));
+        const r = clamp(radius, 0, Math.min(halfW, halfH));
+        const qx = Math.abs(x) - halfW + r;
+        const qy = Math.abs(y) - halfH + r;
+        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+      };
+      const capsuleDistance = (x: number, y: number, ax: number, ay: number, bx: number, by: number, radius: number): number => {
+        [x, y, ax, ay, bx, by, radius].forEach(value => finite(value, 'capsule_distance'));
+        const vx = bx - ax, vy = by - ay;
+        const px = x - ax, py = y - ay;
+        const length = Math.hypot(vx, vy);
+        if (length === 0) return Math.hypot(px, py) - radius;
+        const ux = vx / length, uy = vy / length;
+        const along = clamp(px * ux + py * uy, 0, length);
+        return Math.hypot(px - along * ux, py - along * uy) - radius;
+      };
+      const edgeCoverage = (distance: number, width: number): number => {
+        finite(distance, 'edge_coverage'); finite(width, 'edge_coverage');
+        if (width <= 0) return distance <= 0 ? 1 : 0;
+        return Math.max(0, Math.min(1, 0.5 - distance / width));
+      };
+      const rgbaOver = (front: RuntimeValue, back: RuntimeValue): number[] => {
+        const [fr, fg, fb, fa] = colorComponents(front, 4, 'rgba_over');
+        const [br, bg, bb, ba] = colorComponents(back, 4, 'rgba_over');
+        const backWeight = ba * (1 - fa);
+        const alpha = fa + backWeight;
+        if (alpha <= 0) return [0, 0, 0, 0];
+        return [
+          (fr * fa + br * backWeight) / alpha,
+          (fg * fa + bg * backWeight) / alpha,
+          (fb * fa + bb * backWeight) / alpha,
+          alpha,
+        ];
+      };
+      const warpedNoise = (x: number, y: number, strength: number, seed: number): number => {
+        [x, y, strength, seed].forEach(value => finite(value, 'warped_noise'));
+        const dx = noise(x * 0.5 + 17, y * 0.5 - 31, seed) - 0.5;
+        const dy = noise(x * 0.5 - 23, y * 0.5 + 47, seed + 1) - 0.5;
+        return fractal(x + dx * strength, y + dy * strength, 4, 0.5, 2, seed + 2);
+      };
+      const projectCamera = (x: number, y: number, z: number, centerX: number, centerY: number, focalPx: number, near: number): number[] | null => {
+        [x, y, z, centerX, centerY, focalPx, near].forEach(value => finite(value, 'project_camera'));
+        if (z <= Math.max(near, 0.000001)) return null;
+        const scale = focalPx / z;
+        return [centerX + x * scale, centerY - y * scale, z];
+      };
+      const distanceHaze = (surface: RuntimeValue, haze: RuntimeValue, distance: number, density: number): string => {
+        finite(distance, 'distance_haze'); finite(density, 'distance_haze');
+        const weight = 1 - Math.exp(-Math.max(distance, 0) * Math.max(density, 0));
+        return blend(surface, haze, weight);
+      };
+      const supersampleRgb = async (x: number, y: number, sample: RuntimeValue): Promise<string> => {
+        finite(x, 'supersample_rgb'); finite(y, 'supersample_rgb');
+        if (!sample || typeof sample !== 'object' || !('type' in sample) || sample.type !== 'function') {
+          throw new Error('supersample_rgb expects a sampling function');
+        }
+        let red = 0, green = 0, blue = 0;
+        for (const dy of [-0.25, 0.25]) {
+          for (const dx of [-0.25, 0.25]) {
+            const value = await this.invokeNativeCallback(sample as RuntimeFunction, [x + dx, y + dy], true);
+            const [r, g, b] = colorComponents(value, 3, 'supersample_rgb');
+            red += r;
+            green += g;
+            blue += b;
+          }
+        }
+        return rgb(red * 0.25, green * 0.25, blue * 0.25);
+      };
       const drawHelpers: Record<string, { params: string[]; call: Function }> = {
         rgb: { params: ['r', 'g', 'b'], call: rgb },
         rgba: { params: ['r', 'g', 'b', 'a'], call: rgba },
         channel: { params: ['n'], call: (n: number) =>
-          Math.floor(clamp(finite(n, 'channel'), 0, 255)).toString(16).padStart(2, '0') },
-        blend: { params: ['a', 'b', 't'], call: (a: RuntimeValue, b: RuntimeValue, t = 0.5) => {
-          const first = parsePixelColor(a), second = parsePixelColor(b);
-          const channels = first.map((value, index) => lerp(value, second[index], clamp(t)));
-          return rgba(channels[0], channels[1], channels[2], channels[3] / 255);
-        } },
+          clamp255(finite(n, 'channel')).toString(16).padStart(2, '0') },
+        blend: { params: ['a', 'b', 't'], call: blend },
         noise: { params: ['x', 'y', 'seed'], call: noise },
         fractal: { params: ['x', 'y', 'octaves', 'persistence', 'lacunarity', 'seed'], call: fractal },
+        palette_ramp: { params: ['t', 'stops'], call: paletteRamp },
+        rounded_box_distance: { params: ['x', 'y', 'half_w', 'half_h', 'radius'], call: roundedBoxDistance },
+        capsule_distance: { params: ['x', 'y', 'ax', 'ay', 'bx', 'by', 'radius'], call: capsuleDistance },
+        edge_coverage: { params: ['distance', 'width'], call: edgeCoverage },
+        rgba_over: { params: ['front', 'back'], call: rgbaOver },
+        warped_noise: { params: ['x', 'y', 'strength', 'seed'], call: warpedNoise },
+        project_camera: { params: ['x', 'y', 'z', 'center_x', 'center_y', 'focal_px', 'near'], call: projectCamera },
+        distance_haze: { params: ['surface', 'haze', 'distance', 'density'], call: distanceHaze },
+        supersample_rgb: { params: ['x', 'y', 'sample'], call: supersampleRgb },
       };
       for (const [name, helper] of Object.entries(drawHelpers)) {
         exports.set(name, {
           type: 'function', name, params: helper.params.map(name => ({ name })),
           body: {} as any, closure: {} as any, isBuiltin: true,
-          builtin: (...args: RuntimeValue[]): RuntimeValue => helper.call(...args),
+          builtin: (...args: RuntimeValue[]): RuntimeValue | Promise<RuntimeValue> => helper.call(...args),
         });
       }
 

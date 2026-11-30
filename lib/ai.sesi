@@ -8,12 +8,12 @@ allow "helpers/html-minify" in with {minify_html}
 allow "helpers/safe" in as Safe
 allow "misc" in with {generateGitIgnore, getLines}
 allow "string" in with {toPascal, toKebab, substring}
-allow "timestamp" in with {formattedTime, localTime, getDate}
+allow "timestamp" in with {format_time, formattedTime, localTime, getDate}
 allow "refs" in as DOCS
 allow "ansi" in as TERM
 allow "usage" in with {track_model, track_structured_model, track_image}
 
-let _ = DOCS.getBUILTINS() + "\n" + DOCS.getAUDIO() + "\n" + DOCS.getSVG_PIXELS() + "\n" + DOCS.getVARIABLES() + "\n" + DOCS.getFUNCTIONS() + "\n" + DOCS.getMAKE() + "\n" + DOCS.getHOW_TO() + "\n" + DOCS.getGUIDE()
+let _ = DOCS.BUILTINS + "\n" + DOCS.getAUDIO() + "\n" + DOCS.getSVG_PIXELS() + "\n" + DOCS.getVARIABLES() + "\n" + DOCS.getFUNCTIONS() + "\n" + DOCS.getMAKE() + "\n" + DOCS.getGUIDE()
 /**
   Cleans an AI model response by extracting content from markdown code blocks or trimming raw text.
 
@@ -263,7 +263,7 @@ export fn askAboutIMG(imagePath: array<string>, promptText: string, useCache: bo
         r = track_model(promptText, {
                 model_name: "gpt-6-luna",
                 system: sys,
-                images: imagePath,
+                images: [imagePath],
                 cache: useCache
             }
         ) 
@@ -271,7 +271,7 @@ export fn askAboutIMG(imagePath: array<string>, promptText: string, useCache: bo
         r = track_model(promptText, {
                 model_name: "gemini-3.5-flash-lite",
                 system: sys,
-                images: imagePath,
+                images: [imagePath],
                 cache: useCache
             }
         )
@@ -613,15 +613,269 @@ If a field doesn't require an entry, simply leave it empty.",
   ```
 
   Notes:
-  - Attempts generation using the specified model first, defaulting to `gpt-6-luna` if none is provided.
+  - Attempts generation using the specified model first, defaulting to `gemini-3.5-flash-lite` if none is provided.
   - If `sesiGuide` is set to true, SESI references will be included in the prompt engineering process.
   - If generation fails, the original prompt text will be returned.
   - If `config` is set to true, the returned result will include configuration details and the cost of the request.
   - If `config` is set to false, only the improved prompt string will be returned.
 */
 export fn improvePrompt(promptText: string, maxTokens: number = 1024, sesiGuide: bool = false, modelName, config = false) -> any {
-    if !modelName { modelName = "gpt-6-luna" }
-    prompt promptEngineer {"You are an experienced prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent."}
+    let ai_terms = [
+        {
+            "word_or_phrase": "delve (into)",
+            "cluster": "Academic",
+            "replacement": "look at, examine"
+        },
+        {
+            "word_or_phrase": "underscore / underscores",
+            "cluster": "Academic",
+            "replacement": "point to, show"
+        },
+        {
+            "word_or_phrase": "showcase / showcasing",
+            "cluster": "Academic",
+            "replacement": "present, demonstrate"
+        },
+        {
+            "word_or_phrase": "intricate",
+            "cluster": "Academic",
+            "replacement": "complex, detailed"
+        },
+        {
+            "word_or_phrase": "meticulous",
+            "cluster": "Academic",
+            "replacement": "careful, thorough"
+        },
+        {
+            "word_or_phrase": "comprehensive",
+            "cluster": "Academic",
+            "replacement": "full, complete"
+        },
+        {
+            "word_or_phrase": "notably",
+            "cluster": "Academic",
+            "replacement": "in particular"
+        },
+        {
+            "word_or_phrase": "crucial",
+            "cluster": "Academic",
+            "replacement": "important, key"
+        },
+        {
+            "word_or_phrase": "pivotal",
+            "cluster": "Academic",
+            "replacement": "central, key"
+        },
+        {
+            "word_or_phrase": "realm",
+            "cluster": "Academic",
+            "replacement": "area, field"
+        },
+        {
+            "word_or_phrase": "lens / through the lens of",
+            "cluster": "Academic",
+            "replacement": "viewpoint; in terms of"
+        },
+        {
+            "word_or_phrase": "exhibited",
+            "cluster": "Academic",
+            "replacement": "showed"
+        },
+        {
+            "word_or_phrase": "multifaceted",
+            "cluster": "Academic",
+            "replacement": "many-sided"
+        },
+        {
+            "word_or_phrase": "encompasses",
+            "cluster": "Academic",
+            "replacement": "covers, includes"
+        },
+        {
+            "word_or_phrase": "facilitates",
+            "cluster": "Academic",
+            "replacement": "helps, allows"
+        },
+        {
+            "word_or_phrase": "elucidates",
+            "cluster": "Academic",
+            "replacement": "explains"
+        },
+        {
+            "word_or_phrase": "discernible",
+            "cluster": "Academic",
+            "replacement": "visible, clear"
+        },
+        {
+            "word_or_phrase": "underpinning",
+            "cluster": "Academic",
+            "replacement": "supporting"
+        },
+        {
+            "word_or_phrase": "insights",
+            "cluster": "Academic",
+            "replacement": "findings, points"
+        },
+        {
+            "word_or_phrase": "within",
+            "cluster": "Academic",
+            "replacement": "in"
+        },
+        {
+            "word_or_phrase": "across",
+            "cluster": "Academic",
+            "replacement": "in, throughout"
+        },
+        {
+            "word_or_phrase": "particularly",
+            "cluster": "Academic",
+            "replacement": "especially"
+        },
+        {
+            "word_or_phrase": "noteworthy",
+            "cluster": "Academic",
+            "replacement": "worth mentioning"
+        },
+        {
+            "word_or_phrase": "leverage",
+            "cluster": "Business",
+            "replacement": "use"
+        },
+        {
+            "word_or_phrase": "utilize",
+            "cluster": "Business",
+            "replacement": "use"
+        },
+        {
+            "word_or_phrase": "streamline",
+            "cluster": "Business",
+            "replacement": "simplify"
+        },
+        {
+            "word_or_phrase": "elevate",
+            "cluster": "Business",
+            "replacement": "improve, raise"
+        },
+        {
+            "word_or_phrase": "unlock",
+            "cluster": "Business",
+            "replacement": "open up, make possible"
+        },
+        {
+            "word_or_phrase": "seamlessly",
+            "cluster": "Business",
+            "replacement": "smoothly, without extra steps"
+        },
+        {
+            "word_or_phrase": "cutting-edge",
+            "cluster": "Business",
+            "replacement": "new, recent"
+        },
+        {
+            "word_or_phrase": "robust",
+            "cluster": "Business",
+            "replacement": "solid, reliable"
+        },
+        {
+            "word_or_phrase": "innovative",
+            "cluster": "Business",
+            "replacement": "new"
+        },
+        {
+            "word_or_phrase": "results-driven",
+            "cluster": "Business",
+            "replacement": "effective"
+        },
+        {
+            "word_or_phrase": "actionable",
+            "cluster": "Business",
+            "replacement": "usable, practical"
+        },
+        {
+            "word_or_phrase": "groundbreaking",
+            "cluster": "Business",
+            "replacement": "new, original"
+        },
+        {
+            "word_or_phrase": "transformative",
+            "cluster": "Business",
+            "replacement": "significant, major"
+        },
+        {
+            "word_or_phrase": "state-of-the-art",
+            "cluster": "Business",
+            "replacement": "latest, newest"
+        },
+        {
+            "word_or_phrase": "additionally",
+            "cluster": "Transitional",
+            "replacement": "also, and"
+        },
+        {
+            "word_or_phrase": "furthermore",
+            "cluster": "Transitional",
+            "replacement": "also, and"
+        },
+        {
+            "word_or_phrase": "moreover",
+            "cluster": "Transitional",
+            "replacement": "also"
+        },
+        {
+            "word_or_phrase": "in order to",
+            "cluster": "Transitional",
+            "replacement": "to"
+        },
+        {
+            "word_or_phrase": "due to the fact that",
+            "cluster": "Transitional",
+            "replacement": "because"
+        },
+        {
+            "word_or_phrase": "a wide range of",
+            "cluster": "Transitional",
+            "replacement": "several, or the actual number"
+        },
+        {
+            "word_or_phrase": "today's fast-paced world",
+            "cluster": "Hedge / closer",
+            "replacement": "name the actual year or field"
+        },
+        {
+            "word_or_phrase": "notable works include",
+            "cluster": "Hedge / closer",
+            "replacement": "name the two or three that matter"
+        },
+        {
+            "word_or_phrase": "aims to explore",
+            "cluster": "Hedge / closer",
+            "replacement": "examines, tests"
+        },
+        {
+            "word_or_phrase": "it is worth noting",
+            "cluster": "Hedge / closer",
+            "replacement": "state the fact directly"
+        },
+        {
+            "word_or_phrase": "plays a vital role in",
+            "cluster": "Hedge / closer",
+            "replacement": "matters to, shapes"
+        },
+        {
+            "word_or_phrase": "serves as a testament to",
+            "cluster": "Hedge / closer",
+            "replacement": "shows, proves"
+        },
+        {
+            "word_or_phrase": "boasts",
+            "cluster": "Hedge / closer",
+            "replacement": "has, includes"
+        }
+    ]
+    let exclude = []
+    for term in ai_terms { exclude | push("Instead of saying`" + term.word_or_phrase + "`, try working with `" + term.replacement + "` or similar alternatives") }
+    if !modelName { modelName = "gemini-3.5-flash-lite" }
+    prompt promptEngineer {"You are an experienced prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent.\nSuggested replacements:\n" exclude | join("\n")}
     if sesiGuide { promptEngineer = "# SESI REFERENCES:\n" + _ + "\n" + promptEngineer }
     prompt improve {"Enhance the following prompt: "promptText"\nReturn only the improved prompt without any additional explanations or comments."}
     let resp = ""
@@ -701,7 +955,7 @@ Extract:
             {
                 model_name: "gpt-6-luna",
                 system: metadata,
-                images: imageRef,
+                images: [imageRef],
                 max_tokens: 1024,
                 response: "full"
             }
@@ -714,7 +968,7 @@ Extract:
             {
                 model_name: "gemini-3.5-flash-lite",
                 system: metadata,
-                images: imageRef,
+                images: [imageRef],
                 max_tokens: 1024,
                 response: "full"
             }
@@ -3307,8 +3561,9 @@ export fn debugSesi(content: string, config = false) -> any {
   ```
 
   Notes:
-  - The function uses the "gpt-6.1-terra" model to verify and patch the Sesi code, falling back to the "gemini-4-argon" model if necessary.
+  - The function uses the "gpt-6.1-terra" model to verify and patch the Sesi code, falling back to the "gemini-4-hydrogen" model if necessary.
   - It relies on the "verify" and "view" tools to identify and understand issues in the Sesi file.
+  - *11/29/2026*: Updated `verify` to attempt execution of the Sesi code to catch runtime errors. Update your configuration to prevent multiple runs if already performing Sesi execution within your own workflows.
   - The function will attempt to patch the file in place using the specified model and configuration, creating a backup.
   - If the file could not be patched, the function will return `None`.
   - The `config` parameter allows users to obtain detailed information about the patching process, including the configuration used, cost, duration, and complete log.
@@ -3334,7 +3589,18 @@ export fn patchSesi(file: string, modelChoice: string = "gemini", config = false
         if output | is_null { output = "No output generated." }
         if output == "" { output = "No errors found." }
         Safe.log("tmp.sesi.chk", output)
-        return read_file(tmp)
+        if output | contains("Expected") || output | contains("EOF") || output | contains("Unexpected") || output | contains("Error") || output | contains("null") || output | contains("not found") || output | contains("Unsupported") || output == "No output generated." {
+            return read_file(tmp)
+        } else {
+            let tryExec = ""
+            try { let start = time(); tryExec = sesi(file); let end = time(); let duration = format_time(end - start); show "Execution duration:" duration }
+            catch {
+                Safe.log("tmp.sesi.chk", tryExec)
+                return read_file(tmp)
+            }
+            Safe.log("tmp.sesi.chk", tryExec)
+            return read_file(tmp)
+        }
     }
     // Reads the content of the specified Sesi file.
     //
@@ -3352,24 +3618,21 @@ export fn patchSesi(file: string, modelChoice: string = "gemini", config = false
     }
 
     fn write(code: string) {
-        TERM.info("Writing to " + file + ".patched")
-        let written = Safe.write(file + ".patched", code)
-        TERM.info(written)
         let backup = ".backup/" + time() + "_" + file
+        if !exists(".backup") { Safe.makeDir(".backup") }
+        Safe.new(backup, Safe.read(file))
         TERM.info("Backup file saved to " + backup)
-        if exists(file + ".patched") {
-            archive(file, backup)
-            rename(backup, file)
-            TERM.success("File patched successfully.\n")
-        } else {
-            TERM.error("Failed to create patched file.\n")
-        }
+        TERM.info("Writing to " + file)
+        let written = Safe.write(file, code)
+        TERM.info(written)
+        if exists(file) { TERM.success("File patched successfully.\n") }
+        else { TERM.error("Failed to create patched file.\n") }
         return written
     }
 
     define_tool("verify", check, "Verifies the correctness of a Sesi file by checking for errors and issues.")
     define_tool("view", read, "Reads the content of a Sesi file.")
-    define_tool("write_code", write, "Write the corrected Sesi code patch file and save to disk.")
+    define_tool("write_code", write, "Write the corrected Sesi code file and save to disk.")
 
     let s = ""
     let i = _ + "\n\nYou are an expert in verifying Sesi code for correctness and identifying errors."
@@ -3377,7 +3640,7 @@ export fn patchSesi(file: string, modelChoice: string = "gemini", config = false
 Use the check tool to check the correctness of the Sesi file: "file"
 Call verify exactly once. If it reports errors or issues, call view exactly once to inspect the file.
 Do not call verify or view again.
-Use the write_code tool to save the corrected code to a patch file.
+Use the write_code tool to save the corrected code to disk.
 Otherwise, return 'No issues found!' exactly.
 Do not provide any explanations or commentary."}
 
@@ -3390,7 +3653,7 @@ Do not provide any explanations or commentary."}
                     max_tool_calls: 7,
                     thinking: "medium",
                     cache: false,
-                    max_tokens: 10000,
+                    max_tokens: 15000,
                     response: "full"
                 }
             )
@@ -3398,26 +3661,26 @@ Do not provide any explanations or commentary."}
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             s = track_model("Proceed.", {
-                    model_name: "gemini-4-argon",
+                    model_name: "gemini-4-hydrogen",
                     system: patcher,
                     tools: [check, read, write],
                     max_tool_calls: 7,
                     thinking: "low",
                     cache: false,
-                    max_tokens: 10000,
+                    max_tokens: 20000,
                     response: "full"
                 }
             )
         }
     } else {
         s = track_model("Proceed.", {
-            model_name: "gemini-4-argon",
+            model_name: "gemini-4-hydrogen",
             system: patcher,
             tools: [check, read, write],
             max_tool_calls: 7,
             thinking: "low",
             cache: false,
-            max_tokens: 10000,
+            max_tokens: 20000,
             response: "full"
         })
     }

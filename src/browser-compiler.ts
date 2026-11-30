@@ -34,6 +34,18 @@ function transformJavaScript(code: string, options: TransformOptions): Transform
     fs.chmodSync(executable, 0o700);
     process.env.ESBUILD_BINARY_PATH = executable;
     process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
+
+    if (process.platform === 'win32') {
+      // A persistent esbuild worker keeps the extracted executable locked at exit.
+      const workerThreads = process.env.ESBUILD_WORKER_THREADS;
+      process.env.ESBUILD_WORKER_THREADS = '0';
+      try {
+        return require('esbuild').transformSync(code, options);
+      } finally {
+        if (workerThreads === undefined) delete process.env.ESBUILD_WORKER_THREADS;
+        else process.env.ESBUILD_WORKER_THREADS = workerThreads;
+      }
+    }
   }
   // Preserve esbuild's module layout and load it after configuring its binary.
   return require('esbuild').transformSync(code, options);

@@ -215,7 +215,10 @@ Web.app("#app", {routes: [{path: "/issues/:id", component: Issue}], layout: Layo
       if (route.request().url().endsWith('/issue-board.js')) {
         return route.fulfill({ path: board.javascript, contentType: 'text/javascript' });
       }
-      return route.fulfill({ path: path.join(example, 'index.html'), contentType: 'text/html' });
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><div id="app"></div><script type="module" src="/issue-board.js"></script>',
+      });
     });
     await page.goto('http://sesi-ui.test/');
     const search = page.getByRole('searchbox', { name: 'Filter issues' });

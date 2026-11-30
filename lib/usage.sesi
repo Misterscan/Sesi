@@ -8,26 +8,15 @@
   - Model calls and cost reporting depend on the configured runtime and provider.
 */
 allow "std/time" in with {format}
+allow "timestamp" in as ts
+
+fn format_time(ms) { return ts.format_time(ms) }
 
 fn show_cost(display = true) {
   let cost = "$" + model_usage().total_cost_usd + " USD"
   if contains(cost, "null") { cost = cost | swap("$null USD", "N/A") }
   if display { show "Cost for this run:" cost }
   return cost
-}
-
-fn format_time(ms) {
-  if ms <= 0 { return "0s" }
-  let r = floor(ms/1000)
-  if r < 0 { r = 0 }
-  let h = floor(r/3600)
-  let m = floor((r%3600)/60)
-  let s = r%60
-  let p = []
-  if h > 0 { prompt label {h "h"} push(p, label) }
-  if m > 0 { prompt label {m "m"} push(p, label) }
-  if s > 0 { prompt label {s "s"} push(p, label) }
-  return join(p, " ")
 }
 
 /**
@@ -199,7 +188,7 @@ export fn track_model(request: string, config: object) -> object {
     if key == "audio" && !is_string(config[key]) { raise_error("InvalidConfig", "audio must be a string.") }
     if key == "thinking" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "thinking must be a string.") }
-      if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinking must be one of: low, medium, high.") }
+      if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinking must be one of: " + join(thinking_values, ", ") + ".") }
     }
     if key == "max_tokens" && !is_number(config[key]) { raise_error("InvalidConfig", "max_tokens must be a number.") }
     if key == "images" && !is_array(config[key]) { raise_error("InvalidConfig", "images must be an array.") }
@@ -287,7 +276,7 @@ export fn track_structured_model(request: string, schema: object, config: object
     }
     if key == "thinking" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "thinking must be a string.") }
-      if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinking must be one of: low, medium, high.") }
+      if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinking must be one of: " + join(thinking_values, ", ") + ".") }
     }
     if key == "max_tokens" && !is_number(config[key]) { raise_error("InvalidConfig", "max_tokens must be a number.") }
     if key == "audio" && !is_array(config[key]) { raise_error("InvalidConfig", "audio must be an array.") }
@@ -400,7 +389,7 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
     if key == "background" { if !is_string(config[key]) { raise_error("InvalidConfig", "background must be a string.") } }
     if key == "thinking" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "thinking must be a string.") }
-      for value in thinking_values { if config[key] != value { raise_error("InvalidConfig", "thinking must be one of 'low', 'medium', 'high'.") } }
+      if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinking must be one of: " + join(thinking_values, ", ") + ".") }
     }
     if key == "system" { if !is_string(config[key]) { raise_error("InvalidConfig", "system must be a string.") } }
     if key == "response" { if !is_string(config[key]) { raise_error("InvalidConfig", "response must be a string.") } }

@@ -1,15 +1,24 @@
 allow "std/draw" in as Draw
 
-// Draw every character supported by Draw.pixel_text() at a large enough
-// scale to inspect the individual 5x7 bitmap cells.
 let output = "temp/dev/pixel-text-characters.png"; make_dir("temp/dev/")
 let foreground = "#f8fafc"
+let txtColor = "#0a45ac"
+let fonts = ['classic', 'bubble', 'impact', 'sans', 'light', 'serif', 'mono', 'script', 'comic', 'marker', 'wide', 'italic', 'outline']
+let rowHeight = 100
+let w = 800
+let h = len(fonts) * rowHeight
+fn draw_characters(x, y, font) {
+  Draw.pixel_text(x, y, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", txtColor, 3, font)
+  Draw.pixel_text(x, y + 28, "abcdefghijklmnopqrstuvwxyz", txtColor, 3, font)
+  Draw.pixel_text(x, y + 56, "0123456789", txtColor, 3, font)
+  Draw.pixel_text(x + 198, y + 56, "- +!?.,:;()@#_", txtColor, 3, font)
+}
 
 Draw.clear()
-Draw.pixel_text(8, 8, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", foreground, 3)
-Draw.pixel_text(8, 36, "abcdefghijklmnopqrstuvwxyz", foreground, 3)
-Draw.pixel_text(8, 64, "0123456789", "#67e8f9", 3)
-Draw.pixel_text(206, 64, "- +!?.,:;()@#_", "#fbbf24", 3)
-
-Draw.save_png(output, 484, 93, "#0f172a")
+for font in fonts {
+  let y = 8 + index_of(fonts, font) * rowHeight
+  draw_characters(8, y, font)
+  Draw.pixel_text(540, y, font, "#475569", 2, "mono")
+}
+Draw.save_png(output, w, h, foreground)
 show("Pixel text character sheet: " + output)

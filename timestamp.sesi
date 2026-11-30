@@ -1,6 +1,20 @@
 allow "std/time" in with {
   now, format
 }
+/** Formats a duration in milliseconds into a human-readable string. */
+export fn format_time(ms) {
+  if ms <= 0 { return "0s" }
+  let r = floor(ms/1000)
+  if r < 0 { r = 0 }
+  let h = floor(r/3600)
+  let m = floor((r%3600)/60)
+  let s = r%60
+  let p = []
+  if h > 0 { prompt label {h "h"} push(p, label) }
+  if m > 0 { prompt label {m "m"} push(p, label) }
+  if s > 0 { prompt label {s "s"} push(p, label) }
+  return join(p, " ")
+}
 
 /** Resolve friendly date-style aliases to standard styles. */
 fn resolveDateStyle(dateStyle: string) -> string {

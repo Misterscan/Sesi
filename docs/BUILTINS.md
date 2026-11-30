@@ -632,8 +632,8 @@ Converts all alphabetic characters in a string to uppercase.
 to_upper("hello")      // "HELLO"
 "hello" | to_upper
 
-to_upper("Sesi V1.9.2")  // "SESI V1.9.2"
-"Sesi V1.9.2" | to_upper
+to_upper("Sesi V1.9.3-beta")  // "SESI V1.9.3-beta"
+"Sesi V1.9.3-beta" | to_upper
 ```
 
 **Returns**: `string` or `null` if not a string
@@ -648,8 +648,8 @@ Converts all alphabetic characters in a string to lowercase.
 to_lower("SESI")      // "sesi"
 "SESI" | to_lower
 
-to_lower("Sesi V1.9.2")  // "sesi v1.9.2"
-"Sesi V1.9.2" | to_lower
+to_lower("Sesi V1.9.3-beta")  // "sesi v1.9.3-beta"
+"Sesi V1.9.3-beta" | to_lower
 ```
 
 **Returns**: `string` or `null` if not a string
@@ -1946,8 +1946,12 @@ seq.render_midi("beat.mid")
 | `rgba(r, g, b, a = 1)` | Returns a CSS `rgba(...)` string. Alpha is clamped to 0–1. |
 | `channel(n)` | Encodes a numeric color component as two lowercase hex digits. Clamps to 0–255, then floors: `channel(15.9)` returns `"0f"`. Build a hex color with `"#" + channel(r) + channel(g) + channel(b)`. |
 | `blend(a, b, t = 0.5)` | Interpolates two colors, including alpha, and returns a CSS RGBA string. `t` is clamped to 0–1. |
+| `palette_ramp(t, stops)` | Samples an array of `[position, color]` pairs sorted by position. Interpolates with `blend` between stops, uses the endpoint colors outside the range, and returns `"transparent"` for an empty palette. |
+| `rgba_over(front, back)` | Composites straight-alpha `[r, g, b, a]` arrays with RGB in 0–255 and alpha in 0–1. Returns an unrounded RGBA array. |
+| `distance_haze(surface, haze, distance, density)` | Blends a surface color toward the haze color with weight `1 - exp(-distance * density)`. Negative distance and density are treated as zero. |
 | `noise(x, y = 0, seed = 0)` | Returns deterministic smooth 2D value noise in [0, 1]. Negative coordinates are supported. |
 | `fractal(x, y = 0, octaves = 4, persistence = 0.5, lacunarity = 2, seed = 0)` | Returns normalized layered value noise in [0, 1]. Octaves must be an integer from 1–32, persistence 0–1, and lacunarity positive. Each octave uses `seed + octave`. |
+| `warped_noise(x, y, strength, seed)` | Offsets the coordinates with seeded noise and samples four-octave fractal noise. Zero strength samples the original coordinates with `seed + 2`. |
 
 Numeric arguments must be finite numbers. Color helpers work with both vector shapes and pixel drawing. Noise helpers return samples; draw them using the existing drawing primitives:
 
@@ -1961,6 +1965,18 @@ for y = 0 to 64 {
 }
 Draw.save_png("terrain.png", 64, 64)
 ```
+
+### Geometry and sampling helpers
+
+| Function | Behavior |
+| --- | --- |
+| `rounded_box_distance(x, y, half_w, half_h, radius)` | Returns the signed distance to a rounded rectangle centered at the local origin. The radius is clamped to the smaller half-extent. |
+| `capsule_distance(x, y, ax, ay, bx, by, radius)` | Returns the signed distance to a round-ended stroke from `[ax, ay]` to `[bx, by]`. Coincident endpoints give the distance to a circle of the given radius. |
+| `edge_coverage(distance, width)` | Converts a signed distance to coverage in [0, 1]. A positive width gives a linear transition centered on the edge. A nonpositive width gives full coverage for distances at or below zero. |
+| `project_camera(x, y, z, center_x, center_y, focal_px, near)` | Projects a camera-space point with positive Z forward and positive Y up. Returns `[screen_x, screen_y, z]`, or `null` at or behind the near plane. The near plane is at least `0.000001`. |
+| `supersample_rgb(x, y, sample)` | Calls a synchronous `sample(x, y)` function returning RGB arrays at the four quarter-pixel offsets around the pixel center. Returns the average as a CSS RGB string. |
+
+Signed distances are negative inside a shape and positive outside.
 
 The `std/draw` module provides APIs for SVG graphics and raster pixel drawing.
 
@@ -3142,6 +3158,12 @@ Sesi also provides these helpers:
 | `clamp(value, min = 0, max = 1)` | Bounds a finite number to the inclusive range. Throws if `min > max`. |
 | `lerp(a, b, t)` | Linear interpolation, `(1 - t) * a + t * b`. Values of `t` outside 0–1 extrapolate. |
 | `hash(value, seed = 0)` | Deterministic numeric or string hash in [0, 1). Uses FNV-1a over UTF-16 code units followed by integer mixing. The finite numeric seed is converted to a 32-bit integer. This is not a cryptographic hash. |
+| `sq(x)` | Returns the square of a number. |
+| `frac(x)` | Returns `x - floor(x)`, including for negative inputs. |
+| `rnd(x, y, s)` | Returns a deterministic pseudorandom sample in [0, 1) for the given coordinates and seed `s`. |
+| `clamp255(v)` | Floors a value and bounds it to 0–255. |
+| `gauss(v)` | Returns the Gaussian weight `exp(-v * v)`. |
+| `mix(a, b, t)` | Linearly interpolates two RGB arrays component by component and returns an unrounded RGB array. |
 
 All numeric arguments must be finite. For example, `Math.clamp(300, 0, 255)` returns `255`, and `Math.lerp(10, 20, 0.25)` returns `12.5`.
 
@@ -3630,7 +3652,7 @@ JSON serialization and parsing are built in as `to_json(value)` for formatted ou
 ```sesi
 let original = {
   "project": "Sesi",
-  "version": "1.9.2"
+  "version": "1.9.3-beta"
 }
 let encoded = to_json(original)
 show from_json(encoded).project

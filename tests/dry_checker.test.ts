@@ -183,14 +183,15 @@ assert.ok(runDryRunSemanticChecks(`show 'let fake = 1'\nshow fake`).some(item =>
 assert.ok(runDryRunSemanticChecks(`fn demo() {\nlet unused = 1\nshow 'unused'\n}\ndemo()`).some(item => item.code === 'unused-symbol'));
 
 // Exercise file detection as well as in-memory analysis.
-const { scanLiteralModules } = require('../packages/sesi-game/index.cjs');
+const addonPath = path.resolve(__dirname, '..', 'packages', 'sesi-game', 'index.cjs');
+const addon = fs.existsSync(addonPath) ? require(addonPath) : undefined;
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'sesi-module-detection-'));
 const entry = path.join(temporary, 'entry.sesi');
 const dependency = path.join(temporary, 'metadata.sesi');
 function detect(text: string): boolean {
   fs.writeFileSync(entry, text);
   const result = sourceGraphUsesGame(entry);
-  assert.equal(scanLiteralModules(entry), result, 'add-on and core should agree');
+  if (addon) assert.equal(addon.scanLiteralModules(entry), result, `add-on and core should agree for ${text}`);
   return result;
 }
 try {

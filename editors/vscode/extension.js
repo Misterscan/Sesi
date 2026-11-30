@@ -12,9 +12,38 @@ const SESI_MATH_FUNCTION_SIGNATURES = {
     log1p: 'log1p(x)', log2: 'log2(x)', log10: 'log10(x)', max: 'max(...values)', min: 'min(...values)',
     pow: 'pow(x, y)', random: 'random()', round: 'round(x)', sign: 'sign(x)', sin: 'sin(x)',
     sinh: 'sinh(x)', sqrt: 'sqrt(x)', tan: 'tan(x)', tanh: 'tanh(x)', trunc: 'trunc(x)',
-    clamp: 'clamp(value, min = 0, max = 1)', lerp: 'lerp(a, b, t)', hash: 'hash(value, seed = 0)'
+    clamp: 'clamp(value, min = 0, max = 1)', lerp: 'lerp(a, b, t)', hash: 'hash(value, seed = 0)',
+    sq: 'sq(x)', frac: 'frac(x)', rnd: 'rnd(x, y, s)',
+    clamp255: 'clamp255(v)', gauss: 'gauss(v)', mix: 'mix(a, b, t)'
 };
 const SESI_MATH_FUNCTIONS = Object.keys(SESI_MATH_FUNCTION_SIGNATURES);
+const SESI_DRAW_FUNCTION_SIGNATURES = [
+    'rgb(r, g, b)', 'rgba(r, g, b, a = 1)', 'channel(n)',
+    'blend(a, b, t = 0.5)', 'noise(x, y = 0, seed = 0)',
+    'fractal(x, y = 0, octaves = 4, persistence = 0.5, lacunarity = 2, seed = 0)',
+    'palette_ramp(t, stops)', 'rounded_box_distance(x, y, half_w, half_h, radius)',
+    'capsule_distance(x, y, ax, ay, bx, by, radius)', 'edge_coverage(distance, width)', 'rgba_over(front, back)',
+    'warped_noise(x, y, strength, seed)', 'project_camera(x, y, z, center_x, center_y, focal_px, near)',
+    'distance_haze(surface, haze, distance, density)', 'supersample_rgb(x, y, sample)',
+    'clear()', 'circle(x, y, r, fill, options?)', 'rect(x, y, w, h, fill, options?)',
+    'pixel(x, y, color)', 'pixel_grid(grid, palette, scale?, x?, y?)',
+    'pixel_rect(x, y, w, h, color, filled?)', 'pixel_circle(cx, cy, r, color, filled?)',
+    'pixel_line(x1, y1, x2, y2, color)', 'pixel_ellipse(cx, cy, rx, ry, color, filled?)',
+    'pixel_polygon(points, color, filled?)', 'pixel_path(d, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
+    'pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled?)',
+    'pixel_ring(cx, cy, radius, thickness, color)', 'pixel_arc(cx, cy, radius, startAngle, endAngle, color)',
+    'pixel_bezier(x1, y1, cx, cy, x2, y2, color)', 'pixel_text(x, y, text, color, scale?, font?)',
+    'line(x1, y1, x2, y2, color, options?)', 'text(x, y, text, size, color, options?)',
+    'ellipse(cx, cy, rx, ry, fill, options?)', 'polygon(points, fill, options?)',
+    'path(d, fill, options?)', 'gradient(type, id, stops, options?)',
+    'style(cssText)', 'raw(svgCode)',
+    'render(w, h)', 'save_svg(path, w, h)', 'save_png(path, w, h, background?)'
+];
+const SESI_MATH_EXPORTS = new Map([
+    ...SESI_MATH_CONSTANTS.map(name => [name, { signature: `${name} (number)`, constant: true }]),
+    ...Object.entries(SESI_MATH_FUNCTION_SIGNATURES).map(([name, signature]) => [name, { signature }]),
+]);
+const SESI_DRAW_EXPORTS = new Map(SESI_DRAW_FUNCTION_SIGNATURES.map(signature => [signature.split('(')[0], { signature }]));
 const SESI_WEB_EXPORTS = new Map(Object.entries({
     element: { signature: 'element(tag, props = null, children = [])', description: 'Describe an HTML element with attributes, event handlers, and child views.', example: 'Web.element("h1", {}, ["Weather"])' },
     child: { signature: 'child(component, props = null, key = null)', description: 'Describe a nested component. A stable sibling key preserves its state when the list reorders.', example: 'Web.child(IssueCard, {issue: issue}, issue.id)' },
@@ -1987,6 +2016,8 @@ function getNamespaceExports(document, position, workspaceRoot) {
     const token = getIdentifierTokenAtPosition(tokens, { line: position.line, character: member.index });
     const imported = getNamespaceImportAtToken(tokens, tokenScopes, token);
     if (imported?.specifier === 'std/web') return SESI_WEB_EXPORTS;
+    if (imported?.specifier === 'std/math') return SESI_MATH_EXPORTS;
+    if (imported?.specifier === 'std/draw') return SESI_DRAW_EXPORTS;
     if (!imported) return null;
     const resolved = resolveSesiModule(imported.specifier, document.uri.fsPath, workspaceRoot);
     if (!resolved || resolved.type !== 'local') return null;
@@ -2914,6 +2945,60 @@ function activate(context) {
             description: 'Interpolates two colors, including alpha, and returns a CSS RGBA color. The interpolation factor is clamped to 0–1.',
             example: 'allow "std/draw" in as Draw\nshow Draw.blend("red", "blue", 0.5)'
         },
+        'palette_ramp': {
+            signature: 'palette_ramp(t, stops)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Samples sorted [position, color] stops and blends between them. An empty palette returns transparent.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.palette_ramp(0.25, [[0, "black"], [1, "white"]])'
+        },
+        'rounded_box_distance': {
+            signature: 'rounded_box_distance(x, y, half_w, half_h, radius)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Returns the signed distance to a rounded rectangle centered at the local origin. The radius is clamped to the smaller half-extent.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.rounded_box_distance(0, 0, 5, 3, 2)'
+        },
+        'capsule_distance': {
+            signature: 'capsule_distance(x, y, ax, ay, bx, by, radius)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Returns the signed distance to a round-ended stroke. Coincident endpoints give a circle of the same radius.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.capsule_distance(2, 0, 0, 0, 4, 0, 1)'
+        },
+        'edge_coverage': {
+            signature: 'edge_coverage(distance, width)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Converts a signed distance to coverage from 0 to 1. A nonpositive width gives a hard edge.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.edge_coverage(0.25, 1)'
+        },
+        'rgba_over': {
+            signature: 'rgba_over(front, back)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Composites straight-alpha RGBA arrays and returns an unrounded RGBA array. RGB uses 0–255 and alpha uses 0–1.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.rgba_over([255, 0, 0, 0.5], [0, 0, 255, 1])'
+        },
+        'warped_noise': {
+            signature: 'warped_noise(x, y, strength, seed)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Offsets the coordinates with seeded noise and samples four-octave fractal noise.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.warped_noise(0.2, 0.4, 2, 42)'
+        },
+        'project_camera': {
+            signature: 'project_camera(x, y, z, center_x, center_y, focal_px, near)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Projects a camera-space point with positive Z forward and positive Y up. Returns [screen_x, screen_y, z] or null at or behind the near plane.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.project_camera(1, 2, 4, 10, 20, 8, 1)'
+        },
+        'distance_haze': {
+            signature: 'distance_haze(surface, haze, distance, density)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Blends a surface toward the haze color with exponential weighting. Negative distance and density are treated as zero.',
+            example: 'allow "std/draw" in as Draw\nshow Draw.distance_haze("red", "white", 20, 0.05)'
+        },
+        'supersample_rgb': {
+            signature: 'supersample_rgb(x, y, sample)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Averages four quarter-pixel samples and returns a CSS RGB color. The synchronous sampler returns an RGB array.',
+            example: 'allow "std/draw" in as Draw\nfn sample(x, y) { return [x * 20, y * 20, 0] }\nshow Draw.supersample_rgb(3, 5, sample)'
+        },
         'clamp': {
             signature: 'clamp(value, min = 0, max = 1)',
             source: 'Math Standard Library (std/math)',
@@ -2931,6 +3016,42 @@ function activate(context) {
             source: 'Math Standard Library (std/math)',
             description: 'Returns a deterministic hash of a number or string in [0, 1). The seed is a finite number converted to a 32-bit integer. Not cryptographic.',
             example: 'allow "std/math" in as Math\nshow Math.hash("hello", 42)'
+        },
+        'sq': {
+            signature: 'sq(x)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Returns the square of a number.',
+            example: 'allow "std/math" in as Math\nshow Math.sq(-3)'
+        },
+        'frac': {
+            signature: 'frac(x)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Returns x minus its floor, including for negative inputs.',
+            example: 'allow "std/math" in as Math\nshow Math.frac(-1.25)'
+        },
+        'rnd': {
+            signature: 'rnd(x, y, s)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Returns a deterministic pseudorandom sample in [0, 1) for the given coordinates and seed.',
+            example: 'allow "std/math" in as Math\nshow Math.rnd(1, -2, 42)'
+        },
+        'clamp255': {
+            signature: 'clamp255(v)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Floors a value and bounds it to 0–255.',
+            example: 'allow "std/math" in as Math\nshow Math.clamp255(127.9)'
+        },
+        'gauss': {
+            signature: 'gauss(v)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Returns the Gaussian weight exp(-v * v).',
+            example: 'allow "std/math" in as Math\nshow Math.gauss(0.5)'
+        },
+        'math.mix': {
+            signature: 'mix(a, b, t)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Linearly interpolates two RGB arrays and returns an unrounded RGB array.',
+            example: 'allow "std/math" in as Math\nshow Math.mix([0, 10, 20], [11, 20, 33], 0.5)'
         },
         'clear': {
             signature: 'clear()',
@@ -3411,7 +3532,7 @@ function activate(context) {
         }
     }
     for (const [name, signature] of Object.entries(SESI_MATH_FUNCTION_SIGNATURES)) {
-        if (!docs[name]) {
+        if (!docs[`math.${name}`] && !docs[name]) {
             const exampleArgs = name === 'random'
                 ? ''
                 : ['atan2', 'imul', 'pow'].includes(name)
@@ -3484,24 +3605,7 @@ function activate(context) {
                             'std/theory': [
                                 'chord(root, type)', 'scale(root, type)', 'transpose(notes, steps)', 'duration(min, sec)', 'bar(bars, bpm, beatsPerBar?)'
                             ],
-                            'std/draw': [
-                                'rgb(r, g, b)', 'rgba(r, g, b, a = 1)', 'channel(n)',
-                                'blend(a, b, t = 0.5)', 'noise(x, y = 0, seed = 0)',
-                                'fractal(x, y = 0, octaves = 4, persistence = 0.5, lacunarity = 2, seed = 0)',
-                                'clear()', 'circle(x, y, r, fill, options?)', 'rect(x, y, w, h, fill, options?)',
-                                'pixel(x, y, color)', 'pixel_grid(grid, palette, scale?, x?, y?)',
-                                'pixel_rect(x, y, w, h, color, filled?)', 'pixel_circle(cx, cy, r, color, filled?)',
-                                'pixel_line(x1, y1, x2, y2, color)', 'pixel_ellipse(cx, cy, rx, ry, color, filled?)',
-                                'pixel_polygon(points, color, filled?)', 'pixel_path(d, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
-                                'pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled?)',
-                                'pixel_ring(cx, cy, radius, thickness, color)', 'pixel_arc(cx, cy, radius, startAngle, endAngle, color)',
-                                'pixel_bezier(x1, y1, cx, cy, x2, y2, color)', 'pixel_text(x, y, text, color, scale?, font?)',
-                                'line(x1, y1, x2, y2, color, options?)', 'text(x, y, text, size, color, options?)',
-                                'ellipse(cx, cy, rx, ry, fill, options?)', 'polygon(points, fill, options?)',
-                                'path(d, fill, options?)', 'gradient(type, id, stops, options?)',
-                                'style(cssText)', 'raw(svgCode)',
-                                'render(w, h)', 'save_svg(path, w, h)', 'save_png(path, w, h, background?)'
-                            ],
+                            'std/draw': SESI_DRAW_FUNCTION_SIGNATURES,
                             'std/terminal': [
                                 'clear(mode?)', 'color(text, color)', 'style(text, styles)', 'background(text, color)',
                                 'rgb(text, red, green, blue)', 'rgbBackground(text, red, green, blue)',
@@ -3639,7 +3743,9 @@ function activate(context) {
             const webExport = importedSymbol?.specifier === 'std/web' && SESI_WEB_EXPORTS.get(importedSymbol.exportName);
             const item = webExport
                 ? { ...webExport, source: 'Frontend Framework (std/web)' }
-                : docs[importedSymbol?.kind === 'builtin' ? importedSymbol.exportName : word];
+                : importedSymbol?.kind === 'builtin'
+                    ? docs[`${importedSymbol.specifier.slice('std/'.length)}.${importedSymbol.exportName}`] || docs[importedSymbol.exportName]
+                    : docs[word];
             if (item) {
                 const markdown = new vscode.MarkdownString();
                 markdown.isTrusted = true;
@@ -3909,7 +4015,8 @@ function activate(context) {
             const namespaceExports = getNamespaceExports(document, position, workspaceRoot);
             if (namespaceExports) {
                 return [...namespaceExports].map(([name, metadata]) => {
-                    const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Method);
+                    const kind = metadata.constant ? vscode.CompletionItemKind.Constant : vscode.CompletionItemKind.Method;
+                    const item = new vscode.CompletionItem(name, kind);
                     item.detail = metadata.signature;
                     item.documentation = metadata.description;
                     return item;
