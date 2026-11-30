@@ -1,9 +1,9 @@
 {
   "name": "sesi-programming-lang",
-  "version": "1.9.3",
+  "version": "1.9.3-beta",
   "dependencies": {
     "AutoWebpageDiagnostics": "Misterscan/AutoWebpageDiagnostics#v1.0.1",
-    "SesiDo": "Misterscan/SesiDo#v1.3.6",
+    "SesiDo": "Misterscan/SesiDo#v1.3.7-beta",
     "shell-automation": "Misterscan/shell-automation#v1.0.7",
     "math": "Misterscan/math#v1.0.3",
     "SesiraAPI": "Misterscan/SesiraAPI#v1.0.4"

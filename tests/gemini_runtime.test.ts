@@ -199,7 +199,28 @@ async function main() {
     };
   };
 
-  console.log('✓ Gemini text, image and Gemini Omni video  requests are routed correctly');
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sesi-gemini-cache-'));
+  try {
+    runtime.getCacheFile = () => path.join(cacheDir, 'cache.json');
+    const request = { model: 'gemini-3.6-flash', prompt: 'Return a cached response.' };
+    let providerCalls = 0;
+    const generateContent = runtime._client.models.generateContent;
+    runtime._client.models.generateContent = async (request: unknown) => {
+      providerCalls++;
+      return generateContent(request);
+    };
+    const fresh = await runtime.callModel(request);
+    const cached = await runtime.callModel(request);
+    assert(cached.text === fresh.text && cached.cached === true, 'repeat calls serve the cached response');
+    assert(cached.usage?.inputTokens === 0 && cached.usage?.outputTokens === 0, 'cache hits report zero provider tokens');
+    assert(Number(providerCalls) === 1, 'a cache hit skips the provider');
+    await runtime.callModel({ ...request, cache: false });
+    assert(Number(providerCalls) === 2, 'cache: false bypasses the cache');
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+
+  console.log('✓ Gemini text, image and Gemini Omni video routing and caching');
 }
 
 main().catch((error) => {

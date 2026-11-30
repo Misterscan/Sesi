@@ -42,6 +42,7 @@
     "repl": "node bin/sesi.js",
     "dev": "dotenvx run -- npm run build --watch",
     "test": "node bin/sesi.js tests/run.sesi",
+    "test:integration": "node bin/sesi.js tests/run.sesi integration",
     "test:watch": "tsx watch tests/basic.test.ts",
     "test:game": "node scripts/run-game-tests.cjs",
     "sesi": "node bin/sesi.js",

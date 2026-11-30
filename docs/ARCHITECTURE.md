@@ -409,13 +409,11 @@ docs/
 
 tests/
 ├── basic.test.ts         # Core parsing & evaluation tests
-├── cache.test.ts         # Execution caching tests
+├── gemini_runtime.test.ts # Provider routing and caching tests
 ├── http.test.ts          # Web request builtins testing
 ├── module.test.ts        # Imports & module loading tests
-├── parallel.test.ts      # Concurrent execution tests
+├── runtime_controls.test.ts # Execution controls and concurrent requests
 ├── security.test.ts      # Sandbox & guardrail tests
-├── test-gemini.ts        # Base model integration test
-├── test-gemini2.ts       # Extended model integration test
 └── workflow.test.ts      # Complex sequence workflows tests
 ```
 

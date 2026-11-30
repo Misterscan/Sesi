@@ -18,24 +18,26 @@ fn runTest(testPath) {
 }
 
 /**
-  Run all test files in the "tests/" directory.
-  
-  This script searches for all ".ts" test files in the "tests/" directory and executes them.
+  Run the default or integration suite from the "tests/" directory.
+
+  Integration tests launch a browser or open a local HTTP server.
   If any test fails, the script will stop and report the failure.
 */
-fn runTests() {
+fn runTests(integration) {
     let testsDir = "tests/"
     let directoryEntries = safe.getFiles(testsDir)
     let testFiles = []
 
     for file in directoryEntries {
-        if ends_with(file, ".ts") {
+        // The desktop smoke test has its own setup and cleanup in scripts/run-game-tests.cjs.
+        let integrationTest = file == "browser_ui.test.ts" || file == "icons.test.ts" || file == "http.test.ts"
+        if ends_with(file, ".test.ts") && integrationTest == integration {
             push(testFiles, file)
         }
     }
 
     if len(testFiles) == 0 {
-        show "No .ts test files found in" testsDir
+        show "No matching test files found in" testsDir
         return false
     }
 
@@ -60,6 +62,7 @@ fn runTests() {
     return true
 }
 
-if !runTests() {
+let integration = len(args) > 0 && args[0] == "integration"
+if !runTests(integration) {
     raise_error("TestFailure", "Test suite failed.")
 }

@@ -115,42 +115,6 @@ let server = listen(3000, handle)
     assert.equal(image.headers.get('Content-Type'), 'image/png');
     assert.equal(await image.text(), 'PNG');
 
-    // The Cover Art app is a local integration fixture excluded from the repository.
-    const coverRoot = path.resolve(__dirname, '..', 'cover_art');
-    const coverEntry = path.join(coverRoot, 'server.sesi');
-    if (!fs.existsSync(coverEntry)) {
-      console.log('Browser server build tests passed (Cover Art integration skipped: cover_art/server.sesi is missing)');
-      return;
-    }
-
-    const cover = compileSesiForBrowser(coverEntry, path.join(folder, 'cover.js'));
-    assert.ok(cover.credentials.includes('SESI_X_API_SECRET'));
-    const picture = 'data:image/png;base64,' + Buffer.from('PNG' + 'x'.repeat(80)).toString('base64');
-    const app = await startWorker(cover, (async (url: string, options: any) => {
-      assert.match(url, /retrorenderer.*gemini/);
-      assert.equal(options.headers['X-API-Secret'], 'runtime-only');
-      const payload = JSON.parse(options.body);
-      assert.equal(payload.action, 'generateImages');
-      assert.equal(payload.aspectRatio, '1:1');
-      return new Response(JSON.stringify({ imageUrls: [picture] }));
-    }) as typeof fetch);
-    await app.configure({ SESI_X_API_SECRET: 'runtime-only' });
-    assert.match(await (await app.request('/apps/')).text(), /Cover Art Generator/);
-    assert.equal((await app.request('/health')).status, 200);
-    const profiles: any = await (await app.request('/api/profiles')).json();
-    assert.ok(profiles.some((profile: any) => profile.id === 'UNDERGROUND'));
-    const art = await app.request('/api/cover-art', { method: 'POST', body: JSON.stringify({
-      albumName: 'Demo', artistName: 'Artist', genre: 'Jazz', profile_id: 'UNDERGROUND',
-    }) });
-    assert.equal(art.status, 200, await art.clone().text());
-    const result: any = await art.json();
-    assert.equal(result.base64, picture);
-    assert.ok(app.files.has('cover_art/covers/Demo_UNDERGROUND.png'));
-    const sample = await app.request('/sample/1');
-    assert.equal(sample.status, 200);
-    assert.equal(sample.headers.get('Content-Type'), 'image/png');
-    assert.deepEqual(Buffer.from(await sample.arrayBuffer()), fs.readFileSync(path.join(coverRoot, 'covers', 'INFINITE_UNDERGROUND.png')));
-    assert.equal((await app.request('/api/cover-art', { method: 'POST', body: '{}' })).status, 400);
     console.log('Browser server build tests passed');
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 }

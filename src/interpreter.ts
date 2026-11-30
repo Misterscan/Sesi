@@ -56,7 +56,6 @@ import { imageSize } from 'image-size';
 import yaml from 'js-yaml';
 import { marked } from 'marked';
 import TurndownService from 'turndown';
-import sharp from 'sharp';
 import { estimateTokenCost } from './token-pricing';
 import { SesiProfiler, formatProfileReport } from './profiler';
 import { getRuntimeProperty, setRuntimeProperty } from './native-object';
@@ -65,6 +64,36 @@ import { createMpcModule } from './mpc';
 import type { Chunk } from './chunk';
 import { documentationSummary, normalizeDocumentation } from './documentation';
 import { desugarMakeStatement } from './make';
+
+function getSharp(): typeof import('sharp') {
+  // Core Text can fail to load fallback fonts in headless macOS processes.
+  if (process.platform === 'darwin') {
+    const env = process.env;
+    env.PANGOCAIRO_BACKEND ??= 'fontconfig';
+    if (env.PANGOCAIRO_BACKEND === 'fontconfig' && env.FONTCONFIG_FILE === undefined && env.FONTCONFIG_PATH === undefined) {
+      // Sharp's bundled Fontconfig and Homebrew can use different cache versions.
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sesi-fontconfig-'));
+      process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
+      const config = path.join(directory, 'fonts.conf');
+      const cache = path.join(directory, 'cache').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      fs.writeFileSync(config, `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/System/Library/Fonts</dir>
+  <dir>/System/Library/Fonts/Supplemental</dir>
+  <dir>/Library/Fonts</dir>
+  <dir>~/Library/Fonts</dir>
+  <dir>/System/Library/AssetsV2/com_apple_MobileAsset_Font8</dir>
+  <cachedir>${cache}</cachedir>
+  <alias><family>sans-serif</family><prefer><family>Helvetica</family></prefer></alias>
+  <alias><family>serif</family><prefer><family>Times</family></prefer></alias>
+  <alias><family>monospace</family><prefer><family>Menlo</family></prefer></alias>
+</fontconfig>`);
+      env.FONTCONFIG_FILE = config;
+    }
+  }
+  return require('sharp');
+}
 
 interface PixelPathSubpath {
   points: Array<[number, number]>;
@@ -4323,7 +4352,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           + `font-size="${fontSize}" font-weight="${spec.weight}" letter-spacing="${letterSpacing}" xml:space="preserve" style="white-space:pre" ${attributes.join(' ')}>`
           + lines.map((line, index) => `<tspan x="${padding}" y="${padding + fontSize + index * lineHeight}">${escapeSvgText(line)}</tspan>`).join('')
           + '</text></svg>';
-        const { data, info } = await sharp(Buffer.from(svg))
+        const { data, info } = await getSharp()(Buffer.from(svg))
           .ensureAlpha()
           .raw()
           .toBuffer({ resolveWithObject: true });
@@ -6092,7 +6121,7 @@ function findInstalledChromiumExecutable(): string | null {
 }
 
 async function rasterizeSvgWithSharp(inputPath: string, outputPath: string, outputType: string): Promise<void> {
-  const pipeline = sharp(inputPath, { density: 144 });
+  const pipeline = getSharp()(inputPath, { density: 144 });
   if (outputType === 'png') {
     await pipeline.png().toFile(outputPath);
   } else {

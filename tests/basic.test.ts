@@ -19,10 +19,12 @@ async function runTest(name: string, source: string, expected?: any, options?: {
     const parser = new Parser(tokens);
     const program = parser.parse();
     const interpreter = new Interpreter(undefined, options);
+    if (parser.errors.length > 0) throw new Error(parser.errors.join('\n'));
     await interpreter.interpret(program);
     console.log(`✓ ${name}`);
   } catch (error: any) {
     console.error(`✗ ${name}: ${error.stack || error.message}`);
+    process.exitCode = 1;
   }
 }
 
@@ -303,7 +305,7 @@ if rendered != "Remix:1:1:generated_by_retrorender.png" { raise_error("Assertion
   try {
     await runTest(
       'Sesi builtin compile-only mode',
-      'let result = sesi("tests/.sesi_check_only_fixture.sesi", true, true)\nif result != "✓ Syntax and Compilation valid" { raise_error("AssertionError", "unexpected check-only result") }',
+      'let result = sesi("tests/.sesi_check_only_fixture.sesi", true, true)\nif result != "✓ Syntax, compilation, and semantic checks valid" { raise_error("AssertionError", "unexpected check-only result") }',
       undefined,
       { safeMode: false, allowLocalFs: true }
     );
@@ -485,7 +487,7 @@ if rendered != "Remix:1:1:generated_by_retrorender.png" { raise_error("Assertion
   // 8. video() AI generation form
   console.log('\n9. video() — AI generation syntax');
   try {
-    const expr = parseFirstExpr(`video("veo-3.1-generate-preview") {images: "first.png", ratio: "16:9", duration: 8} {"Animate this scene"}`) as VideoCallExpression;
+    const expr = parseFirstExpr(`video("gemini-omni-1.2-flash") {images: "first.png", ratio: "16:9"} {"Animate this scene"}`) as VideoCallExpression;
     assert('type is VideoCallExpression', expr.type === 'VideoCallExpression');
     assert('video images config is present', Boolean(expr.config?.images));
     assert('video ratio config is present', Boolean(expr.config?.ratio));
@@ -550,4 +552,7 @@ if rendered != "Remix:1:1:generated_by_retrorender.png" { raise_error("Assertion
   if (failed > 0) process.exit(1);
 }
 
-main().catch(console.error);
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
