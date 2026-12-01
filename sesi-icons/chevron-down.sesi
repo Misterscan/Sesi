@@ -1,0 +1,30 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M 4 8.5 L 6.5 6 L 12 11.5 L 17.5 6 L 20 8.5 L 12 16.5 Z",
+      "fill": "#dce5ea",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#dce5ea"
+}
+
+/**
+  ChevronDown icon, generated from chevron-down.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn ChevronDown(props = {}) {
+  return icon("chevron-down", "0 0 24 24", shapes, colors, props)
+}

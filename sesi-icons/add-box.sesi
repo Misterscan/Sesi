@@ -1,0 +1,43 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "rect",
+    "attributes": {
+      "x": "10",
+      "y": "10",
+      "width": "44",
+      "height": "44",
+      "fill": "#e5eef1",
+      "rx": "10",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M29 21 Q29 20 30 20 H34 Q35 20 35 21 V29 H43 Q44 29 44 30 V34 Q44 35 43 35 H35 V43 Q35 44 34 44 H30 Q29 44 29 43 V35 H21 Q20 35 20 34 V30 Q20 29 21 29 H29 Z",
+      "fill": "#c7dbe1",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e5eef1"
+}
+
+/**
+  AddBox icon, generated from add-box.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn AddBox(props = {}) {
+  return icon("add-box", "0 0 64 64", shapes, colors, props)
+}

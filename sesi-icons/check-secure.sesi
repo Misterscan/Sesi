@@ -1,0 +1,42 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M12 2.5 C14.5 4.2 17 4.8 19.5 5.1 L19.5 10.5 C19.5 15.3 16.7 18.8 12 21.3 C7.3 18.8 4.5 15.3 4.5 10.5 L4.5 5.1 C7 4.8 9.5 4.2 12 2.5 Z",
+      "fill": "#e8eef0",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M8.5 11.7 L10.8 14 L15.6 9.2",
+      "fill": "none",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e8eef0"
+}
+
+/**
+  CheckSecure icon, generated from check-secure.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn CheckSecure(props = {}) {
+  return icon("check-secure", "0 0 24 24", shapes, colors, props)
+}

@@ -1,0 +1,66 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "rect",
+    "attributes": {
+      "x": "5",
+      "y": "8",
+      "width": "38",
+      "height": "32",
+      "fill": "#edf3f3",
+      "rx": "4",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "32",
+      "cy": "17",
+      "r": "3",
+      "fill": "#d3e4e3",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M9 34 L17 23 L25 32 L29 27 L39 35 L39 36 L9 36 Z",
+      "fill": "#c8dcdb",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M13.5 27.8 L17 23 L20.5 27",
+      "fill": "none",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#edf3f3"
+}
+
+/**
+  Image icon, generated from image.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn Image(props = {}) {
+  return icon("image", "0 0 48 48", shapes, colors, props)
+}

@@ -1,0 +1,60 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M27 25.5 L39.8 38.3 Q41.3 39.8 39.8 41.3 Q38.3 42.8 36.8 41.3 L24 28.5 Z",
+      "fill": "#cbdde1",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "20",
+      "cy": "20",
+      "r": "11.5",
+      "fill": "#e8f2f4",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M14.3 19.2 A5.8 5.8 0 0 1 20 13.5",
+      "fill": "none",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "13.9",
+      "cy": "22.1",
+      "r": "0.8",
+      "fill": "#313c46"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e8f2f4"
+}
+
+/**
+  Search icon, generated from search.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn Search(props = {}) {
+  return icon("search", "0 0 48 48", shapes, colors, props)
+}

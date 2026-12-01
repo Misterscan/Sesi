@@ -1,0 +1,42 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "12",
+      "cy": "12",
+      "r": "9",
+      "fill": "#e8eef0",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M8 12.1 L10.7 14.8 L16.3 9.2",
+      "fill": "none",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e8eef0"
+}
+
+/**
+  CheckCircle icon, generated from check-circle.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn CheckCircle(props = {}) {
+  return icon("check-circle", "0 0 24 24", shapes, colors, props)
+}

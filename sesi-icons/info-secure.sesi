@@ -1,0 +1,61 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M16 3 L26 7 V14.5 C26 21.2 22.2 26 16 29 C9.8 26 6 21.2 6 14.5 V7 Z",
+      "fill": "#e8edf0",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M9 9 L16 6.3 L23 9",
+      "fill": "none",
+      "stroke": "#ffffff",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "16",
+      "cy": "11.6",
+      "r": "1.1",
+      "fill": "#313c46"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M16 15.2 V21.8",
+      "fill": "none",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e8edf0"
+}
+
+/**
+  InfoSecure icon, generated from info-secure.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn InfoSecure(props = {}) {
+  return icon("info-secure", "0 0 32 32", shapes, colors, props)
+}

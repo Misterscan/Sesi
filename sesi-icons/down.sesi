@@ -1,0 +1,30 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M 9.75 3.75 H 14.25 V 11.5 H 19 L 12 19.5 L 5 11.5 H 9.75 Z",
+      "fill": "#dce5ea",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#dce5ea"
+}
+
+/**
+  Down icon, generated from down.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn Down(props = {}) {
+  return icon("down", "0 0 24 24", shapes, colors, props)
+}

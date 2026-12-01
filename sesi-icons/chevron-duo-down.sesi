@@ -1,0 +1,40 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M 5 5 L 12 10 L 19 5 L 19 8 L 12 13 L 5 8 Z",
+      "fill": "#edf2f4",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M 5 11 L 12 16 L 19 11 L 19 14 L 12 19 L 5 14 Z",
+      "fill": "#d4e1e7",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#edf2f4"
+}
+
+/**
+  ChevronDuoDown icon, generated from chevron-duo-down.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn ChevronDuoDown(props = {}) {
+  return icon("chevron-duo-down", "0 0 24 24", shapes, colors, props)
+}

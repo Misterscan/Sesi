@@ -1,0 +1,41 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "32",
+      "cy": "32",
+      "r": "22",
+      "fill": "#e8f0f2",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M29 20 H35 V29 H44 V35 H35 V44 H29 V35 H20 V29 H29 Z",
+      "fill": "#cbdde2",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e8f0f2"
+}
+
+/**
+  AddCircle icon, generated from add-circle.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn AddCircle(props = {}) {
+  return icon("add-circle", "0 0 64 64", shapes, colors, props)
+}

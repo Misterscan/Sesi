@@ -1,0 +1,52 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M27 8 H37 L38 13 L42 15 L46 12 L52 18 L49 22 L51 26 L56 27 V37 L51 38 L49 42 L52 46 L46 52 L42 49 L38 51 L37 56 H27 L26 51 L22 49 L18 52 L12 46 L15 42 L13 38 L8 37 V27 L13 26 L15 22 L12 18 L18 12 L22 15 L26 13 Z",
+      "fill": "#e3ebed",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "32",
+      "cy": "32",
+      "r": "13",
+      "fill": "#ffffff",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "32",
+      "cy": "32",
+      "r": "7",
+      "fill": "#d3e0e3",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#ffffff"
+}
+
+/**
+  Settings icon, generated from settings.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn Settings(props = {}) {
+  return icon("settings", "0 0 64 64", shapes, colors, props)
+}

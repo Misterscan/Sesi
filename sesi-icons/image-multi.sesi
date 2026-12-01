@@ -1,0 +1,68 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "rect",
+    "attributes": {
+      "x": "12",
+      "y": "5",
+      "width": "30",
+      "height": "29",
+      "fill": "#d3e3e2",
+      "rx": "3",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "rect",
+    "attributes": {
+      "x": "6",
+      "y": "11",
+      "width": "30",
+      "height": "29",
+      "fill": "#edf3f3",
+      "rx": "3",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "28",
+      "cy": "19",
+      "r": "2.5",
+      "fill": "#d1e3e1",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M10 34 L17 24 L22 30 L25 27 L32 34 Z",
+      "fill": "#c5dad9",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#edf3f3"
+}
+
+/**
+  ImageMulti icon, generated from image-multi.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn ImageMulti(props = {}) {
+  return icon("image-multi", "0 0 48 48", shapes, colors, props)
+}

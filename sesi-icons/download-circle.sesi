@@ -1,0 +1,42 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "circle",
+    "attributes": {
+      "cx": "12",
+      "cy": "12",
+      "r": "9.25",
+      "fill": "#e6edf0",
+      "stroke": "#313c46",
+      "stroke-width": "1.5"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M 12 6.75 V 17.25 M 8 13.25 L 12 17.25 L 16 13.25",
+      "fill": "none",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e6edf0"
+}
+
+/**
+  DownloadCircle icon, generated from download-circle.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn DownloadCircle(props = {}) {
+  return icon("download-circle", "0 0 24 24", shapes, colors, props)
+}

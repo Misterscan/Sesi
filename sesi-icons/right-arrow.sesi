@@ -1,0 +1,42 @@
+allow "_icon" in with {icon}
+
+let shapes = [
+  {
+    "tag": "line",
+    "attributes": {
+      "x1": "3.5",
+      "y1": "12",
+      "x2": "14",
+      "y2": "12",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round"
+    }
+  },
+  {
+    "tag": "path",
+    "attributes": {
+      "d": "M 12 5 L 19.5 12 L 12 19 L 9.5 16.5 L 14 12 L 9.5 7.5 Z",
+      "fill": "#e3e9ed",
+      "stroke": "#313c46",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round"
+    }
+  }
+]
+let colors = {
+  "outline": "#313c46",
+  "surface": "#e3e9ed"
+}
+
+/**
+  RightArrow icon, generated from right-arrow.svg.
+
+  Parameters:
+  - props: Optional size (default 24), class, label, palette, and stroke_width.
+
+  Authored geometry and colors are preserved by default.
+*/
+export fn RightArrow(props = {}) {
+  return icon("right-arrow", "0 0 24 24", shapes, colors, props)
+}
