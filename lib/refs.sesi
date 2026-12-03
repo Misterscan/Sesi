@@ -23,7 +23,7 @@ export fn getDocs() -> array<str> {
   let docs = []
   let docFiles = ""
   try { docFiles = list_dir(docDir) }
-  catch (e) { docFiles = ["https://raw.githubusercontent.com/Misterscan/Sesi/refs/heads/main/docs/"] }
+  catch (e) { docFiles = "https://raw.githubusercontent.com/Misterscan/Sesi/refs/heads/main/docs/" }
   let contents = ""
   if docFiles | is_array {
     for file in docFiles {

@@ -1,231 +1,544 @@
-/*
-  OS Utilities
-  Provides functions to query and interact with the host operating system.
-*/
 /**
-  Executes a system shell command, trims whitespace from the output, and returns the result.
+  Provides operating-system, filesystem, environment, and process utilities
+  through a Node.js bridge.
 
-  Parameters:
-  - `command`: The shell command string to be executed on the host system.
-
-  Returns:
-  - The trimmed standard output string if execution succeeds and output is non-empty, or `null` if an error occurs or the output is empty.
-
-  Example:
-  ```sesi
-  let result = system_command("echo Hello")
-  show result
-  ```
+  Exported functions return system information, inspect or modify filesystem
+  paths, and run commands synchronously.
 
   Notes:
-  - Wraps the call to `run()` inside a `try/catch` block to prevent unhandled process exceptions.
-  - Shell execution functions require proper execution permissions and are blocked in Safe Mode.
+  - The bridge uses `js(...)` and requires a runtime configuration that permits
+    local execution; it is blocked in safe mode.
+  - Bridge-reported errors are raised as Sesi errors. Filesystem and process
+    operations are subject to the permissions of the running process.
+  - Filesystem paths are interpreted by the underlying Node.js process.
 */
-fn system_command(command: string) -> string? {
-  try {
-    let output = trim(run(command))
-    if output { return output }
-  } catch (err) { return null }
-  return null
-}
-/**
-  Retrieves the operating system platform name.
 
-  Parameters:
-  - None.
+let os_bridge = "
+let os = require('node:os')
+let path = require('node:path')
+let fs = require('node:fs')
+let child = require('node:child_process')
+let request = JSON.parse(process.env.SESI_ARGS || '{}')
+let value
 
-  Returns:
-  - The operating system name string (such as `"Linux"`, `"Darwin"`, or Windows version info), or `null` if detection fails.
-
-  Example:
-  ```sesi
-  let os = platform()
-  show "Platform:" os
-  ```
-
-  Notes:
-  - Attempts `cmd /c ver` first on Windows, falling back to `uname -s` on Unix-like systems.
-*/
-export fn platform() -> string? {
-  let res = system_command("cmd /c ver")
-  if res { return res }
-  return system_command("uname -s")
-}
-/**
-  Retrieves the operating system kernel or release version.
-
-  Parameters:
-  - None.
-
-  Returns:
-  - The OS release or kernel version string, or `null` if detection fails.
-
-  Example:
-  ```sesi
-  let ver = release()
-  show "Release:" ver
-  ```
-
-  Notes:
-  - Attempts `cmd /c ver` first on Windows, falling back to `uname -r` on Unix-like systems.
-*/
-export fn release() -> string? {
-  let res = system_command("cmd /c ver")
-  if res { return res }
-  return system_command("uname -r")
-}
-/**
-  Retrieves the machine hardware and CPU architecture.
-
-  Parameters:
-  - None.
-
-  Returns:
-  - The architecture identifier string (e.g., `"x86_64"`, `"arm64"`, `"AMD64"`), or `null` if detection fails.
-
-  Example:
-  ```sesi
-  let arch = architecture()
-  show "Architecture:" arch
-  ```
-
-  Notes:
-  - Queries `%PROCESSOR_ARCHITECTURE%` on Windows and falls back to `uname -m` on Unix-like systems.
-*/
-export fn architecture() -> string? {
-  let res = system_command("cmd /c echo %PROCESSOR_ARCHITECTURE%")
-  if res { return res }
-  return system_command("uname -m")
-}
-/**
-  Retrieves the network hostname of the local machine.
-
-  Parameters:
-  - None.
-
-  Returns:
-  - The hostname string of the machine, or `null` if execution fails.
-
-  Example:
-  ```sesi
-  let host = hostname()
-  show "Hostname:" host
-  ```
-
-  Notes:
-  - Executes the standard cross-platform `hostname` utility command.
-*/
-export fn hostname() -> string? { return system_command("hostname") }
-/**
-  Retrieves the username of the active user account running the script.
-
-  Parameters:
-  - None.
-
-  Returns:
-  - The current username string, or `null` if execution fails.
-
-  Example:
-  ```sesi
-  let user = username()
-  show "Current User:" user
-  ```
-
-  Notes:
-  - Runs the system `whoami` command.
-*/
-export fn username() -> string? { return system_command("whoami") }
-/**
-  Retrieves system uptime and load status from the host OS.
-
-  Parameters:
-  - None.
-
-  Returns:
-  - The uptime status string output, or `null` if execution fails or is unsupported.
-
-  Example:
-  ```sesi
-  let up = uptime()
-  show "System Uptime:" up
-  ```
-
-  Notes:
-  - On Windows, executes `net stats workstation` to determine uptime.
-  - On Unix-like systems, executes the `uptime` command.
-*/
-export fn uptime() -> string? { 
-  try {
-    // Check Windows first
-    let res = system_command("cmd /c net stats workstation")
-    if res { return res }
-  } catch (e) {
-    // Fallback to POSIX uptime
-    return system_command("uptime")  
+try {
+  switch (request.action) {
+    case 'info':
+      value = {
+        platform: os.platform(),
+        type: os.type(),
+        release: os.release(),
+        version: os.version(),
+        architecture: os.arch(),
+        hostname: os.hostname(),
+        uptime: os.uptime(),
+        current_directory: process.cwd(),
+        endianness: os.endianness()
+      }
+      break
+    case 'cpus':
+      value = os.cpus()
+      break
+    case 'memory':
+      value = {total: os.totalmem(), free: os.freemem()}
+      break
+    case 'load':
+      value = os.loadavg()
+      break
+    case 'network':
+      value = os.networkInterfaces()
+      break
+    case 'user':
+      value = os.userInfo()
+      break
+    case 'home':
+      value = os.homedir()
+      break
+    case 'temp':
+      value = os.tmpdir()
+      break
+    case 'cwd':
+      value = process.cwd()
+      break
+    case 'env':
+      value = Object.prototype.hasOwnProperty.call(process.env, request.name)
+        ? process.env[request.name]
+        : request.fallback
+      break
+    case 'resolve':
+      value = path.resolve(request.path)
+      break
+    case 'exists':
+      value = fs.existsSync(request.path)
+      break
+    case 'list':
+      value = fs.readdirSync(request.path)
+      break
+    case 'mkdir':
+      fs.mkdirSync(request.path, {recursive: true})
+      value = true
+      break
+    case 'read':
+      value = fs.readFileSync(request.path, 'utf8')
+      break
+    case 'write':
+      fs.writeFileSync(request.path, request.content, 'utf8')
+      value = true
+      break
+    case 'run':
+      let result = child.spawnSync(request.command, request.arguments, {
+        cwd: request.cwd || undefined,
+        timeout: request.timeout,
+        encoding: 'utf8',
+        shell: false,
+        maxBuffer: 10485760
+      })
+      value = {
+        status: result.status,
+        signal: result.signal,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        error: result.error ? result.error.message : null
+      }
+      break
+    default:
+      throw new Error('Unknown OS operation')
   }
- }
+  console.log(JSON.stringify({ok: true, value: value}))
+} catch (error) {
+  console.log(JSON.stringify({ok: false, error: error.message}))
+}
+"
+
 /**
-  Retrieves the absolute path of the current working directory.
+  Sends an operation request to the OS bridge and unwraps its response.
 
   Parameters:
-  - None.
+  - request: Object containing an `action` and any fields required by that
+    action, such as `path`, `name`, or `command`.
 
   Returns:
-  - The current working directory path string, or `null` if retrieval fails.
+  - The value returned by the requested bridge operation.
 
   Example:
   ```sesi
-  let cwd = current_directory()
-  show "Working Directory:" cwd
+  let memory = os_request({"action": "memory"})
+  show memory.total memory.free
   ```
 
   Notes:
-  - Uses `cmd /c cd` on Windows with a fallback to `pwd` on Unix-like environments.
+  - This is an internal helper, not an exported function.
+  - Raises an error when the response is null or the bridge reports failure.
+  - The value's type and shape depend on the requested action.
 */
-export fn current_directory() -> string? {
-  let res = system_command("cmd /c cd")
-  if res { return res }
-  return system_command("pwd")
+fn os_request(request) {
+  let response = from_json(js(os_bridge, request))
+  if response == null { raise_error("ResponseError", "Invalid response from OS bridge") }
+  if !response.ok { raise_error("ResponseError", response.error) }
+  return response.value
 }
+
 /**
-  Collects and aggregates all system diagnostic details into a structured information object.
+  Retrieves identifying and runtime information about the host operating system.
 
   Parameters:
   - None.
 
   Returns:
-  - An object containing platform, release, architecture, hostname, username, uptime, and current working directory information.
+  - An object with `platform`, `type`, `release`, `version`, `architecture`,
+    `hostname`, `uptime`, `current_directory`, and `endianness` fields.
 
   Example:
   ```sesi
   let info = system_info()
-  show "OS:" info.platform
-  show "Architecture:" info.architecture
-  show "Hostname:" info.hostname
-  show "User:" info.username
-  show "CWD:" info.current_directory
+  show info.platform info.architecture info.hostname
   ```
 
-  Fields:
-  - `platform`: Operating system platform identifier string or `null`.
-  - `release`: OS kernel or release version string or `null`.
-  - `architecture`: CPU / machine architecture string or `null`.
-  - `hostname`: Host machine network name or `null`.
-  - `username`: Active user account name or `null`.
-  - `uptime`: System uptime description string or `null`.
-  - `current_directory`: Absolute current working directory path or `null`.
+  Notes:
+  - `uptime` is expressed in seconds.
+  - Field values reflect the environment visible to the Node.js process.
+*/
+export fn system_info() {
+  return os_request({"action": "info"})
+}
+
+/**
+  Retrieves information about the host's logical CPUs.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - An array of CPU information objects supplied by Node.js, typically including
+    model, speed, and CPU time measurements.
+
+  Example:
+  ```sesi
+  let cpus = cpus()
+  show "Logical CPUs:" len(cpus)
+  ```
 
   Notes:
-  - Individual properties evaluate to `null` if the respective system commands fail or produce empty output.
+  - Array length and reported details depend on the host environment.
+  - CPU time measurements are cumulative and expressed in milliseconds.
 */
-export fn system_info() -> object {
-  return {
-    platform: platform(),
-    release: release(),
-    architecture: architecture(),
-    hostname: hostname(),
-    username: username(),
-    uptime: uptime(),
-    current_directory: current_directory()
-  }
+export fn cpus() {
+  return os_request({"action": "cpus"})
+}
+
+/**
+  Retrieves the host's total and free system memory.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - An object with `total` and `free` numeric fields, both measured in bytes.
+
+  Example:
+  ```sesi
+  let memory = os_memory()
+  show "Total bytes:" memory.total "Free bytes:" memory.free
+  ```
+
+  Notes:
+  - Values are a snapshot taken when the bridge request runs.
+*/
+export fn os_memory() {
+  return os_request({"action": "memory"})
+}
+
+/**
+  Retrieves the system load averages.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - An array of three numbers representing the one-, five-, and fifteen-minute
+    load averages, in that order.
+
+  Example:
+  ```sesi
+  let load = load_average()
+  show "One-minute load:" load[0]
+  ```
+
+  Notes:
+  - On platforms where load averages are unavailable, Node.js may report zeros.
+*/
+export fn load_average() {
+  return os_request({"action": "load"})
+}
+
+/**
+  Retrieves network interface addresses visible to the host process.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - An object keyed by interface name, with arrays of address information
+    objects as values.
+
+  Example:
+  ```sesi
+  let interfaces = network_interfaces()
+  show keys(interfaces)
+  ```
+
+  Notes:
+  - Address entries can include address, netmask, family, MAC address, internal
+    status, and CIDR information.
+  - Available interfaces and address details depend on the host.
+*/
+export fn network_interfaces() {
+  return os_request({"action": "network"})
+}
+
+/**
+  Retrieves information about the operating-system user running the process.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A user information object, typically containing `username`, `uid`, `gid`,
+    `shell`, and `homedir`.
+
+  Example:
+  ```sesi
+  let user = user()
+  show user.username user.homedir
+  ```
+
+  Notes:
+  - Some fields or their values are platform-dependent.
+  - The bridge raises an error if the operating system cannot provide the
+    requested user information.
+*/
+export fn user() {
+  return os_request({"action": "user"})
+}
+
+/**
+  Retrieves the current user's username.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string containing the username of the operating-system user running the process.
+
+  Example:
+  ```sesi
+  let name = username()
+  show name
+  ```
+
+  Notes:
+  - The bridge raises an error if the operating system cannot provide the
+    requested user information.
+*/
+export fn username() {
+  return user().username
+}
+
+/**
+  Retrieves the current user's home directory path.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string containing the home directory path reported by Node.js.
+
+  Example:
+  ```sesi
+  let home = home_dir()
+  show home
+  ```
+
+  Notes:
+  - The reported path depends on the host environment and process configuration.
+*/
+export fn home_dir() {
+  return os_request({"action": "home"})
+}
+
+/**
+  Retrieves the operating system's default temporary directory path.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string containing the temporary directory path reported by Node.js.
+
+  Example:
+  ```sesi
+  let temp = temp_dir()
+  show temp
+  ```
+
+  Notes:
+  - The path can depend on platform-specific environment variables.
+  - This function does not create a temporary file or directory.
+*/
+export fn temp_dir() {
+  return os_request({"action": "temp"})
+}
+
+/**
+  Retrieves the current working directory of the bridge process.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string containing the current working directory path.
+
+  Example:
+  ```sesi
+  let cwd = current_directory()
+  show cwd
+  ```
+
+  Notes:
+  - Relative filesystem paths are resolved from the bridge process's working
+    directory unless another base is explicitly used.
+*/
+export fn current_directory() {
+  return os_request({"action": "cwd"})
+}
+
+/**
+  Resolves a path to an absolute path using the bridge process's working directory.
+
+  Parameters:
+  - path: Path string to resolve.
+
+  Returns:
+  - An absolute, normalized path string.
+
+  Example:
+  ```sesi
+  let absolute = resolve_path("reports/status.txt")
+  show absolute
+  ```
+
+  Notes:
+  - Resolution is lexical; it does not require the path to exist or resolve
+    symbolic links.
+*/
+export fn resolve_path(path: string) {
+  return os_request({"action": "resolve", "path": path})
+}
+
+/**
+  Runs a command synchronously without a shell and captures its result.
+
+  Parameters:
+  - command: Executable name or path.
+  - arguments: Array of command argument strings; defaults to an empty array.
+  - cwd: Working directory for the command, or `null` to use the inherited
+    working directory; defaults to `null`.
+  - timeout: Maximum execution time in milliseconds; defaults to `30000`.
+
+  Returns:
+  - An object containing `status`, `signal`, `stdout`, `stderr`, and `error`.
+    `status` or `signal` may be `null`, and `error` is a message or `null`.
+
+  Example:
+  ```sesi
+  let result = os_run("node", ["--version"])
+  show result.status result.stdout result.stderr
+  ```
+
+  Notes:
+  - Arguments are passed directly to the executable; shell expansion and shell
+    operators are not interpreted.
+  - A nonzero exit status or a process-spawning error can be reported in the
+    returned object rather than raised as a bridge error.
+  - Output is decoded as UTF-8, with a maximum captured buffer of 10 MiB.
+  - Running commands requires appropriate local execution permissions.
+*/
+export fn os_run(command: string, arguments: array = [], cwd = null, timeout: number = 30000) {
+  return os_request({
+    "action": "run",
+    "command": command,
+    "arguments": arguments,
+    "cwd": cwd,
+    "timeout": timeout
+  })
+}
+
+/**
+  Retrieves the platform of the operating system.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string representing the platform (e.g., "linux", "darwin", "win32").
+
+  Example:
+  ```sesi
+  let plat = platform()
+  show plat
+  ```
+
+  Notes:
+  - The platform string is provided by the underlying operating system.
+*/
+export fn platform() {
+  return system_info().platform
+}
+
+/**
+  Retrieves the operating system release version.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string representing the OS release version.
+
+  Example:
+  ```sesi
+  let rel = release()
+  show rel
+  ```
+
+  Notes:
+  - The release string is provided by the underlying operating system.
+*/
+export fn release() {
+  return system_info().release
+}
+
+/**
+  Retrieves the system architecture.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string representing the system architecture (e.g., "x64", "arm").
+
+  Example:
+  ```sesi
+  let arch = architecture()
+  show arch
+  ```
+
+  Notes:
+  - The architecture string is provided by the underlying operating system.
+*/
+export fn architecture() {
+  return system_info().architecture
+}
+
+/**
+  Retrieves the hostname of the system.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A string representing the system's hostname.
+
+  Example:
+  ```sesi
+  let host = hostname()
+  show host
+  ```
+
+  Notes:
+  - The hostname is provided by the underlying operating system.
+*/
+export fn hostname() {
+  return system_info().hostname
+}
+
+/**
+  Retrieves the system uptime in seconds.
+
+  Parameters:
+  - None.
+
+  Returns:
+  - A number representing the system uptime in seconds.
+
+  Example:
+  ```sesi
+  let up = uptime()
+  show up
+  ```
+
+  Notes:
+  - The uptime is provided by the underlying operating system.
+*/
+export fn uptime() {
+  return system_info().uptime
 }
