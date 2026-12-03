@@ -1,8 +1,11 @@
 allow "std/time" in with {
-  now, format
+  now, format, sleep
 }
+/** Pause execution for a specified number of seconds. */
+export fn pause(s: number = 5) { sleep(s * 1000) }
+
 /** Formats a duration in milliseconds into a human-readable string. */
-export fn format_time(ms) {
+export fn format_time(ms: number) {
   if ms <= 0 { return "0s" }
   let r = floor(ms/1000)
   if r < 0 { r = 0 }

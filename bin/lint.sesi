@@ -1,16 +1,27 @@
 /*
     lint.sesi
-    A high-fidelity, native Sesi static syntax auditor and workspace quality gates tool.
-    Tokenizes and audits Sesi code completely natively in pure Sesi.
+    Native Sesi syntax, scope, and workspace policy checks.
 
   Usage:
-    npm run lint <filename>
+    npm run lint -- [file.sesi | directory]
 */
 
 allow "helpers/safe" in as Safe
 allow "lib/ansi" in as TERM
 allow "std/terminal" in with {color}
 allow "std/time" in with {now, format}
+
+let keywords = {
+  "let": "LET", "const": "CONST", "fn": "FN", "make": "MAKE", "if": "IF",
+  "else": "ELSE", "while": "WHILE", "for": "FOR", "in": "IN", "to": "TO",
+  "return": "RETURN", "break": "BREAK", "continue": "CONTINUE",
+  "try": "TRY", "catch": "CATCH", "finally": "FINALLY", "import": "IMPORT",
+  "export": "EXPORT", "memory": "MEMORY", "true": "TRUE", "false": "FALSE",
+  "null": "NULL", "show": "SHOW", "prompt": "PROMPT", "model": "MODEL",
+  "image": "IMAGE", "structured_output": "STRUCTURED_OUTPUT", "tool_call": "TOOL_CALL",
+  "async": "ASYNC", "await": "AWAIT", "convert": "CONVERT", "from": "FROM",
+  "allow": "ALLOW", "with": "WITH", "as": "AS"
+}
 
 /**
   Lexical analyzer for Sesi code.
@@ -56,12 +67,15 @@ fn lex(content) {
           continue
         }
         if chars[i+1] == "*" {
+          let startLine = line
+          let closed = false
           i = i + 2
           while i < n {
             if chars[i] == "*" {
               if i + 1 < n {
                 if chars[i+1] == "/" {
                   i = i + 2
+                  closed = true
                   break
                 }
               }
@@ -69,50 +83,37 @@ fn lex(content) {
             if chars[i] == "\n" { line = line + 1 }
             i = i + 1
           }
+          if !closed {
+            push(tokens, {"type": "UNCLOSED_COMMENT", "lexeme": "/*", "line": startLine})
+          }
           continue
         }
       }
     }
 
-    // String literals
-    if c == "\"" {
+    // Keep the opening line and distinguish strings that reach EOF without a closing quote.
+    if c == "\"" || c == "'" {
+      let startLine = line
       let val = ""
+      let closed = false
       i = i + 1
       while i < n {
-        if chars[i] == "\"" {
+        if chars[i] == c {
           i = i + 1
+          closed = true
           break
         }
         if chars[i] == "\\" {
           i = i + 1
-          if i < n { val = val + chars[i] }
-        } else {
-          val = val + chars[i]
+          if i == n { break }
         }
         if chars[i] == "\n" { line = line + 1 }
+        val = val + chars[i]
         i = i + 1
       }
-      push(tokens, {"type": "STRING", "lexeme": val, "line": line})
-      continue
-    }
-    if c == "'" {
-      let val = ""
-      i = i + 1
-      while i < n {
-        if chars[i] == "'" {
-          i = i + 1
-          break
-        }
-        if chars[i] == "\\" {
-          i = i + 1
-          if i < n { val = val + chars[i] }
-        } else {
-          val = val + chars[i]
-        }
-        if chars[i] == "\n" { line = line + 1 }
-        i = i + 1
-      }
-      push(tokens, {"type": "STRING", "lexeme": val, "line": line})
+      let tokenType = "STRING"
+      if !closed { tokenType = "UNCLOSED_STRING" }
+      push(tokens, {"type": tokenType, "lexeme": val, "line": startLine})
       continue
     }
 
@@ -277,69 +278,19 @@ fn lex(content) {
         i = i + 1
       }
 
-      let type = "IDENTIFIER"
-      let keywords = ["let", "fn", "make", "if", "else", "while", "for", "in", "return", "break", "continue", "try", "catch", "finally", "import", "export", "memory", "true", "false", "null", "show", "prompt", "model", "image", "structured_output", "tool_call", "async", "await", "convert", "from", "to", "allow", "with", "workflow", "as"]
-
-      for kw in keywords {
-        if lexeme == kw {
-          type = kw
-        }
-      }
-
-      let upperType = type
-      if type == "let" { upperType = "LET" }
-      if type == "fn" { upperType = "FN" }
-      if type == "make" { upperType = "MAKE" }
-      if type == "if" { upperType = "IF" }
-      if type == "else" { upperType = "ELSE" }
-      if type == "while" { upperType = "WHILE" }
-      if type == "for" { upperType = "FOR" }
-      if type == "in" { upperType = "IN" }
-      if type == "return" { upperType = "RETURN" }
-      if type == "break" { upperType = "BREAK" }
-      if type == "continue" { upperType = "CONTINUE" }
-      if type == "try" { upperType = "TRY" }
-      if type == "catch" { upperType = "CATCH" }
-      if type == "finally" { upperType = "FINALLY" }
-      if type == "import" { upperType = "IMPORT" }
-      if type == "export" { upperType = "EXPORT" }
-      if type == "memory" { upperType = "MEMORY" }
-      if type == "true" { upperType = "TRUE" }
-      if type == "false" { upperType = "FALSE" }
-      if type == "null" { upperType = "NULL" }
-      if type == "show" { upperType = "PRINT" }
-      if type == "prompt" { upperType = "PROMPT" }
-      if type == "model" { upperType = "MODEL" }
-      if type == "image" { upperType = "IMAGE" }
-      if type == "structured_output" { upperType = "STRUCTURED_OUTPUT" }
-      if type == "tool_call" { upperType = "TOOL_CALL" }
-      if type == "async" { upperType = "ASYNC" }
-      if type == "await" { upperType = "AWAIT" }
-      if type == "convert" { upperType = "CONVERT" }
-      if type == "from" { upperType = "FROM" }
-      if type == "to" { upperType = "TO" }
-      if type == "allow" { upperType = "ALLOW" }
-      if type == "with" { upperType = "WITH" }
-      if type == "workflow" { upperType = "WORKFLOW" }
-      if type == "as" { upperType = "AS" }
-
-      push(tokens, {"type": upperType, "lexeme": lexeme, "line": line})
+      let tokenType = keywords[lexeme] || "IDENTIFIER"
+      push(tokens, {"type": tokenType, "lexeme": lexeme, "line": line})
       continue
     }
 
     if isDigit {
-      let lexeme = ""
-      while i < n {
-        let char = chars[i]
-        let inDigit = len(split(digits, char)) > 1
-        if inDigit == false {
-          if char != "." {
-            break
-          }
-        }
-        lexeme = lexeme + char
+      let numberStart = i
+      while i < n && contains(digits, chars[i]) { i = i + 1 }
+      if i + 1 < n && chars[i] == "." && contains(digits, chars[i + 1]) {
         i = i + 1
+        while i < n && contains(digits, chars[i]) { i = i + 1 }
       }
+      let lexeme = slice(content, numberStart, i)
       push(tokens, {"type": "NUMBER", "lexeme": lexeme, "line": line})
       continue
     }
@@ -349,6 +300,71 @@ fn lex(content) {
 
   push(tokens, {"type": "EOF", "lexeme": "", "line": line})
   return tokens
+}
+
+// Match nested groups so headers and AI arguments can span multiple lines.
+fn closing_tokens(tokens) {
+  let closes = []
+  let openings = []
+  let pairs = {"RIGHT_PAREN": "LEFT_PAREN", "RIGHT_BRACKET": "LEFT_BRACKET", "RIGHT_BRACE": "LEFT_BRACE"}
+  let i = 0
+  for tok in tokens {
+    push(closes, -1)
+    if tok.type == "LEFT_PAREN" || tok.type == "LEFT_BRACKET" || tok.type == "LEFT_BRACE" {
+      push(openings, i)
+    } else if pairs[tok.type] && len(openings) > 0 {
+      let open = openings[len(openings) - 1]
+      if tokens[open].type == pairs[tok.type] {
+        closes[open] = i
+        pop(openings)
+      }
+    }
+    i = i + 1
+  }
+  return closes
+}
+
+fn skip_newlines(tokens, index) {
+  while tokens[index].type == "NEWLINE" { index = index + 1 }
+  return index
+}
+
+fn ai_blocks(tokens, closes) {
+  let prompts = {}
+  let configKeys = {}
+  let i = 0
+  while i < len(tokens) - 1 {
+    let tok = tokens[i]
+    if tok.type == "PROMPT" && i + 2 < len(tokens) && tokens[i + 2].type == "LEFT_BRACE" {
+      prompts[str(i + 2)] = true
+    } else if (tok.type == "MODEL" || tok.type == "IMAGE") && tokens[i + 1].type == "LEFT_PAREN" && closes[i + 1] != -1 {
+      let block = skip_newlines(tokens, closes[i + 1] + 1)
+      if tokens[block].type == "LEFT_BRACE" {
+        let close = closes[block]
+        if close != -1 {
+          let second = skip_newlines(tokens, close + 1)
+          if tokens[second].type == "LEFT_BRACE" {
+            // Model and image configs allow these options as shorthand for true.
+            let flags = {"search": true, "cache": true, "stream": true, "onChunk": true, "on_chunk": true}
+            let key = block + 1
+            while key < close {
+              let previous = tokens[key - 1].type
+              let next = tokens[key + 1].type
+              if (previous == "LEFT_BRACE" || previous == "COMMA") && (next == "COMMA" || next == "RIGHT_BRACE") {
+                if flags[tokens[key].lexeme] { configKeys[str(key)] = true }
+              }
+              if closes[key] != -1 { key = closes[key] }
+              key = key + 1
+            }
+            block = second
+          }
+        }
+        prompts[str(block)] = true
+      }
+    }
+    i = i + 1
+  }
+  return {"prompts": prompts, "configKeys": configKeys}
 }
 
 /**
@@ -361,7 +377,7 @@ fn lex(content) {
   Returns:
   An array of issues found during the scope audit.
 */
-fn audit_scope(tokens) {
+fn audit_scope(tokens, closes, configKeys) {
   let issues = []
   let scopes = [{"parent": -1, "isRoot": true, "isMakeScope": false}]
   let scopeStack = [0]
@@ -453,22 +469,19 @@ fn audit_scope(tokens) {
         cursor = cursor + 1
       }
       if cursor < n {
-        if tokens[cursor].type == "LEFT_PAREN" {
+        if tokens[cursor].type == "LEFT_PAREN" && closes[cursor] != -1 {
+          let end = closes[cursor]
+          let expectParameter = true
           cursor = cursor + 1
-          while cursor < n {
-            if tokens[cursor].type == "RIGHT_PAREN" { break }
-            if tokens[cursor].type == "IDENTIFIER" {
-              let previous = tokens[cursor - 1]
-              if previous.type == "LEFT_PAREN" || previous.type == "COMMA" {
-                let suppress = false
-                let prefix = slice(tokens[cursor].lexeme, 0, 1)
-                if prefix == "_" { suppress = true }
-                if isMakeMethod {
-                  if tokens[cursor].lexeme == "self" { suppress = true }
-                }
-                declare_symbol(tokens[cursor].lexeme, cursor, pendingScope, suppress)
-              }
+          while cursor < end {
+            if expectParameter && tokens[cursor].type == "IDENTIFIER" {
+              let suppress = isMakeMethod && tokens[cursor].lexeme == "self"
+              declare_symbol(tokens[cursor].lexeme, cursor, pendingScope, suppress)
+              expectParameter = false
+            } else if tokens[cursor].type == "COMMA" {
+              expectParameter = true
             }
+            if closes[cursor] != -1 { cursor = closes[cursor] }
             cursor = cursor + 1
           }
         }
@@ -562,7 +575,7 @@ fn audit_scope(tokens) {
     "exp", "trunc", "random", "sleep", "now", "model", "image", "js", "html", "structured_output", "tool_call", "spawn", "exec", "run", "sesi",
     "python", "time", "env", "range", "push", "append", "pop", "join", "split", "keys", "values", "array", "PI", "E", "sin", "cos",
     "tan", "sqrt", "floor", "ceil", "abs", "pow", "log", "workflow", "set_alias", "define_tool", "list_tools", "memory_config",
-    "error_type", "raise_error", "multi_req", "web_get", "web_send", "listen", "live", "convert", "api", "prompt", "debug", "to_upper",
+    "error_type", "raise_error", "multi_req", "url_encode", "web_get", "web_send", "listen", "live", "convert", "api", "prompt", "debug", "to_upper",
     "to_lower", "trim", "slice", "swap", "retry", "map", "filter", "reduce", "find", "format", "db_open", "args", "input", "contains",
     "locate", "doc", "media", "audio", "launch", "memory_search", "memory_trim", "lazy", "force", "timeout", "profile", "profile_start",
     "profile_end", "profile_report", "string", "number", "object", "null", "any", "name",
@@ -584,7 +597,7 @@ fn audit_scope(tokens) {
         if declarationToken == i { isDeclaration = true }
       }
 
-      let skipReference = isDeclaration
+      let skipReference = isDeclaration || configKeys[str(i)] == true
       if skipReference == false {
         if i > 0 {
           if tokens[i - 1].type == "DOT" { skipReference = true }
@@ -668,8 +681,19 @@ fn audit_scope(tokens) {
   Returns:
   An array of syntax errors and warnings found during the audit.
 */
-fn audit_syntax(tokens) {
+fn audit_syntax(tokens, closes, prompts) {
   let errors = []
+  let bareCallBuiltins = {
+    "exec": true, "run": true, "read_file": true, "write_file": true,
+    "append_file": true, "write_image": true, "open": true, "open_file": true,
+    "web_get": true, "web_send": true, "make_dir": true, "list_dir": true,
+    "spawn": true, "trash": true, "rename": true, "archive": true,
+    "zip": true, "python": true, "js": true
+  }
+  let bareArgumentTypes = {
+    "STRING": true, "NUMBER": true, "IDENTIFIER": true, "DOLLAR_IDENTIFIER": true,
+    "TRUE": true, "FALSE": true, "NULL": true
+  }
   let n = len(tokens)
   let i = 0
 
@@ -681,9 +705,7 @@ fn audit_syntax(tokens) {
   let lastOpenBracket = 0
   let lastOpenBrace = 0
 
-  let expectingPromptBrace = false
   let inPromptBraceDepth = -1
-  let expectingModelOrImageBrace = false
   let inPrint = false
   let showParenDepth = 0
 
@@ -692,7 +714,7 @@ fn audit_syntax(tokens) {
     let type = tok.type
     let line = tok.line
 
-    if type == "PRINT" { inPrint = true; showParenDepth = parenDepth }
+    if type == "SHOW" { inPrint = true; showParenDepth = parenDepth }
     if type == "NEWLINE" {
       inPrint = false
       if inPromptBraceDepth != -1 {
@@ -710,18 +732,7 @@ fn audit_syntax(tokens) {
     if type == "EOF" { inPrint = false }
 
     if type == "PLUS" {
-      if inPrint {
-        if parenDepth == showParenDepth {
-          let msg = "Avoid `+` in `show`. Place values sequentially."
-          let found = false
-          for e in errors {
-            if e.line == line { if e.message == msg { found = true } }
-          }
-          if found == false {
-            push(errors, {"line": line, "message": msg, "isWarning": true})
-          }
-        }
-      } else if inPromptBraceDepth != -1 {
+      if inPromptBraceDepth != -1 {
         if braceDepth == inPromptBraceDepth && parenDepth == 0 {
           let msg = "Avoid `+` inside `prompt` block. Place values sequentially."
           let found = false
@@ -735,16 +746,6 @@ fn audit_syntax(tokens) {
       }
     }
 
-    if type == "PROMPT" {
-      expectingPromptBrace = true
-    }
-    if type == "MODEL" {
-      expectingModelOrImageBrace = true
-    }
-    if type == "IMAGE" {
-      expectingModelOrImageBrace = true
-    }
-
     if type == "LEFT_PAREN" { if parenDepth == 0 { lastOpenParen = line } parenDepth = parenDepth + 1 }
     if type == "RIGHT_PAREN" { parenDepth = parenDepth - 1; if parenDepth < 0 { push(errors, {"line": line, "message": "Syntax Error: Unmatched close parenthesis ')'"}); parenDepth = 0 } }
     if type == "LEFT_BRACKET" { if bracketDepth == 0 { lastOpenBracket = line } bracketDepth = bracketDepth + 1 }
@@ -752,27 +753,10 @@ fn audit_syntax(tokens) {
     if type == "LEFT_BRACE" {
       if braceDepth == 0 { lastOpenBrace = line }
       braceDepth = braceDepth + 1
-      if expectingPromptBrace {
-        inPromptBraceDepth = braceDepth
-        expectingPromptBrace = false
-      } else if expectingModelOrImageBrace {
-        inPromptBraceDepth = braceDepth
-        expectingModelOrImageBrace = false
-      }
+      if prompts[str(i)] { inPromptBraceDepth = braceDepth }
     }
     if type == "RIGHT_BRACE" {
-      if inPromptBraceDepth == braceDepth {
-        inPromptBraceDepth = -1
-        let temp = i + 1
-        let nextBrace = false
-        while temp < n {
-          let t = tokens[temp]
-          if t.type == "LEFT_BRACE" { nextBrace = true; break }
-          if t.type != "NEWLINE" { break }
-          temp = temp + 1
-        }
-        if nextBrace { expectingModelOrImageBrace = true }
-      }
+      if inPromptBraceDepth == braceDepth { inPromptBraceDepth = -1 }
       braceDepth = braceDepth - 1
       if braceDepth < 0 { push(errors, {"line": line, "message": "Syntax Error: Unmatched close brace '}'"}); braceDepth = 0 }
     }
@@ -798,368 +782,49 @@ fn audit_syntax(tokens) {
       }
     }
 
-    if type == "FOR" {
-      // Detect numeric range: `for i = 0 to N` (no `in` keyword expected)
-      let isNumericRange = false
-      let temp2 = i + 1
-      // skip identifier then check for EQUAL
-      if temp2 < n {
-        if tokens[temp2].type == "IDENTIFIER" {
-          temp2 = temp2 + 1
-          if temp2 < n {
-            if tokens[temp2].type == "EQUAL" { isNumericRange = true }
-          }
+    if type == "FOR" || type == "IF" || type == "WHILE" {
+      let cursor = i + 1
+      if type == "FOR" {
+        if tokens[cursor].type == "IDENTIFIER" { cursor = cursor + 1 }
+        if tokens[cursor].type != "IN" && tokens[cursor].type != "EQUAL" {
+          push(errors, {"line": line, "message": "Syntax Error: Expected `in` or `=` after the loop variable"})
         }
       }
-
-      if isNumericRange == false {
-        let hasIn = false
-        let temp = i + 1
-        while temp < n {
-          let t = tokens[temp]
-          if t.type == "IN" { hasIn = true; break }
-          if t.type == "NEWLINE" { break }
-          if t.type == "LEFT_BRACE" { break }
-          temp = temp + 1
-        }
-        if hasIn == false {
-          push(errors, {"line": line, "message": "Syntax Error: `for` loop missing native `in` keyword"})
-        }
+      while cursor < n {
+        let headerType = tokens[cursor].type
+        if headerType == "LEFT_BRACE" || headerType == "NEWLINE" || headerType == "SEMICOLON" || headerType == "RIGHT_BRACE" { break }
+        if closes[cursor] != -1 { cursor = closes[cursor] }
+        cursor = cursor + 1
       }
-
-      let hasBlock = false
-      let temp = i + 1
-      while temp < n {
-        let t = tokens[temp]
-        if t.type == "LEFT_BRACE" { hasBlock = true; break }
-        if t.type == "NEWLINE" {
-          let nextNonNL = temp + 1
-          while nextNonNL < n {
-            if tokens[nextNonNL].type != "NEWLINE" { break }
-            nextNonNL = nextNonNL + 1
-          }
-          if nextNonNL < n {
-            if tokens[nextNonNL].type == "LEFT_BRACE" { hasBlock = true }
-          }
-          break
-        }
-        temp = temp + 1
-      }
-      if hasBlock == false {
-        push(errors, {"line": line, "message": "Syntax Error: Expected `{` to open `for` loop block"})
+      if cursor == n || tokens[skip_newlines(tokens, cursor)].type != "LEFT_BRACE" {
+        push(errors, {"line": line, "message": "Syntax Error: Expected `{` to start `" + tok.lexeme + "` block"})
       }
     }
 
-    if type == "IF" {
-      let hasBlock = false
-      let temp = i + 1
-      while temp < n {
-        let t = tokens[temp]
-        if t.type == "LEFT_BRACE" { hasBlock = true; break }
-        if t.type == "NEWLINE" {
-          let nextNonNL = temp + 1
-          while nextNonNL < n {
-            if tokens[nextNonNL].type != "NEWLINE" { break }
-            nextNonNL = nextNonNL + 1
-          }
-          if nextNonNL < n {
-            if tokens[nextNonNL].type == "LEFT_BRACE" { hasBlock = true }
-          }
-          break
-        }
-        temp = temp + 1
-      }
-      if hasBlock == false {
-        push(errors, {"line": line, "message": "Syntax Error: Expected `{` to start control block"})
+    if type == "MODEL" || type == "IMAGE" {
+      let open = i + 1
+      if tokens[open].type != "LEFT_PAREN" || closes[open] == -1 || tokens[skip_newlines(tokens, closes[open] + 1)].type != "LEFT_BRACE" {
+        push(errors, {"line": line, "message": "Syntax Error: Expected `" + tok.lexeme + "(...) { ... }`"})
       }
     }
 
-    if type == "WHILE" {
-      let hasBlock = false
-      let temp = i + 1
-      while temp < n {
-        let t = tokens[temp]
-        if t.type == "LEFT_BRACE" { hasBlock = true; break }
-        if t.type == "NEWLINE" {
-          let nextNonNL = temp + 1
-          while nextNonNL < n {
-            if tokens[nextNonNL].type != "NEWLINE" { break }
-            nextNonNL = nextNonNL + 1
-          }
-          if nextNonNL < n {
-            if tokens[nextNonNL].type == "LEFT_BRACE" { hasBlock = true }
-          }
-          break
-        }
-        temp = temp + 1
-      }
-      if hasBlock == false {
-        push(errors, {"line": line, "message": "Syntax Error: Expected `{` to start control block"})
-      }
+    if type == "CONST" {
+      push(errors, {"line": line, "message": "Forbidden `const` keyword detected. Use `let` instead."})
+    }
+    if type == "UNCLOSED_STRING" || type == "UNCLOSED_COMMENT" {
+      let what = "string literal"
+      if type == "UNCLOSED_COMMENT" { what = "block comment" }
+      push(errors, {"line": line, "message": "Syntax Error: Unterminated " + what})
     }
 
-    if type == "MODEL" {
-      let hasBlock = false
-      let temp = i + 1
-      while temp < n {
-        let t = tokens[temp]
-        if t.type == "LEFT_BRACE" { hasBlock = true; break }
-        if t.type == "NEWLINE" {
-          let nextNonNL = temp + 1
-          while nextNonNL < n {
-            if tokens[nextNonNL].type != "NEWLINE" { break }
-            nextNonNL = nextNonNL + 1
-          }
-          if nextNonNL < n {
-            if tokens[nextNonNL].type == "LEFT_BRACE" { hasBlock = true }
-          }
-          break
-        }
-        temp = temp + 1
-      }
-      if hasBlock == false {
-        push(errors, {"line": line, "message": "Syntax Error: Expected prompt block `{` after model call"})
-      }
-    }
-
-    if type == "IMAGE" {
-      let hasBlock = false
-      let temp = i + 1
-      while temp < n {
-        let t = tokens[temp]
-        if t.type == "LEFT_BRACE" { hasBlock = true; break }
-        if t.type == "NEWLINE" {
-          let nextNonNL = temp + 1
-          while nextNonNL < n {
-            if tokens[nextNonNL].type != "NEWLINE" { break }
-            nextNonNL = nextNonNL + 1
-          }
-          if nextNonNL < n {
-            if tokens[nextNonNL].type == "LEFT_BRACE" { hasBlock = true }
-          }
-          break
-        }
-        temp = temp + 1
-      }
-      if hasBlock == false {
-        push(errors, {"line": line, "message": "Syntax Error: Expected prompt block `{` after image call"})
-      }
-    }
-
-    if type == "IDENTIFIER" {
-      if inPromptBraceDepth == -1 && inPrint == false {
-        if tok.lexeme == "exec" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `exec` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "write_file" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `write_file` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "read_file" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `read_file` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "web_get" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `web_get` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "web_send" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `web_send` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "make_dir" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `make_dir` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "list_dir" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `list_dir` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "spawn" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `spawn` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "trash" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `trash` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "rename" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `rename` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "archive" {
-          if i + 1 < n {
-            let next = tokens[i+1]
-            if next.type != "LEFT_PAREN" {
-              if next.type != "NEWLINE" {
-                if next.type != "EOF" {
-                  push(errors, {"line": line, "message": "Syntax Error: `archive` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "python" {
-          let isDeclarationName = false
-          if i > 0 {
-            let prev = tokens[i-1]
-            if prev.type == "LET" { isDeclarationName = true }
-          }
-          if isDeclarationName == false {
-            if i + 1 < n {
-              let next = tokens[i+1]
-              let looksLikeBareCall = false
-              if next.type == "STRING" { looksLikeBareCall = true }
-              if next.type == "NUMBER" { looksLikeBareCall = true }
-              if next.type == "IDENTIFIER" { looksLikeBareCall = true }
-              if next.type == "LEFT_BRACE" { looksLikeBareCall = true }
-              if next.type == "LEFT_BRACKET" { looksLikeBareCall = true }
-              if looksLikeBareCall {
-                if next.type != "LEFT_PAREN" {
-                  push(errors, {"line": line, "message": "Syntax Error: `python` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-        if tok.lexeme == "js" {
-          let isDeclarationName = false
-          if i > 0 {
-            let prev = tokens[i-1]
-            if prev.type == "LET" { isDeclarationName = true }
-          }
-          if isDeclarationName == false {
-            if i + 1 < n {
-              let next = tokens[i+1]
-              let looksLikeBareCall = false
-              if next.type == "STRING" { looksLikeBareCall = true }
-              if next.type == "NUMBER" { looksLikeBareCall = true }
-              if next.type == "IDENTIFIER" { looksLikeBareCall = true }
-              if next.type == "LEFT_BRACE" { looksLikeBareCall = true }
-              if next.type == "LEFT_BRACKET" { looksLikeBareCall = true }
-              if looksLikeBareCall {
-                if next.type != "LEFT_PAREN" {
-                  push(errors, {"line": line, "message": "Syntax Error: `js` is a builtin function, expected `(` instead of whitespace"})
-                }
-              }
-            }
-          }
-        }
-
-        // Look for statement termination violations (let x = 1 let y = 2)
-        if i + 1 < n {
-          let next = tokens[i+1]
-          if next.type == "LET" {
-            push(errors, {"line": line, "message": "Parser Mismatch: Expected end of statement, got 'let'"})
-          }
-          if next.type == "IDENTIFIER" {
-            let isKeywordCall = false
-            if tok.lexeme == "exec" { isKeywordCall = true }
-            if tok.lexeme == "run" { isKeywordCall = true }
-            if tok.lexeme == "write_file" { isKeywordCall = true }
-            if tok.lexeme == "read_file" { isKeywordCall = true }
-            if tok.lexeme == "append_file" { isKeywordCall = true }
-            if tok.lexeme == "write_image" { isKeywordCall = true }
-            if tok.lexeme == "open_file" { isKeywordCall = true }
-            if tok.lexeme == "open" { isKeywordCall = true }
-            if tok.lexeme == "web_get" { isKeywordCall = true }
-            if tok.lexeme == "web_send" { isKeywordCall = true }
-            if tok.lexeme == "make_dir" { isKeywordCall = true }
-            if tok.lexeme == "list_dir" { isKeywordCall = true }
-            if tok.lexeme == "spawn" { isKeywordCall = true }
-            if tok.lexeme == "trash" { isKeywordCall = true }
-            if tok.lexeme == "rename" { isKeywordCall = true }
-            if tok.lexeme == "archive" { isKeywordCall = true }
-            if tok.lexeme == "zip" { isKeywordCall = true }
-            if tok.lexeme == "python" { isKeywordCall = true }
-            if tok.lexeme == "js" { isKeywordCall = true }
-
-            if isKeywordCall == false {
-              push(errors, {"line": line, "message": "Parser Mismatch: Expected end of statement, got '" + next.lexeme + "'"})
-            }
-          }
-        }
+    if type == "IDENTIFIER" && inPromptBraceDepth == -1 && !inPrint {
+      let next = tokens[i + 1]
+      // An identifier can be a value or a bare pipe target. Only a following
+      // argument without a call delimiter suggests missing parentheses.
+      if bareCallBuiltins[tok.lexeme] && bareArgumentTypes[next.type] {
+        push(errors, {"line": line, "message": "Syntax Error: `" + tok.lexeme + "` is a builtin function, expected `(` before arguments"})
+      } else if next.type == "LET" || next.type == "IDENTIFIER" {
+        push(errors, {"line": line, "message": "Parser Mismatch: Expected end of statement, got '" + next.lexeme + "'"})
       }
     }
 
@@ -1231,366 +896,175 @@ fn audit_syntax(tokens) {
   return errors
 }
 
-/**
-  Masks non-code segments in a line of Sesi code, such as strings and block comments.
-
-  Parameters:
-  - line: The line of code to be processed.
-  - startInString: A boolean indicating if the line starts inside a string.
-  - startInBlockComment: A boolean indicating if the line starts inside a block comment.
-  - startQuote: The quote character that started the string, if any.
-
-  Returns:
-  An object containing the masked line, updated inString and inBlockComment states, and the current quote character.
-*/
-fn mask_non_code_segments(line, startInString, startInBlockComment, startQuote) {
-  let chars = split(line, "")
-  let n = len(chars)
-  let i = 0
-  let inString = startInString
-  let inBlockComment = startInBlockComment
-  let quote = startQuote
-  let masked = ""
-
-  while i < n {
-    let c = chars[i]
-
-    if inBlockComment {
-      if c == "*" {
-        if i + 1 < n {
-          if chars[i + 1] == "/" {
-            masked = masked + "  "
-            inBlockComment = false
-            i = i + 2
-            continue
-          }
-        }
-      }
-      masked = masked + " "
-      i = i + 1
-      continue
+// Recognize direct, optional, and piped calls to an unqualified name.
+fn is_call(tokens, closes, index) {
+  let nextType = tokens[index + 1].type
+  if index > 0 {
+    let previousType = tokens[index - 1].type
+    if previousType == "DOT" || previousType == "QUESTION_DOT" || previousType == "FN" {
+      return false
     }
-
-    if inString {
-      if c == "\\" {
-        masked = masked + " "
-        i = i + 1
-        if i < n {
-          masked = masked + " "
-          i = i + 1
-        }
-        continue
-      }
-      if c == quote {
-        inString = false
-        masked = masked + " "
-        i = i + 1
-        continue
-      }
-      masked = masked + " "
-      i = i + 1
-      continue
-    }
-
-    if c == "/" {
-      if i + 1 < n {
-        if chars[i + 1] == "/" {
-          while i < n {
-            masked = masked + " "
-            i = i + 1
-          }
-          continue
-        }
-        if chars[i + 1] == "*" {
-          masked = masked + "  "
-          inBlockComment = true
-          i = i + 2
-          continue
-        }
-      }
-    }
-
-    if c == '"' {
-      inString = true
-      quote = '"'
-      masked = masked + " "
-      i = i + 1
-      continue
-    }
-
-    if c == "'" {
-      inString = true
-      quote = "'"
-      masked = masked + " "
-      i = i + 1
-      continue
-    }
-
-    masked = masked + c
-    i = i + 1
+  }
+  if nextType == "LEFT_PAREN" || (nextType == "QUESTION_DOT" && tokens[index + 2].type == "LEFT_PAREN") {
+    return true
   }
 
-  return {"line": masked, "inString": inString, "inBlockComment": inBlockComment, "quote": quote}
+  let start = index
+  let end = index + 1
+  while start > 0 && tokens[start - 1].type == "LEFT_PAREN" && closes[start - 1] == end {
+    start = start - 1
+    end = end + 1
+  }
+  if start == 0 || tokens[start - 1].type != "PIPE" { return false }
+
+  let after = tokens[end].type
+  return after == "EOF" || after == "NEWLINE" || after == "SEMICOLON" || after == "COMMA" || after == "PIPE" || after == "PIPE_PIPE" || after == "LEFT_BRACE" || after == "RIGHT_BRACE" || after == "RIGHT_PAREN" || after == "RIGHT_BRACKET" || after == "TO"
+}
+
+fn audit_rules(tokens, closes) {
+  let issues = []
+  let protectedBlocks = []
+  let tryOpen = -1
+  let ioRules = {
+    "write_file": {"detail": "Enclose in a try/catch block to handle filesystem errors.", "isWarning": false},
+    "read_file": {"detail": "Enclose in a try/catch block to handle filesystem errors.", "isWarning": false},
+    "trash": {"detail": "Wrap in try/catch to handle deletion failures.", "isWarning": false},
+    "web_get": {"detail": "Wrap in try/catch to handle network failures.", "isWarning": true},
+    "web_send": {"detail": "Wrap in try/catch to handle network failures.", "isWarning": true},
+    "exec": {"detail": "Wrap in try/catch to handle shell command failures.", "isWarning": true},
+    "rename": {"detail": "Wrap in try/catch to handle filesystem errors.", "isWarning": true},
+    "archive": {"detail": "Wrap in try/catch to handle file copy failures.", "isWarning": true}
+  }
+
+  let i = 0
+  while i < len(tokens) - 1 {
+    let tok = tokens[i]
+    let depth = len(protectedBlocks)
+    let isProtected = depth > 0 && protectedBlocks[depth - 1]
+    if tok.type == "TRY" {
+      tryOpen = skip_newlines(tokens, i + 1)
+    } else if tok.type == "LEFT_BRACE" {
+      push(protectedBlocks, isProtected || i == tryOpen)
+    } else if tok.type == "RIGHT_BRACE" && depth > 0 {
+      pop(protectedBlocks)
+    } else if tok.type == "IDENTIFIER" {
+      let hasCall = is_call(tokens, closes, i)
+      let rule = ioRules[tok.lexeme]
+      if hasCall && rule && !isProtected {
+        push(issues, {
+          "line": tok.line,
+          "message": "Unwrapped `" + tok.lexeme + "` call. " + rule.detail,
+          "isWarning": rule.isWarning
+        })
+      }
+      if hasCall && tok.lexeme == "stringify" {
+        push(issues, {"line": tok.line, "message": "Avoid `stringify()` for JSON. Use `to_json()`.", "isWarning": true})
+      }
+      let isDeclaration = i > 0 && tokens[i - 1].type == "FN"
+      let isEmptyCall = hasCall && tokens[i + 1].type == "LEFT_PAREN" && tokens[i + 2].type == "RIGHT_PAREN"
+      if tok.lexeme == "main" && (isDeclaration || isEmptyCall) {
+        push(issues, {"line": tok.line, "message": "Forbid `main()` wrappers. Sesi executes at top-level."})
+      }
+    }
+    i = i + 1
+  }
+  return issues
+}
+
+fn directory_files(dir) {
+  let paths = []
+  let entries = list_dir(dir)
+  if is_null(entries) { raise_error("Directory not found: " + dir) }
+  for entry in entries {
+    if get_ext(entry) == "sesi" && entry != "lint.sesi" {
+      let path = entry
+      if dir != "." { path = dir + "/" + entry }
+      // list_dir returns null for regular files.
+      if is_null(list_dir(path)) { push(paths, path) }
+    }
+  }
+  return paths
+}
+
+fn report_line(message, hue, terminal) {
+  if terminal { return color(message, hue) + "\n" }
+  return message + "\n"
 }
 
 let targetFiles = []
 let isSingleFile = false
 
 if len(args) > 0 {
-  let arg0 = args[0]
-  let parts = split(arg0, ".")
-  let ext = parts[len(parts) - 1]
-
-  if ext == "sesi" {
-    push(targetFiles, arg0)
+  let target = args[0]
+  if get_ext(target) == "sesi" && is_null(list_dir(target)) {
+    targetFiles = [target]
     isSingleFile = true
   } else {
     try {
-      let files = list_dir(arg0)
-      for file in files {
-        let fparts = split(file, ".")
-        let fext = fparts[len(fparts) - 1]
-        if fext == "sesi" {
-          if file != "lint.sesi" {
-            let path = file
-            if arg0 != "." {
-              path = arg0 + "/" + file
-            }
-            push(targetFiles, path)
-          }
-        }
-      }
+      targetFiles = directory_files(target)
     } catch (e) {
-      show "Failed to list directory:" e
+      TERM.error("Failed to list directory: " + str(e))
+      return
     }
   }
 } else {
-  let targetDirs = [".", "main", "chatbot", "helpers", "sesi-studio"]
-  for dir in targetDirs {
-    try {
-      let files = list_dir(dir)
-      for file in files {
-        let fparts = split(file, ".")
-        let fext = fparts[len(fparts) - 1]
-        if fext == "sesi" {
-          if file != "lint.sesi" {
-            let path = file
-            if dir != "." {
-              path = dir + "/" + file
-            }
-            push(targetFiles, path)
-          }
-        }
-      }
-    } catch (e) {
-      // Directory bypassed
+  for dir in [".", "main", "chatbot", "helpers", "sesi-studio"] {
+    if exists(dir) {
+      for path in directory_files(dir) { push(targetFiles, path) }
     }
   }
 }
 
 let totalErrors = 0
 let totalWarnings = 0
+let auditedFiles = 0
 let report = ""
 
-if isSingleFile == false {
+if !isSingleFile {
   report = "# Sesi Workspace Syntax Audit\n\n"
-  report = report + color("Generated on: " + str(format(now(), {"timeZone": "America/New_York"})), "yellow") + "\n\n"
+  report = report + "Generated on: " + str(format(now(), {"timeZone": "America/New_York"})) + "\n\n"
 }
 
 for filePath in targetFiles {
-  if isSingleFile == false {
-    report = report + "## Auditing: " + filePath + "\n\n"
-  } else {
-    report = report + "Auditing: " + filePath + "\n\n"
-  }
+  if !isSingleFile { report = report + "## " }
+  report = report + "Auditing: " + filePath + "\n\n"
 
   try {
     let content = Safe.readFile(filePath)
+    // Safe.readFile returns an empty string for both empty files and failed reads.
+    if content == "" { content = read_file(filePath) }
+    let fileTokens = lex(content)
+    let closes = closing_tokens(fileTokens)
+    let blocks = ai_blocks(fileTokens, closes)
+    let issues = audit_syntax(fileTokens, closes, blocks.prompts)
+    for issue in audit_scope(fileTokens, closes, blocks.configKeys) { push(issues, issue) }
+    for issue in audit_rules(fileTokens, closes) { push(issues, issue) }
     let fileErrors = 0
     let fileWarnings = 0
-
-    // Step 1: Run native Lexer
-    let fileTokens = lex(content)
-
-    // Step 2: Run native Parser Auditor
-    let syntaxErrors = audit_syntax(fileTokens)
-    for sErr in syntaxErrors {
-      if sErr.isWarning {
-        report = report + "* **Line " + str(sErr.line) + color(":** ⚠️ [WARN] " + sErr.message, "yellow") + "\n"
+    for issue in issues {
+      let label = "🔴 [ERROR] "
+      let hue = "red"
+      if issue.isWarning {
+        label = "⚠️ [WARN] "
+        hue = "yellow"
         fileWarnings = fileWarnings + 1
       } else {
-        report = report + "* **Line " + str(sErr.line) + color(":** 🔴 [ERROR] " + sErr.message, "red") + "\n"
         fileErrors = fileErrors + 1
       }
+      let message = "* **Line " + str(issue.line) + ":** " + label + issue.message
+      report = report + report_line(message, hue, isSingleFile)
     }
 
-    // Step 2b: Run the linter's independent lexical scope audit.
-    let scopeIssues = audit_scope(fileTokens)
-    for scopeIssue in scopeIssues {
-      if scopeIssue.isWarning {
-        report = report + "* **Line " + str(scopeIssue.line) + color(":** ⚠️ [WARN] " + scopeIssue.message, "yellow") + "\n"
-        fileWarnings = fileWarnings + 1
-      } else {
-        report = report + "* **Line " + str(scopeIssue.line) + color(":** 🔴 [ERROR] " + scopeIssue.message, "red") + "\n"
-        fileErrors = fileErrors + 1
-      }
-    }
-
-    // Step 3: Run Semantic audits on lines
-    let lines = split(content, "\n")
-    let idx = 0
-    let tryStartDepth = -1
-    let fnStartDepth = -1
-    let braceDepth = 0
-    let inSemanticString = false
-    let inSemanticBlockComment = false
-    let semanticQuote = '"'
-
-    for line in lines {
-      idx = idx + 1
-      let maskedLine = mask_non_code_segments(line, inSemanticString, inSemanticBlockComment, semanticQuote)
-      let auditLine = maskedLine["line"]
-      inSemanticString = maskedLine["inString"]
-      inSemanticBlockComment = maskedLine["inBlockComment"]
-      semanticQuote = maskedLine["quote"]
-      let jsCodeCallParts = split(auditLine, "js(")
-      if len(jsCodeCallParts) > 1 {
-        auditLine = ""
-      }
-      let pythonCodeCallParts = split(auditLine, "python(")
-      if len(pythonCodeCallParts) > 1 {
-        auditLine = ""
-      }
-      let jsSuffixParts = split(auditLine, "let suffix =")
-      if len(jsSuffixParts) > 1 {
-        auditLine = ""
-      }
-
-      // Calculate scopes
-      let openCount = len(split(auditLine, "{")) - 1
-      let closeCount = len(split(auditLine, "}")) - 1
-
-      let fnSegs = split(auditLine, "fn ")
-      if len(fnSegs) > 1 { fnStartDepth = braceDepth }
-
-      let trySegs = split(auditLine, "try ")
-      if len(trySegs) > 1 { tryStartDepth = braceDepth }
-
-      braceDepth = braceDepth + openCount - closeCount
-
-      // Forbidden const
-      let constSegs = split(auditLine, "const ")
-      if len(constSegs) > 1 {
-        report = report + "* **Line " + str(idx) + color(":** 🔴 [ERROR] Forbidden `const` keyword detected. Use `let` instead.", "red") + "\n"
-        fileErrors = fileErrors + 1
-      }
-
-      // Unwrapped I/O
-      let writeSegs = split(auditLine, "write_file(")
-      let readSegs = split(auditLine, "read_file(")
-      let webGetSegs = split(auditLine, "web_get(")
-      let webSendSegs = split(auditLine, "web_send(")
-      if len(writeSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** 🔴 [ERROR] Unwrapped `write_file` call. Enclose in a try/catch block to prevent filesystem contention crashes.", "red") + "\n"
-          fileErrors = fileErrors + 1
-        }
-      }
-      if len(readSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** 🔴 [ERROR] Unwrapped `read_file` call. Enclose in a try/catch block to prevent filesystem contention crashes.", "red") + "\n"
-          fileErrors = fileErrors + 1
-        }
-      }
-      if len(webGetSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** ⚠️ [WARN] Unwrapped `web_get` call. Wrap in try/catch to handle network failures gracefully.", "yellow") + "\n"
-          fileWarnings = fileWarnings + 1
-        }
-      }
-      if len(webSendSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** ⚠️ [WARN] Unwrapped `web_send` call. Wrap in try/catch to handle network failures gracefully.", "yellow") + "\n"
-          fileWarnings = fileWarnings + 1
-        }
-      }
-
-      // Risky / destructive operations
-      let trashSegs = split(auditLine, "trash(")
-      let execSegs = split(auditLine, "exec(")
-      let renameSegs = split(auditLine, "rename(")
-      let archiveSegs = split(auditLine, "archive(")
-      if len(trashSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** 🔴 [ERROR] Unwrapped `trash()` call. This permanently deletes files/directories — always wrap in try/catch.", "red") + "\n"
-          fileErrors = fileErrors + 1
-        }
-      }
-      if len(execSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** ⚠️ [WARN] Unwrapped `exec()` call. Shell commands can fail or have destructive side effects — wrap in try/catch.", "yellow") + "\n"
-          fileWarnings = fileWarnings + 1
-        }
-      }
-      if len(renameSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** ⚠️ [WARN] Unwrapped `rename()` call. Filesystem mutations can throw on invalid paths or permissions — wrap in try/catch.", "yellow") + "\n"
-          fileWarnings = fileWarnings + 1
-        }
-      }
-      if len(archiveSegs) > 1 {
-        if tryStartDepth == -1 {
-          report = report + "* **Line " + str(idx) + color(":** ⚠️ [WARN] Unwrapped `archive()` call. File copy operations can throw on permission or path errors — wrap in try/catch.", "yellow") + "\n"
-          fileWarnings = fileWarnings + 1
-        }
-      }
-
-      // JSON Serialization
-      let stringifySegs = split(auditLine, "stringify(")
-      if len(stringifySegs) > 1 {
-        report = report + "* **Line " + str(idx) + color(":** ⚠️ [WARN] Avoid `stringify()` for JSON. Use native `to_json()` instead.", "yellow") + "\n"
-        fileWarnings = fileWarnings + 1
-      }
-
-      // Forbid fn main wrappers
-      let mainSegs = split(auditLine, "fn main(")
-      let mainCallSegs = split(auditLine, "main()")
-      if len(mainSegs) > 1 {
-        report = report + "* **Line " + str(idx) + color(":** 🔴 [ERROR] Forbid `main()` wrappers. Sesi executes at top-level.", "red") + "\n"
-        fileErrors = fileErrors + 1
-      }
-      if len(mainCallSegs) > 1 {
-        report = report + "* **Line " + str(idx) + color(":** 🔴 [ERROR] Forbid `main()` wrappers. Sesi executes at top-level.", "red") + "\n"
-        fileErrors = fileErrors + 1
-      }
-
-      // Scope resolution
-      if tryStartDepth != -1 {
-        if braceDepth <= tryStartDepth { tryStartDepth = -1 }
-      }
-      if fnStartDepth != -1 {
-        if braceDepth <= fnStartDepth { fnStartDepth = -1 }
-      }
-    }
-
-    if fileErrors == 0 {
-      if fileWarnings == 0 {
-        report = report + color("✓ No issues detected.\n\n", "green")
-      }
-    }
-
-    if fileErrors > 0 {
-      report = report + color("* **Errors:** " + str(fileErrors), "red") + "\n"
-    }
-    if fileWarnings > 0 {
-      report = report + color("* **Warnings:** " + str(fileWarnings), "yellow") + "\n"
-    }
+    if len(issues) == 0 { report = report + report_line("✓ No issues detected.", "green", isSingleFile) }
+    if fileErrors > 0 { report = report + report_line("* **Errors:** " + str(fileErrors), "red", isSingleFile) }
+    if fileWarnings > 0 { report = report + report_line("* **Warnings:** " + str(fileWarnings), "yellow", isSingleFile) }
     report = report + "\n"
-
     totalErrors = totalErrors + fileErrors
     totalWarnings = totalWarnings + fileWarnings
+    auditedFiles = auditedFiles + 1
   } catch (e) {
-    report = report + "⚠️ Failed to read file: " + str(e) + "\n\n"
+    report = report + report_line("* 🔴 [ERROR] Failed to audit file: " + str(e), "red", isSingleFile) + "\n"
+    totalErrors = totalErrors + 1
   }
 }
 
@@ -1601,17 +1075,16 @@ if isSingleFile {
   TERM.info("  Warnings: " + str(totalWarnings))
 } else {
   report = report + "### Workspace Summary\n\n"
-  report = report + color("* **Total Sesi Files Audited:** " + str(len(targetFiles)) + "\n", "cyan")
-  report = report + color("* **Total Errors:** " + str(totalErrors) + " 🔴\n", "red")
-  report = report + color("* **Total Warnings:** " + str(totalWarnings) + " ⚠️\n", "yellow")
+  report = report + "* **Total Sesi Files Audited:** " + str(auditedFiles) + "\n"
+  report = report + "* **Total Errors:** " + str(totalErrors) + " 🔴\n"
+  report = report + "* **Total Warnings:** " + str(totalWarnings) + " ⚠️\n"
 
   try {
-    let success = Safe.writeFile("lint_report.md", report)
-    if success {
-      TERM.success("Workspace audit completed.")
-      TERM.success("Report compiled.")
-      TERM.warning("Please open 'lint_report.md' to review.")
-    }
+    let result = Safe.writeFile("lint_report.md", report)
+    if result != "File written successfully at lint_report.md" { raise_error(result) }
+    TERM.success("Workspace audit completed.")
+    TERM.success("Report compiled.")
+    TERM.warning("Please open 'lint_report.md' to review.")
   } catch (e) {
     TERM.error("Failed to compile report:" + str(e))
   }

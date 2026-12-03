@@ -1,3 +1,4 @@
+allow "safe" in with {write}
 let id = args[0] || input("Enter the .sesi_cache ID to recover the results from: ")
 if id == "" { show "ID must be entered to recovered the neccesary cache results.\n*Tip*: The ID is the 64-char in .sesi_cache.json relative to the text response." }
 let json = {}
@@ -9,6 +10,6 @@ if ref != null { show "Found results!\n\n" ref | trunc(300) "...\n<truncated>"
 if !exists("temp/") { make_dir("temp/") }
 let recovered = "temp/recovered.txt"
 let wrote = false
-if write_file(recovered, ref) { wrote = true }
+if write(recovered, ref) { wrote = true }
 if exists(recovered) && wrote { show "Cache recovered and saved to" recovered
 } else { show "An error occurred." }

@@ -29,9 +29,9 @@ Sesi Studio is a premium, high-density development environment built specificall
 - **Workspace Explorer**: Manage your local repository files with a persistent sidebar.
 - **Local History**: Automatic "Timeline" saves of your file edits, stored safely in IndexedDB.
 
-### 🤖 Autonomous Sesi Co-Pilot & Subagents
+### 🤖 Autonomous Sesira & Subagents
 
-- **Autonomous SesiDo Agent**: Co-Pilot uses a full SesiDo loop to solve complex multi-step tasks like reading, writing, and listing files in the workspace.
+- **Autonomous SesiDo Agent**: Sesira uses a full SesiDo loop to solve complex multi-step tasks like reading, writing, and listing files in the workspace.
 - **Real-Time Streaming**: Watch the agent's step-by-step thoughts, tool invocations, and responses stream and render in real-time.
 - **Conversation Memory**: Maintains deep, context-aware history across multi-turn sessions even during tool execution.
 - **Image Generation Subagent**: A dedicated subagent handles prompt-refinement and leverages Sesi's native `image()` engine to write physical image assets directly to the workspace.
@@ -60,6 +60,7 @@ Sesi Studio is a premium, high-density development environment built specificall
   ```bash
   ./SesiStudio.command
   ```
+  Or open the Sesi Studio app directly from your installation folder (e.g., `/Applications/Sesi Studio.app` on macOS or the installation directory on Linux, keep in Dock for easy access).
 - **Installed CLI Launch**: After installing Sesi, run this from any project directory:
   ```bash
   sesi -s
@@ -79,4 +80,4 @@ Sesi Studio is a premium, high-density development environment built specificall
 
 ---
 
-_Built for speed, clarity, and the next generation of native systems programming._
+_Built for speed, clarity, and the next generation of programming._

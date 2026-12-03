@@ -154,7 +154,7 @@ try {
 if !exists(".compacted_libs.sesi") || len(expandedLibs) != len(Safe.readFile(".compacted_libs.sesi")) {
   Safe.writeFile(".compacted_libs.sesi", expandedLibs) 
   sesi("helpers/sesi-minify.sesi", false, false, [".compacted_libs.sesi", ".compacted_libs.min.sesi"])
-  rename(".compacted_libs.min.sesi", ".compacted_libs.sesi")
+  Safe.changeTo(".compacted_libs.min.sesi", ".compacted_libs.sesi")
 }
 expandedLibs = Safe.readFile(".compacted_libs.sesi") | split("\n") | join(" ")
 
@@ -262,7 +262,7 @@ prompt ragPrompt {"<USER>
 
 prompt persona {"Your name is Sesira. Do not mention your name for no reason, only if the user asks. 
 - You are an expert in Sesi and very efficient at coding. 
-- You prefer an original way of doing things."}
+- You prefer an original, creative way of doing things."}
 
 let sys = persona + instructions
 let generated_response = ""

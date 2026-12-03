@@ -100,14 +100,14 @@ replacing unsupported values with `low`.
 | Gemini | `minimal`, `low`, `medium`, `high` |
 
 Each model accepts a subset of its provider's levels. For example, Gemini 4
-Argon accepts `low`, `medium`, and `high`; GPT-6.1 Sol does not accept `none`
+Neon accepts `low`, `medium`, and `high`; Neither GPT-6.1 Sol, GPT-6.2 Sol, nor Astra accepts `none`
 or `minimal`. Sesi validates provider-level names; the provider validates the
 chosen model's supported subset.
 
 ```sesi
-let analysis = model("gemini-4-argon") {thinking: "high"} {"Analyze this design."}
-let review = model("gpt-6.1-sol") {thinking: "xhigh"} {"Review this design."}
-let deepReview = model("gpt-6.1-sol") {thinking: "max"} {"Check this design for subtle failures."}
+let analysis = model("gemini-4-hydrogen") {thinking: "high"} {"Analyze this design."}
+let review = model("gpt-6.2-sol") {thinking: "xhigh"} {"Review this design."}
+let deepReview = model("gpt-6.2-sol") {thinking: "max"} {"Check this design for subtle failures."}
 ```
 
 Omitting the setting preserves the provider's default. The legacy object form,
@@ -181,8 +181,9 @@ show cheap
 #### Gemini 4 Models
 
 - `gemini-4-hydrogen` - Fast general-purpose model for coding and agentic workflows.
-- `gemini-4-argon` - Efficient frontier reasoning model for complex coding and science.
-- `gemini-4-carbon` - Flagship reasoning model for complex software engineering and multimodal work.
+- `gemini-4-argon` - Efficient frontier reasoning model for complex coding and science. **Deprecated, migrate to `gemini-4-neon`**
+- `gemini-4-carbon` - Successor to `gemini-4-argon`, offering deeper reasoning for complex coding and scientific tasks.
+- `gemini-4-neon` - Flagship reasoning model for complex software engineering and multimodal work.
 
 #### Flash Models
 
@@ -231,7 +232,7 @@ fn onChunk(chunk) {
   show "chunk:" chunk
 }
 
-let streamed = model("gpt-6.1-sol") {stream: onChunk, thinkingLevel: "low", max_tokens: 400} {"Explain event streaming in one paragraph."}
+let streamed = model("gpt-6.2-sol") {stream: onChunk, thinkingLevel: "low", max_tokens: 400} {"Explain event streaming in one paragraph."}
 show streamed
 
 let current = model("gpt-6-luna") {search: true} {"What is the current capital of France?"}
@@ -287,13 +288,13 @@ See [Image Generation & Input](IMAGE_GENERATION.md) for the full reference.
 Use `videos` (or the alias `video`) with a Gemini model that supports video input:
 
 ```sesi
-let summary = model("gemini-4-argon") {videos: "clip.mp4", cache: false} {"Summarize the events in this video."}
+let summary = model("gemini-4-hydrogen") {videos: "clip.mp4", cache: false} {"Summarize the events in this video."}
 show summary
 
-let comparison = model("gemini-4-argon") {videos: ["before.mp4", "after.mp4"]} {"What changed between these clips?"}
+let comparison = model("gemini-4-hydrogen") {videos: ["before.mp4", "after.mp4"]} {"What changed between these clips?"}
 show comparison
 
-let linked = model("gemini-4-argon") {video: "https://www.youtube.com/watch?v=UTdfxFyOQTI"} {"Describe this video."}
+let linked = model("gemini-4-hydrogen") {video: "https://www.youtube.com/watch?v=UTdfxFyOQTI"} {"Describe this video."}
 show linked
 ```
 

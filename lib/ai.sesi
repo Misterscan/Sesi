@@ -1024,7 +1024,7 @@ Extract:
 
   Example:
   ```sesi
-  let code = genCode("gemini-4-argon", "Create a binary search tree", "Python")
+  let code = genCode("gemini-4-neon", "Create a binary search tree", "Python")
   show code
   ```
 
@@ -1095,7 +1095,7 @@ export fn genCode(modelName = "gpt-6.1-terra", promptText: string, language: str
   ```
 
   Notes:
-  - Uses `gemini-3-flash-preview` for prompt enhancement and `gemini-3.1-flash-image` for image generation.
+  - Uses `gemini-3-flash-preview` for prompt enhancement and `gemini-nano-banana-2.1` for image generation.
   - The `config` parameter allows retrieval of detailed generation metadata, including the raw image data in base64 format.
   - The `raw_data` parameter allows retrieval of the raw image data in base64 format.
 */
@@ -1121,7 +1121,7 @@ export fn genImage(promptText: string, size: string = "1K", ratio: string = "1:1
     if good2go == "" || good2go == null { good2go = promptText }
     TERM.info("Generating image with the following prompt: " + good2go)
     let imgResponse = track_image(good2go | trim, {
-            model_name: "gemini-3.1-flash-image",
+            model_name: "gemini-nano-banana-2.1",
             size: size,
             ratio: ratio,
             thinking: "medium",
@@ -1129,8 +1129,13 @@ export fn genImage(promptText: string, size: string = "1K", ratio: string = "1:1
         }
     )
 
-    if ext == "" || ext == "png" { write_image(filename + ".png", imgResponse.image_data) }
-    else { write_image(filename + "." + ext, imgResponse.image_data) }
+    try {
+        if ext == "" || ext == "png" { write_image(filename + ".png", imgResponse.image_data) }
+        else { write_image(filename + "." + ext, imgResponse.image_data) }
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
+    }
     let out = filename + "." + ext
 
     TERM.success("Image generated and saved as '" + out + "'")
@@ -1181,7 +1186,7 @@ export fn genImage(promptText: string, size: string = "1K", ratio: string = "1:1
   ```
 
   Notes:
-  - Uses `gemini-2.5-flash-lite` for prompt engineering and `gemini-3.1-flash-image` with 512 size.
+  - Uses `gemini-3.5-flash-lite` for prompt engineering and `gemini-3.1-flash-image` with 512 size.
   - The `config` parameter allows retrieval of detailed generation metadata, including the raw image data in base64 format.
   - The `raw_data` parameter allows retrieval of the raw image data in base64 format.
 */
@@ -1197,7 +1202,7 @@ export fn genImageLite(promptText: string, ratio: string = "1:1", filename: stri
     }
     prompt promptEngineer {"You are an experienced prompt engineer. You transform user input into a detailed and descriptive prompt for image generation."}
     let imgPrompt = track_model(promptText + "\nJust return ONE prompt without any additional explanations or comments.", {
-            model_name: "gemini-2.5-flash-lite",
+            model_name: "gemini-3.5-flash-lite",
             system: promptEngineer,
             thinking: "medium",
             max_tokens: 1024
@@ -1215,10 +1220,15 @@ export fn genImageLite(promptText: string, ratio: string = "1:1", filename: stri
         }
     )
 
-    if ext == "" || ext == "png" {
-        write_image(filename + ".png", imgResponse.image_data)
-    } else {
-        write_image(filename + "." + ext, imgResponse.image_data)
+    try {
+        if ext == "" || ext == "png" {
+            write_image(filename + ".png", imgResponse.image_data)
+        } else {
+            write_image(filename + "." + ext, imgResponse.image_data)
+        }
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
     }
     let out = filename + "." + ext
 
@@ -1313,7 +1323,7 @@ export fn genImageMax(promptText: string, size: string = "4K", ratio: string = "
     let imgResponse = ""
     try {
         imgResponse = track_image(good2go | trim, {
-                model_name: "gpt-image-2.5-sunburst",
+                model_name: "gpt-image-2.6-sunburst",
                 size: size,
                 ratio: ratio,
                 thinking: "high",
@@ -1333,10 +1343,15 @@ export fn genImageMax(promptText: string, size: string = "4K", ratio: string = "
         )
     }
 
-    if ext == "" || ext == "png" {
-        write_image(filename + ".png", imgResponse.image_data)
-    } else {
-        write_image(filename + "." + ext, imgResponse.image_data)
+    try {
+        if ext == "" || ext == "png" {
+            write_image(filename + ".png", imgResponse.image_data)
+        } else {
+            write_image(filename + "." + ext, imgResponse.image_data)
+        }
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
     }
     let out = filename + "." + ext
 
@@ -1422,7 +1437,7 @@ export fn genImageGPT(promptText: string, size: string = "2K", ratio: string = "
     let imgResponse = ""
     try {
         imgResponse = track_image(good2go | trim, {
-                model_name: "gpt-image-2.6-flare",
+                model_name: "gpt-image-2.6-sunburst",
                 size: size,
                 ratio: ratio,
                 response: "full"
@@ -1529,7 +1544,7 @@ export fn editImageGPT(imgPath: string, promptText: string, size: string = "2K",
     let imgResponse = ""
     try {
         imgResponse = track_image(good2go | trim, {
-                model_name: "gpt-image-2.5-sunburst",
+                model_name: "gpt-image-2.6-sunburst",
                 size: size,
                 ratio: ratio,
                 thinking: "medium",
@@ -1542,10 +1557,15 @@ export fn editImageGPT(imgPath: string, promptText: string, size: string = "2K",
         return err.message
     }
 
-    if ext == "" || ext == "png" {
-        write_image(filename + ".png", imgResponse.image_data)
-    } else {
-        write_image(filename + "." + ext, imgResponse.image_data)
+    try {
+        if ext == "" || ext == "png" {
+            write_image(filename + ".png", imgResponse.image_data)
+        } else {
+            write_image(filename + "." + ext, imgResponse.image_data)
+        }
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
     }
 
     let out = filename + "." + ext
@@ -1582,7 +1602,6 @@ export fn editImageGPT(imgPath: string, promptText: string, size: string = "2K",
 
   Parameters:
   - promptText: Description of the video to generate.
-  - timeLen: Duration in seconds. Accepts: `4`, `6`, and `8` (default 8).
   - resolution: Aspect ratio or resolution (default "16:9").
   - filename: Base filename for saving (default "generated_video").
   - ext: File extension (default "mp4").
@@ -1597,55 +1616,45 @@ export fn editImageGPT(imgPath: string, promptText: string, size: string = "2K",
   ```
 
   Notes:
-  - Uses `gemini-3.5-flash-lite` for prompt generation and `gemini-omni-1.1-flash` for video rendering.
+  - Uses `gemini-3.5-flash-lite` for prompt generation and `gemini-omni-1.2-flash` for video rendering.
 */
-export fn genVideo(promptText: string, timeLen: number = 8, resolution: string = "16:9", filename: string = "generated_video", ext: string = "mp4") -> string {
+export fn genVideo(promptText: string, resolution: string = "16:9", imgs: array = null, filename: string = "generated_video", ext: string = "mp4") -> string {
+    let imageAttachment = []
+    if !is_null(imgs) {
+        if !is_array(imgs) { raise_error("ParameterError", "imgs must be an array") }
+        for img in imgs { imageAttachment | push(img) }
+    }
+    
     prompt promptEngineer {"You are an experienced prompt engineer. You transform user input into a detailed and descriptive prompt for video generation."}
-    let vidPrompt = model("gemini-3.5-flash-lite") {system: promptEngineer, thinking: "medium", maxT: 1024} {promptText} | trim
+    let vidPrompt = model("gemini-3.5-flash-lite") {system: promptEngineer, thinking: "medium", maxT: 2048} {promptText} | trim
     show "Total cost for this request:" model_usage().total_cost_usd
 
     TERM.info("Generating video with the following prompt: " + vidPrompt)
 
-    if timeLen | is_null || timeLen <= 0 {
-        timeLen = 8
-    }
-    let videoResponse = video("gemini-omni-1.1-flash") {duration: timeLen, ratio: resolution} {vidPrompt}
+    let videoResponse = video("gemini-omni-1.2-flash") {ratio: resolution, images: imageAttachment} {vidPrompt}
 
-    if ext == "" || ext == "mp4" {
-        write_file(filename + ".mp4", videoResponse, "base64")
-    } else {
-        write_file(filename + "." + ext, videoResponse, "base64")
+    try {
+        if ext == "" || ext == "mp4" {
+            write_file(filename + ".mp4", videoResponse, "base64")
+        } else {
+            write_file(filename + "." + ext, videoResponse, "base64")
+        }
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
     }
 
     TERM.success("Video generated and saved as '" + filename + "." + ext + "'")
     return filename + "." + ext
 }
 
-/**
-  Generates a lightweight video preview from a text prompt.
-
-  Parameters:
-  - promptText: Description for video generation.
-  - timeLen: Duration in seconds. Accepts: `4`, `6`, and `8` (default 4).
-  - resolution: Aspect ratio (default "16:9").
-  - filename: Base filename for output (default "generated_video").
-  - ext: File extension (default "mp4").
-
-  Returns:
-  - A string representing the saved video filename.
-
-  Example:
-  ```sesi
-  let vid = genVideoLite("Spinning globe", 4, "16:9", "globe", "mp4")
-  show vid
-  ```
-
-  Notes:
-  - Uses `gemini-2.5-flash-lite` for prompt engineering and `veo-3.1-lite-generate-preview` for video creation.
-*/
-export fn genVideoLite(promptText: string, timeLen: number = 4, resolution: string = "16:9", filename: string = "generated_video", ext: string = "mp4") -> string {
+// **Deprecated**:
+// Gemini's "Veo" service has been deprecated as of October 22, 2026.
+// - Use genVideo instead for better features and performance.
+export fn genVideoLite(_promptText: string, _timeLen: number = 4, _resolution: string = "16:9", _filename: string = "generated_video", _ext: string = "mp4") -> string {
+    /**
     prompt promptEngineer {"You are an experienced prompt engineer. You transform user input into a detailed and descriptive prompt for video generation."}
-    let vidPrompt = model("gemini-2.5-flash-lite") {system: promptEngineer, thinking: "medium", maxT: 500} {promptText"
+    let vidPrompt = model("gemini-3.5-flash-lite") {system: promptEngineer, thinking: "medium", maxT: 500} {promptText"
     Just return the prompt without any additional explanations or comments."} | trim
     show "Total cost for this request:" model_usage().total_cost_usd
 
@@ -1662,6 +1671,8 @@ export fn genVideoLite(promptText: string, timeLen: number = 4, resolution: stri
 
     TERM.success("Video generated and saved as '" + filename + "." + ext + "'")
     return filename + "." + ext
+    */
+    return "This function has been deprecated, use genVideo instead, it will provide more features and better performance." 
 }
 
 /**
@@ -1817,7 +1828,7 @@ export fn genBAML(promptText: string, modelName, config = false) -> any {
 
   Parameters:
   - promptText: Description or structure requirements for the XML.
-  - modelName: Optional. The name of the AI model to use (default "gemini-3.1-flash-lite").
+  - modelName: Optional. The name of the AI model to use (default "gemini-3.5-flash-lite").
   - config: Optional. If true, returns detailed configuration and cost information (default false).
 
   Returns:
@@ -1830,7 +1841,7 @@ export fn genBAML(promptText: string, modelName, config = false) -> any {
   ```
 */
 export fn genXML(promptText: string, modelName, config = false) -> any {
-    if !modelName { modelName = "gemini-3.1-flash-lite" }
+    if !modelName { modelName = "gemini-3.5-flash-lite" }
     let r = ""
     prompt sys {"You are a professional and organized software developer. You are tasked with generating XML data based on user input."}
     prompt makeXML {"Generate XML data for the following prompt: "promptText}
@@ -1866,7 +1877,7 @@ export fn genXML(promptText: string, modelName, config = false) -> any {
 
   Parameters:
   - promptText: Description of tabular data to generate.
-  - modelName: Optional. The name of the AI model to use (default "gemini-3.1-flash-lite").
+  - modelName: Optional. The name of the AI model to use (default "gemini-3.5-flash-lite").
   - config: Optional. If true, returns detailed configuration and cost information (default false).
 
   Returns:
@@ -1879,7 +1890,7 @@ export fn genXML(promptText: string, modelName, config = false) -> any {
   ```
 */
 export fn genCSV(promptText: string, modelName, config = false) -> any {
-    if !modelName { modelName = "gemini-3.1-flash-lite" }
+    if !modelName { modelName = "gemini-3.5-flash-lite" }
     let r = ""
     prompt sys {"You are a professional and organized software developer. You are tasked with generating CSV data based on user input."}
     prompt makeCSV {"Generate CSV data for the following prompt: "promptText}
@@ -1916,7 +1927,7 @@ export fn genCSV(promptText: string, modelName, config = false) -> any {
 
   Parameters:
   - promptText: Description of the database query requirements.
-  - modelName: Optional. The name of the AI model to use (default "gemini-3.1-flash-lite").
+  - modelName: Optional. The name of the AI model to use (default "gemini-3.5-flash-lite").
   - config: Optional. If true, returns detailed configuration and cost information (default false).
 
   Returns:
@@ -1929,7 +1940,7 @@ export fn genCSV(promptText: string, modelName, config = false) -> any {
   ```
 */
 export fn genSQL(promptText: string, modelName, config = false) -> any {
-    if !modelName { modelName = "gemini-3.1-flash-lite" }
+    if !modelName { modelName = "gemini-3.5-flash-lite" }
     let r = ""
     prompt sys {"You are a professional and organized software developer. You are tasked with generating SQL queries based on user input."}
     prompt makeSQL {"Generate SQL queries for the following prompt: "promptText}
@@ -2156,7 +2167,7 @@ fn logSteps(stepName: string, stepNumber: number, modelName: string, thinkingLev
   Parameters:
   - stepName: Human-readable name of the generation step.
   - stepNumber: Numeric order of the step within the generation process.
-  - modelName: Name of the AI model to call.
+  - modelName: Name of the AI model to call. If not specified, the environment variable `DEFAULT_AI_MODEL` or `"gemini-4-hydrogen"` will be used.
   - thinkingLevel: Reasoning level passed to the model.
   - systemPrompt: System instruction for the model.
   - input: Prompt or source content supplied to the model.
@@ -2180,10 +2191,10 @@ fn runModelStep(stepName: string, stepNumber: number, modelName: string, thinkin
     try {
         // Run the AI model with the specified parameters and capture the output.
         let output = track_model(input, {
-                model_name: modelName,
+                model_name: env("DEFAULT_AI_MODEL") || modelName || "gemini-4-hydrogen",
                 system: systemPrompt,
                 thinking: thinkingLevel,
-                max_tokens: 18500,
+                max_tokens: 25000,
                 response: "full"
             }
         )
@@ -2219,6 +2230,7 @@ fn runModelStep(stepName: string, stepNumber: number, modelName: string, thinkin
   ```
 
   Notes:
+  - Set your environment variable `DEFAULT_AI_MODEL` to override the configured AI models for HTML generation.
   - Generation Steps:
     1. Draft the initial website structure and content.
     2. Apply styling and visual design.
@@ -2280,7 +2292,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     // Generate the website in multiple steps, including drafting, styling, optimizing, enhancing interactivity, evaluating for defects, fixing defects if found, and minifying the final output.
     let logStep1 = "Step 1: Drafting the initial website structure and content based on the prompt...\n"
     TERM.info(logStep1)
-    let step1 = runModelStep("draft", 1, "gpt-6.1-terra", "medium", sys1, makeSite)
+    let step1 = runModelStep("draft", 1, "gemini-4-hydrogen", "low", sys1, makeSite)
     saveDraft(filename, step1, 1, "Initial Draft")
 
     let logStep2 = "Step 2: Improving the CSS styling and JS logic...\n"
@@ -2289,7 +2301,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     " step1 "
     Return only the improved HTML/CSS code without any additional explanations or comments."}
 
-    let step2 = runModelStep("styling", 2, "gemini-3.8-flash", "medium", sys2, step2Input)
+    let step2 = runModelStep("styling", 2, "gpt-6.2-sol", "medium", sys2, step2Input)
     saveDraft(filename, step2, 2, "CSS Enhancement")
 
     let logStep3 = "Step 3: Ensuring proper semantic tags and accessibility...\n"
@@ -2298,7 +2310,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     " step2 "
     Return only the optimized HTML/CSS code without any additional explanations or comments. DO NOT REMOVE ANY EXISTING FUNCTIONALITY, CONTENT, OR DESIGN ELEMENTS."}
 
-    let step3 = runModelStep("optimization", 3, "gpt-6.1-sol", "medium", sys3, step3Input)
+    let step3 = runModelStep("optimization", 3, "gpt-6.1-terra", "medium", sys3, step3Input)
     saveDraft(filename, step3, 3, "Semantics and Accessibility")
 
     let logStep4 = "Step 4: Ensuring the website is responsive and mobile-friendly...\n"
@@ -2307,7 +2319,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     " step3 "
     Return only the responsive and mobile-friendly HTML/CSS code without any additional explanations or comments."}
 
-    let step4 = runModelStep("responsive", 4, "gpt-6.1-sol", "medium", sys4, step4Input)
+    let step4 = runModelStep("responsive", 4, "gemini-4-hydrogen", "medium", sys4, step4Input)
     saveDraft(filename, step4, 4, "Responsive Check")
 
     let finalLog = "Final Step: Adding or enhancing present JavaScript functionality and interactivity...\n"
@@ -2316,7 +2328,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     " step4 "
     Return only the final self-contained HTML/CSS/JS code for the website, without any additional explanations or comments."}
 
-    let finalStep = runModelStep("interactivity", 5, "gemini-3.8-flash", "medium", sys5, finalInput)
+    let finalStep = runModelStep("interactivity", 5, "gpt-6.1-terra", "medium", sys5, finalInput)
     saveDraft(filename, finalStep, 5, "JS Functionality")
 
     let evalLog = "Evaluation Step: Reviewing the final website for any defects, issues, or areas of improvement...\n"
@@ -2372,7 +2384,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
         " finalStep "
         Return only the fixed HTML/CSS/JS code without any additional explanations or commentse."}
 
-        let fixedStep = runModelStep("defect_fix", 7, "gpt-6.1-sol", "medium", defectFixer, fixedInput)
+        let fixedStep = runModelStep("defect_fix", 7, "gpt-6.2-sol", "medium", defectFixer, fixedInput)
         saveDraft(filename, fixedStep, 7, "Defect Revision")
         finalStep = fixedStep
     }
@@ -2481,7 +2493,7 @@ with the purpose to:
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             pass1 = track_model(makeSite, {
-                    model_name: "gemini-3.6-flash",
+                    model_name: "gemini-3.8-flash",
                     system: sys1,
                     thinking: "medium"
                 }
@@ -2511,7 +2523,7 @@ with the purpose to:
             eval = track_model(evalInput + "Implementation:\n" + cleanAIResponse(pass1.response), {
                     model_name: "gpt-6-luna",
                     system: evalSite,
-                    thinking: "medium"
+                    thinking: "high"
                 }
             )
         } catch (e) {
@@ -2520,7 +2532,7 @@ with the purpose to:
             eval = track_model(evalInput + "Implementation:\n" + cleanAIResponse(pass1.response), {
                     model_name: "gemini-3.5-flash-lite",
                     system: evalSite,
-                    thinking: "medium"
+                    thinking: "high"
                 }
             )
         }
@@ -2532,12 +2544,23 @@ with the purpose to:
             Code to fix:
             " cleanAIResponse(review.response) "
             Return only the complete fixed code without any additional explanations or comments."}
-            final = track_model(fixedInput, {
-                    model_name: "gpt-6.1-sol",
-                    system: defectFixer,
-                    thinking: "medium"
-                }
-            )
+            try {
+                final = track_model(fixedInput, {
+                        model_name: "gpt-6.2-sol",
+                        system: defectFixer,
+                        thinking: "medium"
+                    }
+                )
+            } catch (e) {
+                TERM.warning(e.message)
+                TERM.warning("Retrying with a more capable model...")
+                final = track_model(fixedInput, {
+                        model_name: "gemini-4-hydrogen",
+                        system: defectFixer,
+                        thinking: "medium"
+                    }
+                )
+            }
         } else {
             TERM.success("No defects found in the final website implementation.")
         }
@@ -2676,7 +2699,7 @@ with the purpose to:
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             pass1 = track_model(makeSite, {
-                    model_name: "gemini-3.6-flash",
+                    model_name: "gemini-3.8-flash",
                     system: sys1,
                     thinking: "medium"
                 }
@@ -2706,7 +2729,7 @@ with the purpose to:
             eval = track_model(evalInput + "Implementation:\n" + cleanAIResponse(pass1.response), {
                     model_name: "gpt-6-luna",
                     system: evalSite,
-                    thinking: "medium"
+                    thinking: "high"
                 }
             )
         } catch (e) {
@@ -2715,7 +2738,7 @@ with the purpose to:
             eval = track_model(evalInput + "Implementation:\n" + cleanAIResponse(pass1.response), {
                     model_name: "gemini-3.5-flash-lite",
                     system: evalSite,
-                    thinking: "medium"
+                    thinking: "high"
                 }
             )
         }
@@ -2727,12 +2750,23 @@ with the purpose to:
             Code to fix:
             " cleanAIResponse(review.response) "
             Return only the complete fixed code without any additional explanations or comments."}
-            final = track_model(fixedInput, {
-                    model_name: "gpt-6.1-sol",
-                    system: defectFixer,
-                    thinking: "medium"
-                }
-            )
+            try {
+                final = track_model(fixedInput, {
+                        model_name: "gpt-6.2-sol",
+                        system: defectFixer,
+                        thinking: "medium"
+                    }
+                )
+            } catch (e) {
+                TERM.warning(e.message)
+                TERM.warning("Retrying with a more capable model...")
+                final = track_model(fixedInput, {
+                        model_name: "gemini-4-hydrogen",
+                        system: defectFixer,
+                        thinking: "medium"
+                    }
+                )
+            }
         } else {
             TERM.success("No defects found in the final website implementation.")
         }
@@ -2774,6 +2808,7 @@ with the purpose to:
   ```
 
   Notes:
+  - Set your environment variable `DEFAULT_AI_MODEL` to override the configured AI models for HTML generation.
   - Uses full iterative staging pipeline including drafting, styling, semantics, responsiveness, JS functionality, and evaluation with reference context.
 */
 export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<string>, minify: bool = true) -> string {
@@ -2862,7 +2897,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     // Generate the website in multiple steps, including drafting, styling, optimizing, enhancing interactivity, evaluating for defects, fixing defects if found, and minifying the final output.
     let logStep1 = "Step 1: Drafting the initial website structure and content based on the prompt...\n"
     TERM.info(logStep1)
-    let step1 = runModelStep("draft", 1, "gpt-6.1-terra", "medium", sys1, makeSite)
+    let step1 = runModelStep("draft", 1, "gemini-4-hydrogen", "low", sys1, makeSite)
     saveDraft(filename, step1, 1, "Initial Draft")
 
     let logStep2 = "Step 2: Improving the CSS styling and JS logic...\n"
@@ -2871,7 +2906,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " step1 "
     Return only the improved HTML/CSS code without any additional explanations or comments."}
 
-    let step2 = runModelStep("styling", 2, "gpt-6.1-sol", "medium", sys2, step2Input)
+    let step2 = runModelStep("styling", 2, "gpt-6.2-sol", "medium", sys2, step2Input)
     saveDraft(filename, step2, 2, "CSS Enhancement")
 
     let logStep3 = "Step 3: Ensuring proper semantic tags...\n"
@@ -2880,7 +2915,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " step2 "
     Return only the HTML/CSS code with the applied semantic tags without any additional explanations or comments. DO NOT REMOVE ANY EXISTING FUNCTIONALITY, CONTENT, OR DESIGN ELEMENTS."}
 
-    let step3 = runModelStep("semantics", 3, "gemini-3.8-flash", "medium", sys3, step3Input)
+    let step3 = runModelStep("semantics", 3, "gpt-6.1-terra", "medium", sys3, step3Input)
     saveDraft(filename, step3, 3, "Semantics Tagging")
 
     let logStep4 = "Step 4: Ensuring the website is responsive and mobile-friendly...\n"
@@ -2889,7 +2924,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " step3 "
     Return only the responsive and mobile-friendly HTML/CSS code without any additional explanations or comments."}
 
-    let step4 = runModelStep("responsive", 4, "gpt-6.1-terra", "medium", sys4, step4Input)
+    let step4 = runModelStep("responsive", 4, "gemini-4-hydrogen", "medium", sys4, step4Input)
     saveDraft(filename, step4, 4, "Responsive Check")
 
     let finalLog = "Final Step: Adding or enhancing present JavaScript functionality and interactivity...\n"
@@ -2898,7 +2933,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " step4 "
     Return only the final self-contained HTML/CSS/JS code for the website, without any additional explanations or comments."}
 
-    let finalStep = runModelStep("interactivity", 5, "gemini-3.8-flash", "medium", sys5, finalInput)
+    let finalStep = runModelStep("interactivity", 5, "gpt-6.1-terra", "medium", sys5, finalInput)
     saveDraft(filename, finalStep, 5, "JS Functionality")
 
     let evalLog = "Evaluation Step: Reviewing the final website for any defects, issues, or areas of improvement...\n"
@@ -2933,14 +2968,14 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " finalStep}
 
     // Run the evaluation step to check for defects in the final website implementation.
-    let evalRaw = runModelStep("evaluation", 6, "gemini-3.5-flash-lite", "medium", eval, evalInput, false)
+    let evalRaw = runModelStep("evaluation", 6, "gemini-3.5-flash-lite", "high", eval, evalInput, false)
     // Parse the raw evaluation output into a structured JSON object.
     let evalStep = {}
     try {
         evalStep = structured_output({broken: string, semantic: string, accessibility: string, responsive: string, js: string, requirements: string})(evalRaw)
     } catch (error) {
         let errorText = to_json(error)
-        logSteps("evaluation_parse", 6, "gemini-3.5-flash-lite", "medium", eval, evalInput, errorText, false, "failed")
+        logSteps("evaluation_parse", 6, "gemini-3.5-flash-lite", "high", eval, evalInput, errorText, false, "failed")
         raise_error("EvaluationParseFailed", errorText)
     }
 
@@ -2955,7 +2990,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
         " finalStep "
         Return only the fixed HTML/CSS/JS code without any additional explanations or commentse."}
 
-        let fixedStep = runModelStep("defect_fix", 7, "gpt-6.1-sol", "medium", defectFixer, fixedInput)
+        let fixedStep = runModelStep("defect_fix", 7, "gpt-6.2-sol", "medium", defectFixer, fixedInput)
         saveDraft(filename, fixedStep, 7, "Defect Revision")
         finalStep = fixedStep
     }
@@ -3057,7 +3092,7 @@ export fn genPkgJSON(name: string, description: string, author: string, config =
   ```
 
   Notes:
-  - Attempts generation using `gpt-6.1-terra`, falling back to `gemini-3.6-flash`.
+  - Attempts generation using `gpt-6.1-terra`, falling back to `gemini-3.8-flash`.
   - The requested parameters and generated parameters are isolated, useful for debugging and understanding how the final README content was derived.
   - If `config` is true, the returned object will include the complete generation log under `complete_log`.
   - If `config` is false, only the generated README content as a string will be returned.
@@ -3141,7 +3176,7 @@ export fn genReadMe(title: string, description: string, body: string, installati
   ```
 
   Notes:
-  - Uses the `gemini-3.1-flash-lite` model with search enabled.
+  - Uses the `gemini-3.5-flash-lite` model with search enabled.
   - If `config` is true, the function returns an object containing the configuration used, cost, duration, licensee, year, license text, and the complete log.
   - If `config` is false, the function returns only the generated license text.
 */
@@ -3155,7 +3190,7 @@ export fn genLicense(name: string, year: string, license: string, config = false
 "}
 
     let generatedLicense = track_model(makeLicense, {
-            model_name: "gemini-3.1-flash-lite",
+            model_name: "gemini-3.5-flash-lite",
             system: sys,
             search: true,
             max_tokens: 1024,
@@ -3491,7 +3526,7 @@ Here's the current workspace context:
   ```
 
   Notes:
-  - The function attempts to debug the Sesi code using the "gpt-6.1-sol" model first. If it fails, it falls back to the "gemini-4-argon" model.
+  - The function attempts to debug the Sesi code using the "gpt-6.2-sol" model first. If it fails, it falls back to the "gemini-4-hydrogen" model.
   - Any errors encountered during the debugging process will be returned as error messages.
   - If config is true, the returned result will also include detailed configuration and debugging information.
 */
@@ -3504,7 +3539,7 @@ export fn debugSesi(content: string, config = false) -> any {
     if (content | get_ext) == null { c = content } else if (content | get_ext) != null { c = read_file(content) }
     try {
         debugged = track_model(c, {
-                model_name: "gpt-6.1-sol",
+                model_name: "gpt-6.2-sol",
                 system: fix,
                 thinking: "medium",
                 cache: true,
@@ -3516,7 +3551,7 @@ export fn debugSesi(content: string, config = false) -> any {
     } catch (e) {
         try {
             debugged = track_model(c, {
-                    model_name: "gemini-4-argon",
+                    model_name: "gemini-4-hydrogen",
                     system: fix,
                     thinking: "medium",
                     cache: true,
@@ -3593,7 +3628,7 @@ export fn patchSesi(file: string, modelChoice: string = "gemini", config = false
             return read_file(tmp)
         } else {
             let tryExec = ""
-            try { let start = time(); tryExec = sesi(file); let end = time(); let duration = format_time(end - start); show "Execution duration:" duration }
+            try { let start = time(); tryExec = sesi(file); let end = time(); let duration = format_time(end - start); if duration != "" { show "Execution duration:" duration } }
             catch {
                 Safe.log("tmp.sesi.chk", tryExec)
                 return read_file(tmp)
@@ -3621,12 +3656,11 @@ export fn patchSesi(file: string, modelChoice: string = "gemini", config = false
         let backup = ".backup/" + time() + "_" + file
         if !exists(".backup") { Safe.makeDir(".backup") }
         Safe.new(backup, Safe.read(file))
-        TERM.info("Backup file saved to " + backup)
+        if exists(backup) { TERM.info("Backup file saved to " + backup) }
         TERM.info("Writing to " + file)
         let written = Safe.write(file, code)
-        TERM.info(written)
-        if exists(file) { TERM.success("File patched successfully.\n") }
-        else { TERM.error("Failed to create patched file.\n") }
+        if exists(file) { TERM.success(written + "\n") }
+        else { TERM.error(written + "\n") }
         return written
     }
 
@@ -3865,9 +3899,9 @@ DO NOT HYPERFIXATE ON DOCUMENTING EVERY VARIABLE. ONLY VARIABLES CONTAINING ARRA
 YOU MUST FOLLOW THE FORMAT EXACTLY AS SHOWN ABOVE OTHERWISE THE PARSER WILL FAIL TO RECOGNIZE THE COMMENTS CORRECTLY.
     "}
 
-    prompt verify {"
-Apply each of the following individual function comments contained in `/**...*/` blocks directly above each of their respective functions in the source code.
-Do not wrap the final output in additional code blocks or comments.
+    prompt verify {"Apply the comments contained in `/**...*/` blocks directly above each of their respective functions in the attached source code.
+Do not wrap the final output in additional code blocks or comments
+Return the final output with the applied comments.
     " docQuery}
 
     try {
@@ -3887,7 +3921,7 @@ Do not wrap the final output in additional code blocks or comments.
                 TERM.warning(e.message)
                 TERM.warning("Retrying with a more capable model...")
                 docs = track_model(contents, {
-                        model_name: "gemini-3.6-flash",
+                        model_name: "gemini-3.8-flash",
                         system: docQuery,
                         thinking: "low",
                         cache: true,
@@ -3897,7 +3931,7 @@ Do not wrap the final output in additional code blocks or comments.
             }
         } else {
             docs = track_model(contents, {
-                    model_name: "gemini-3.6-flash",
+                    model_name: "gemini-3.8-flash",
                     system: docQuery,
                     thinking: "low",
                     cache: true,
@@ -3907,7 +3941,7 @@ Do not wrap the final output in additional code blocks or comments.
         }
         
         TERM.info("Applying comments now...")
-        let addedComments = track_model(docs.response + "\n" + contents, {
+        let addedComments = track_model("Documentation Comments:\n" + docs.response + "\nSource Code to apply comments to:\n" + contents, {
                 model_name: "gemini-3.5-flash-lite",
                 system: verify,
                 thinking: "medium",
@@ -3918,16 +3952,28 @@ Do not wrap the final output in additional code blocks or comments.
         let finalComments = addedComments.response
         Safe.tempFile("sesi_test", addedComments.response, "sesi")
         Safe.archiveFile("sesi_test_temp.sesi")
-        let parserCheck = patchSesi("sesi_test_temp.sesi", "gpt", true)
-        if parserCheck.response != "No issues found!" {
-            finalComments = parserCheck.response
+        let parserCheck = ""
+        let runtimeCheck = ""
+        try {
+            parserCheck = sesi("sesi_test_temp.sesi", false, true)
+        } catch (e2) {
+            parserCheck = "Parser check failed: " + e2.message
+            TERM.warning(parserCheck)
+        }
+        if starts_with(parserCheck, "Parser check failed:") {
+            runtimeCheck = patchSesi("sesi_test_temp.sesi", "gpt", true)
+            if runtimeCheck.response != "No issues found!" {
+                finalComments = runtimeCheck.response
+            }
         }
 
         try {
-            if parserCheck.response == "No issues found!" { write_file(file, addedComments.response) }
+            if runtimeCheck.response != "No issues found!" { write_file(file, finalComments) }
             else { write_file(file, finalComments) }
             Safe.remove("sesi_test_temp.sesi", true)
-            TERM.success("Successfully applied!")
+            let cont = read_file(file)
+            if starts_with(cont, "/**") && (cont == addedComments.response || cont == finalComments) { TERM.success("Successfully applied!") }
+            else { write_file(file, addedComments.response) }
             if config {
                 return {
                     configuration: {

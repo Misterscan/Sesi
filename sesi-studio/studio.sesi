@@ -31,12 +31,14 @@ let GPT = Tools.hasGPT()
 
 if GPT {
   set_alias("copilot", "gpt-6-luna")
-  set_alias("agent", "gpt-6.1-sol")
-  set_alias("search", "gpt-6-luna")
+  set_alias("agent", "gpt-6.1-terra")
+  set_alias("search", "gpt-6.1-terra")
+  set_alias("image", "gpt-image-2.6-sunburst")
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
-  set_alias("agent", "gemini-3.6-flash")
-  set_alias("search", "gemini-3-flash-preview")
+  set_alias("agent", "gemini-4-hydrogen")
+  set_alias("search", "gemini-3.8-flash")
+  set_alias("image", "gemini-nano-banana-2.1")
 }
 
 /**
@@ -338,6 +340,7 @@ fn handle_http(req) {
         "tools": copilot_tools,
         "stream": on_ws_agent_chunk
       })
+      if !GPT { agent.thinkingLevel = "low" }
 
       if len(existing) > 0 {
         let messages = existing[0]["messages"]
@@ -459,8 +462,8 @@ fn handle_http(req) {
       let agent = Copilot.create({
         "model": "copilot",
         "system": copilotMemory,
-        "thinkingLevel": "low",
-        "max_tokens": 500
+        "thinkingLevel": "medium",
+        "max_tokens": 1024
       })
       let res = Copilot.run(agent, completionPrompt)
       return {"status": 200, "body": {"suggestion": res}}
@@ -1062,7 +1065,7 @@ fn handle_http(req) {
       if action == "generate_commit_msg" {
         let generated_msg = ""
         try {
-          generated_msg = exec_in_project("sesi   -l sesi-studio/agent/commit-message.sesi")
+          generated_msg = exec_in_project("sesi -l sesi-studio/agent/commit-message.sesi")
           let lines = split(generated_msg, "\n")
           let filtered = []
           let i = 0
@@ -1372,6 +1375,7 @@ fn handle_ws(client, msg) {
         "tools": copilot_tools,
         "stream": on_ws_agent_chunk
       })
+      if !GPT { agent.thinkingLevel = "low" }
 
       if len(existing) > 0 {
         let messages = existing[0]["messages"]
@@ -1503,7 +1507,7 @@ try {
 show ""
 show "  ╔══════════════════════════════════════════╗"
 show "  ║                                          ║"
-show "  ║   🧠 Sesi Studio v2.1.6                  ║"
+show "  ║   🧠 Sesi Studio v2.1.7                  ║"
 show "  ║   → http://localhost:" str(http_port) "              ║"
 show "  ║                                          ║"
 show "  ╚══════════════════════════════════════════╝"

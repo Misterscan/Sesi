@@ -8,10 +8,10 @@ href="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/editor/editor.mai
 Commands</button><button class="btn" id="settingsBtn" onclick="toggleSettingsModal()" title="Settings Hub">⚙️ Settings</button></div></header><!-- Studio Workspace --><div class="studio-container"><!-- File tree sidebar --><div class="panel" style="display: flex; flex-direction: column; border-right: 1px solid var(--glass-border);"><div
 style="flex: 1; display: flex; flex-direction: column; overflow: hidden; border-bottom: 1px solid var(--glass-border);"><div class="panel-header"><span class="panel-title">Workspace</span><button onclick="loadWorkspaceFiles(currentDirectoryPath)"
 style="background:none; border:none; color:var(--accent-cyan); cursor:pointer; font-size:11px;">Refresh</button></div><ul id="fileTree" style="flex: 1; overflow-y: auto;"><li style="padding: 16px; color: var(--silver-dark); text-align: center;">Loading...</li></ul></div><div style="height: 300px; display: flex; flex-direction: column; overflow: hidden; background: rgba(0,0,0,0.1);"><div class="panel-header" style="background: rgba(139, 92, 246, 0.05);"><span class="panel-title" style="color: #fff;">Local History / Timeline Edits</span></div><div id="sidebarHistory" style="flex: 1; overflow-y: auto; padding: 8px 0;"><div style="padding: 12px; font-size: 11px; color: var(--silver-dark);">No history available.</div></div></div></div><!-- Center: Editor & Terminal --><div class="editor-section"><!-- Editor --><div class="editor-container-wrapper"><div class="tab-bar" id="tabBar"><div class="tab active">No open file</div></div><div id="editorContainer"></div></div><!-- Terminal --><div class="terminal-container-wrapper"><div class="panel-header"><span class="panel-title">Terminal</span><button onclick="clearTerminal()"
-style="background:none; border:none; color:var(--accent-cyan); cursor:pointer; font-size:11px;">Clear</button></div><div id="terminalContainer"></div></div></div><!-- Co-Pilot Sidebar (Right) --><div class="panel copilot-panel"><div class="panel-header"><span class="panel-title">Sesi Co-Pilot Chat</span><button onclick="clearCurrentChat()"
+style="background:none; border:none; color:var(--accent-cyan); cursor:pointer; font-size:11px;">Clear</button></div><div id="terminalContainer"></div></div></div><!-- Co-Pilot Sidebar (Right) --><div class="panel copilot-panel"><div class="panel-header"><span class="panel-title">Sesira Chat</span><button onclick="clearCurrentChat()"
 style="background:none; border:none; color:#ff5f56; cursor:pointer; font-size:10px; font-weight:bold;">CLEAR
 CHAT</button></div><div class="chat-tabs" id="chatTabs"><!-- Tabs injected here --></div><div class="chat-messages" id="chatMessages"><div class="message system">
-Hello! I'm your native **Sesi Co-Pilot**. I remember your chat history and index your repository
+Hello! I'm your native **Sesira**. I remember your chat history and index your repository
 documentation. How can I help you write Sesi script today?
 </div></div><div id="permissionToolbar" style="display: none; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(0,0,0,0.3); border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); font-size: 11px;"><span id="permissionText" style="flex-grow: 1; color: var(--silver-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Agent requests permission</span><button id="permissionRejectBtn" style="background: transparent; border: 1px solid transparent; color: var(--silver-dark); padding: 4px 8px; border-radius: 4px; cursor: pointer;">Reject all</button><button id="permissionAcceptBtn" style="background: #2ea043; border: none; color: white; padding: 4px 12px; border-radius: 4px; cursor: pointer;">Accept all</button></div><div class="chat-input-area"><input type="text" id="chatInput" class="chat-input" placeholder="Ask the co-pilot..." autocomplete="off"><button class="btn chat-btn" onclick="sendChatMessage()">Ask</button></div></div></div><!-- Command Palette Modal --><div id="commandPaletteModal"
 style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); display: none; justify-content: center; align-items: flex-start; padding-top: 10vh; z-index: 3000; font-family: 'Space Grotesk', sans-serif;"><div id="commandPaletteContainer"
@@ -39,7 +39,7 @@ style="padding: 10px 24px; cursor: pointer; font-size: 13px; color: var(--silver
 🛒 Marketplace</div><div class="settings-tab" onclick="switchSettingsTab('shortcuts', this)"
 style="padding: 10px 24px; cursor: pointer; font-size: 13px; color: var(--silver-mid); transition: all 0.2s;">
 Keyboard Shortcuts</div></div><!-- Settings Content --><div id="settingsContent" style="flex: 1; padding: 24px; overflow-y: auto;"><!-- Content injected here --></div></div><div
-style="padding: 12px 24px; border-top: 1px solid var(--glass-border); background: rgba(0,0,0,0.2); font-size: 11px; color: var(--silver-dark); display: flex; justify-content: space-between;"><span>Sesi Studio v2.1.6</span><span>Environment: Native Browser IDE</span></div></div></div><!-- Monaco and xterm scripts --><script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/loader.js"></script><script src="/api/analyzer"></script><script>
+style="padding: 12px 24px; border-top: 1px solid var(--glass-border); background: rgba(0,0,0,0.2); font-size: 11px; color: var(--silver-dark); display: flex; justify-content: space-between;"><span>Sesi Studio v2.1.7</span><span>Environment: Native Browser IDE</span></div></div></div><!-- Monaco and xterm scripts --><script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/loader.js"></script><script src="/api/analyzer"></script><script>
 // State management
 window.editor = null;
 window.terminal = null;
@@ -1809,7 +1809,7 @@ const id = Date.now().toString();
 const newChat = {
 id: id,
 title: `Chat ${window.chats.length + 1}`,
-messages: [{ text: "Hello! I'm your native **Sesi Co-Pilot**. How can I help you today?", isUser: false }]
+messages: [{ text: "Hello! I'm your native **Sesira**. How can I help you today?", isUser: false }]
 };
 window.chats.push(newChat);
 window.activeChatId = id;
@@ -2473,7 +2473,7 @@ const op = { identifier: id, range: range, text: text, forceMoveMarkers: true };
 editor.executeEdits("my-source", [op]);
 terminal.write(`\r\n\x1b[32m[IDE] Inserted code block at cursor.\x1b[0m\r\n`);
 }
-// Sesi Co-Pilot Chat functions
+// Sesira Chat functions
 window.activeStreamingMessageEl = null;
 window.activeStreamingText = '';
 window.activeStreamingCodeBlocks = [];
@@ -2513,7 +2513,7 @@ const chatMessages = document.getElementById('chatMessages');
 chatMessages.scrollTop = chatMessages.scrollHeight;
 return tempCodeBlocks;
 }
-// Sesi Co-Pilot Chat functions
+// Sesira Chat functions
 async function sendChatMessage() {
 const chatInput = document.getElementById('chatInput');
 const query = chatInput.value.trim();

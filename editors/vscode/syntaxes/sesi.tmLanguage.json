@@ -25,6 +25,9 @@
       "include": "#functionDeclarations"
     },
     {
+      "include": "#builtinCalls"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -336,11 +339,23 @@
         }
       ]
     },
+    "builtinCalls": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.general.sesi",
+          "match": "\\b(bool|background|size|text|title)(?=\\s*\\()"
+        },
+        {
+          "name": "support.function.builtin.general.sesi",
+          "match": "\\b(clamp|lerp|hash|sq|frac|rnd|clamp255|gauss|channel|rgba|noise|fractal|blend|palette_ramp|rounded_box_distance|capsule_distance|edge_coverage|rgba_over|warped_noise|project_camera|distance_haze|supersample_rgb|clap|create|project|drum_kit|program|pad|sixteen_levels|note_repeat|swing|chop|sample|vintage|effect|fx|song|render_wav|render_midi|element|child|mount|app|link|unmount|collection|insert|update|close|openapi|routes)(?=\\s*\\()"
+        }
+      ]
+    },
     "builtins": {
       "patterns": [
         {
           "name": "support.function.builtin.general.sesi",
-          "match": "\\bto_json_str\\b"
+          "match": "\\b(to_json_str|debug|memory_config)\\b"
         },
         {
           "name": "support.function.builtin.reasoning.sesi",

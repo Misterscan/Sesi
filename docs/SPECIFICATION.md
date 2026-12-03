@@ -311,7 +311,7 @@ let output = model("gemini-3.8-flash") {thinkingLevel: "medium"} {prompt}
 
 Audio files are read and Base64-encoded at request time. Gemini model and image calls receive inline audio with the detected MIME type. For OpenAI `model()` and `image()` calls, Sesi currently transcribes WAV or MP3 input through OpenAI first and appends the transcript to the model or image prompt. The selected provider model must support the requested operation.
 
-Video input requires a Gemini model that accepts video, such as `gemini-4-argon` for text output or `gemini-3.1-flash-image` for image output. OpenAI and local models reject video input; Sesi does not automatically extract frames. See [video input](REASONING.md#passing-videos-as-input) for formats, size limits, and examples.
+Video input requires a Gemini model that accepts video, such as `gemini-4-hydrogen` for text output or `gemini-3.1-flash-image` for image output. OpenAI and local models reject video input; Sesi does not automatically extract frames. See [video input](REASONING.md#passing-videos-as-input) for formats, size limits, and examples.
 
 #### Convert Expression
 

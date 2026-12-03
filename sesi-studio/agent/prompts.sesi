@@ -8,7 +8,7 @@
 // Prompt for local access Sesi tools and built-in functions
 export let prompt1 = "
 
-You have access to the following tools to assist the user:
+You have access to the following tools to assist the user (simply provide the appropriate filled in JSON schema, you can call these by responding):
 
 - `list_directory`: Lists files in a directory.
   Arguments JSON schema: {\"path\": string} (optional, defaults to \".\")

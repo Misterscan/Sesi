@@ -1,0 +1,444 @@
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+let width = 1728
+let height = 1000
+let sunX = 848
+let sunY = 493
+let sunR = 111
+let tau = 6.28318530718
+let oc = Math.cos(-0.15)
+let os = Math.sin(-0.15)
+let flatten = 0.49
+let ecc = 0.035
+let axes = [147, 214, 284, 364, 452, 552, 655, 768]
+let phases = [2.94, 5.71, 0.91, 4.61, 2.24, 5.63, 3.63, 0.64]
+let sizes = [18, 30, 48, 32, 83, 64, 47, 48]
+let rimTints = [[0,0,0],[255,228,163],[70,155,255],[235,111,62],[228,170,135],[235,205,155],[136,234,247],[78,139,250],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]
+let rimStrengths = [0,0.20,0.54,0.23,0.14,0.14,0.28,0.35,0,0,0,0,0]
+
+fn smooth(a, b, v) {
+  let t = Math.clamp((v - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+
+fn rgbaPixel(px, py, c) {
+  Draw.pixel(px, py, Draw.rgb(c[0], c[1], c[2]))
+}
+
+fn body(cx, cy, rad, id, tint) {
+  let dx = sunX - cx
+  let dy = sunY - cy
+  let d = Math.sqrt(dx * dx + dy * dy)
+  let extent = rad + 3
+  if id == 5 {
+    extent = rad * 2.56
+  }
+  return [cx, cy, rad, id, extent, dx / d * 0.92, dy / d * 0.92, tint]
+}
+
+let worlds = []
+let k = 0
+while k < 8 {
+  let a = phases[k]
+  let r = axes[k] * (1 - ecc * ecc) / (1 + ecc * Math.cos(a))
+  let u = r * Math.cos(a)
+  let v = r * Math.sin(a) * flatten
+  push(worlds, body(sunX + u * oc - v * os, sunY + u * os + v * oc, sizes[k], k, [0,0,0]))
+  k = k + 1
+}
+
+let jx = worlds[4][0]
+let jy = worlds[4][1]
+push(worlds, body(jx - 143, jy + 39, 8.5, 8, [211,180,127]))
+push(worlds, body(jx - 105, jy + 14, 6, 9, [198,211,222]))
+push(worlds, body(jx + 110, jy - 20, 10, 10, [183,181,170]))
+push(worlds, body(jx + 157, jy - 45, 7.5, 11, [146,155,163]))
+push(worlds, body(worlds[2][0] + 66, worlds[2][1] + 32, 9, 12, [188,187,183]))
+
+let craters = []
+k = 0
+while k < 27 {
+  let a = tau * Math.hash(k, 43)
+  let d = 0.91 * Math.sqrt(Math.hash(k, 44))
+  let r = 0.037 + 0.155 * Math.pow(Math.hash(k, 45), 2.4)
+  push(craters, [d * Math.cos(a), d * Math.sin(a), Math.sqrt(1 - d * d), r])
+  k = k + 1
+}
+
+let orbitBins = []
+k = 0
+while k <= 810 {
+  let near = -1000
+  let j = 0
+  while j < 8 {
+    if Math.abs(axes[j] - k) < Math.abs(near - k) {
+      near = axes[j]
+    }
+    j = j + 1
+  }
+  push(orbitBins, near)
+  k = k + 1
+}
+
+let cells = []
+k = 0
+while k < 110 * 64 {
+  push(cells, [4 + 8 * Math.hash(k, 205), 4 + 8 * Math.hash(k, 206), Math.hash(k, 207), Math.hash(k, 208)])
+  k = k + 1
+}
+
+fn sky(px, py, dx, dy, rr) {
+  let x = px / width
+  let y = py / height
+  let grain = Math.hash(px + py * width, 103)
+  let broad = Draw.fractal(x * 5.5 + 4, y * 4.6 + 3, 4, 0.54, 2.1, 112)
+  let warp = Draw.noise(x * 7.4, y * 6.4, 122)
+  let band = y - 0.10 - 0.79 * x - 0.065 * Math.sin(x * 5.7) + 0.085 * (warp - 0.5)
+  let dust = Draw.fractal(x * 9 + y * 4, band * 26, 5, 0.59, 2.12, 129)
+  let veil = Math.gauss(band / 0.151) * smooth(0.25, 0.75, broad)
+  let rift = Math.gauss((band + 0.036 + 0.028 * Math.sin(x * 22)) / 0.048) * smooth(0.38, 0.67, dust)
+  let lane = Math.gauss(band / 0.074) * (0.25 + 0.75 * smooth(0.24, 0.78, dust)) * (1 - 0.83 * rift)
+  let cold = Math.gauss((x - 0.24) / 0.24) * Math.gauss((y - 0.26) / 0.25)
+  let rose = Math.gauss((x - 0.79) / 0.23) * Math.gauss((y - 0.79) / 0.20)
+  let cloud = smooth(0.30, 0.79, Draw.fractal(x * 5.2 + warp, y * 8.2 - warp, 4, 0.53, 2.3, 134))
+  let glow = Math.gauss(rr / 238)
+  let c = [3 + 12 * veil + 23 * lane + 36 * rose * cloud + 31 * glow, 6 + 15 * veil + 20 * lane + 11 * rose * cloud + 24 * cold * cloud + 9 * glow, 16 + 30 * veil + 25 * lane + 29 * rose * cloud + 55 * cold * cloud + 4 * glow]
+  let milky = smooth(0.982 - 0.018 * lane, 1, grain) * (8 + 54 * lane)
+  c = [c[0] + milky, c[1] + milky, c[2] + milky * 1.12]
+
+  let ix = Math.floor(px / 16)
+  let iy = Math.floor(py / 16)
+  let star = cells[ix + 110 * iy]
+  let sx = px - ix * 16 - star[0]
+  let sy = py - iy * 16 - star[1]
+  let power = star[2]
+  if power > 0.37 {
+    let mag = 0.44 + 0.67 * Math.pow(power, 6)
+    let core = Math.gauss(Math.sqrt(sx * sx + sy * sy) / mag)
+    let shine = 9 + 184 * Math.pow(power, 5)
+    let fringe = 0
+    if power > 0.976 {
+      fringe = 0.12 * Math.gauss(sx / 2.8) * Math.gauss(sy / 0.39) + 0.12 * Math.gauss(sy / 3.0) * Math.gauss(sx / 0.39) + 0.10 * Math.gauss(Math.sqrt(sx * sx + sy * sy) / 2.1)
+    }
+    let flux = (core + fringe) * shine
+    c = [c[0] + flux * (0.79 + 0.34 * star[3]), c[1] + flux * 0.94, c[2] + flux * (1.17 - 0.30 * star[3])]
+  }
+
+  let u = dx * oc + dy * os
+  let v = (-dx * os + dy * oc) / flatten
+  let r = Math.sqrt(u * u + v * v)
+  let q = (r + ecc * u) / (1 - ecc * ecc)
+  if q > 135 && q < 782 {
+    let near = orbitBins[Math.floor(q + 0.5)]
+    let metric = Math.sqrt(Math.sq(u / r + ecc) + Math.sq(v / (r * flatten)))
+    let d = (q - near) / metric
+    let depth = smooth(-0.80, 0.85, v / r)
+    let line = Math.gauss(d / 0.77)
+    let aureole = Math.gauss(d / 2.6)
+    let strength = (line * (0.16 + 0.25 * depth) + aureole * 0.036) * smooth(115, 167, rr) * (0.80 + 0.20 * Math.sin(u / 79 + v / 112))
+    let metal = Math.mix([103,129,171], [180,154,123], depth * 0.69 + glow * 0.18)
+    c = Math.mix(c, metal, strength)
+    if q > 378 && q < 436 && grain > 0.984 {
+      let grouping = 0.36 + Draw.noise(u / 32, v / 28, 147)
+      let density = Math.gauss((q - 406) / 14) * grouping
+      c = Math.mix(c, [163,144,135], Math.clamp((grain - 0.984) * 46 * density))
+    }
+  }
+  let vignette = 1 - 0.25 * smooth(0.28, 0.72, Math.sqrt(Math.sq(x - 0.5) + Math.sq(y - 0.5)))
+  return [c[0] * vignette, c[1] * vignette, c[2] * vignette]
+}
+
+let loops = [[-2.35,0.32,39,0.89],[-2.09,0.20,28,0.81],[-1.87,0.17,17,0.52],[-1.12,0.14,14,0.60],[-0.38,0.28,34,0.83],[-0.22,0.18,23,0.71],[0.87,0.19,19,0.68],[1.51,0.23,29,0.77],[2.04,0.11,12,0.59],[2.76,0.22,23,0.61]]
+
+fn solar(dx, dy, r, bg) {
+  let a = Math.atan2(dy, dx)
+  let h = r - sunR
+  let ca = dx / Math.max(0.1, r)
+  let sa = dy / Math.max(0.1, r)
+  let c = bg
+  if h > -1.5 {
+    let field = Draw.fractal(ca * 11 + h * 0.024, sa * 11 - h * 0.016, 4, 0.63, 2.05, 181)
+    let thin = Draw.noise(ca * 65 + h * 0.026, sa * 65 + h * 0.019, 182)
+    let streamer = smooth(0.40, 0.77, field) * (0.36 + 0.64 * thin)
+    let rays = (0.10 + 0.99 * streamer) * Math.exp(-Math.max(0, h) / (18 + 42 * streamer))
+    let chromo = Math.gauss(h / (2.00 + 3.5 * field))
+    c = [c[0] + 120 * rays + 132 * chromo, c[1] + 50 * rays + 72 * chromo, c[2] + 16 * rays + 21 * chromo]
+
+    if h < 63 {
+      let i = 0
+      while i < 10 {
+        let p = loops[i]
+        let u = (a - p[0] - h * (0.0019 * Math.sin(i * 8.1))) / p[1]
+        if Math.abs(u) < 1.10 {
+          let t = Math.max(0, 1 - u * u)
+          let arch = Math.pow(t, 0.87) * p[2] * (1 + 0.22 * u) + 0.9
+          let pulse = (0.45 + 0.55 * Draw.noise(u * 9, i * 2.3, 107)) * p[3]
+          let gap = (1.5 + 4.7 * t)
+          let hot = Math.gauss((h - arch) / 0.86) * 0.77 + Math.gauss((h - arch + gap) / 0.72) * 0.52 + Math.gauss((h - arch - gap * 0.63) / 0.66) * 0.39
+          let cloud = Math.gauss((h - arch + 1.8) / (3.2 + 4 * t)) * 0.40
+          let heat = (hot + cloud) * pulse * smooth(0, 0.22, t)
+          c = [c[0] + 238 * heat, c[1] + 114 * heat, c[2] + 36 * heat]
+        }
+        i = i + 1
+      }
+    }
+  }
+
+  if h < 0.8 {
+    let x = dx / sunR
+    let y = dy / sunR
+    let z = Math.sqrt(Math.max(0, 1 - x * x - y * y))
+    let u = Math.atan2(x, z) * 18
+    let v = Math.asin(Math.clamp(y, -1, 1)) * 18
+    let w = Draw.noise(u * 0.28, v * 0.28, 316)
+    let m = Draw.fractal(u + 3.6 * w, v - 3 * w, 5, 0.62, 2.14, 313)
+    let lace = 1 - Math.abs(2 * Draw.noise(u * 2.8 + 6 * m, v * 2.8, 318) - 1)
+    let cell = Math.abs(m - 0.49) * 1.9 + 0.41 * m + 0.15 * lace
+    let active = 0.15 * Math.gauss((x + 0.69) / 0.25) * Math.gauss((y + 0.41) / 0.23) + 0.17 * Math.gauss((x - 0.67) / 0.31) * Math.gauss((y - 0.32) / 0.31)
+    let spot = Math.gauss((x - 0.40 + 0.21 * (y + 0.25)) / 0.060) * Math.gauss((y + 0.25 + 0.022 * Math.sin(27 * x)) / 0.034)
+    spot = spot + 0.69 * Math.gauss((x + 0.38) / 0.053) * Math.gauss((y - 0.31) / 0.029)
+    let heat = Math.clamp(0.16 + cell * 0.91 + z * 0.35 + active - spot * 0.69)
+    let photo = Math.mix([146,25,8], [255,189,59], smooth(0.04, 0.69, heat))
+    photo = Math.mix(photo, [255,250,204], smooth(0.57, 0.97, heat))
+    photo = Math.mix(photo, [255,227,149], Math.gauss(h / 1.42) * 0.74)
+    c = Math.mix(c, photo, Draw.edge_coverage(h, 1.5))
+  }
+  return c
+}
+
+fn rock(x, y, z, id, lx, ly, base) {
+  let f = Draw.fractal(x * 4.7 + z * 2 + id * 8, y * 5.2 - z * 2.7, 5, 0.58, 2.27, 366 + id)
+  let detail = (f - 0.48) * 87
+  let i = 0
+  let count = 27
+  if id > 0 {
+    count = 10
+  }
+  while i < count {
+    let p = craters[i]
+    let a = x - p[0]
+    let b = y - p[1]
+    let c = z - p[2]
+    let r = Math.sqrt(a * a + b * b + c * c) / p[3]
+    if r < 1.45 {
+      let bowl = 1 - smooth(0.11, 0.94, r)
+      let rim = Math.gauss((r - 0.94) / 0.17)
+      let slope = (a * lx + b * ly + c * 0.39) / p[3]
+      detail = detail - bowl * 23 + rim * (6 - 30 * slope)
+    }
+    i = i + 1
+  }
+  return [base[0] + detail, base[1] + detail, base[2] + detail * 1.06]
+}
+
+fn saturnRing(x, y, p, bg, front) {
+  let co = 0.9171
+  let si = -0.3986
+  let a = x * co + y * si
+  let b = -x * si + y * co
+  if (b >= 0 && front) || (b < 0 && front == false) {
+    let lift = b * 2.28
+    let d = Math.sqrt(a * a + b * b + lift * lift)
+    if d > 1.17 && d < 2.53 {
+      let turn = Math.atan2(b * 2.49, a)
+      let groove = Draw.noise(d * 85, 3, 251)
+      let fine = Draw.noise(d * 238, 9, 252)
+      let dust = Draw.noise(a * 91, b * 91, 253)
+      let cassini = Math.gauss((d - 1.993) / 0.035)
+      let encke = Math.gauss((d - 2.347) / 0.016)
+      let bRing = smooth(1.42, 1.62, d) * (1 - smooth(1.91, 1.99, d))
+      let aRing = smooth(2.025, 2.083, d) * (1 - smooth(2.40, 2.47, d))
+      let cRing = smooth(1.17, 1.31, d) * (1 - smooth(1.46, 1.66, d))
+      let border = 0.16 * Math.gauss((d - 2.49) / 0.015)
+      let opacity = Math.clamp((0.89 * bRing + 0.78 * aRing + 0.23 * cRing + border) * (1 - 0.95 * cassini) * (1 - 0.81 * encke) * (0.66 + groove * 0.41))
+      let dot = x * p[5] + y * p[6] + 0.392 * lift
+      let shadow = (1 - smooth(0.86, 1.08, Math.sqrt(Math.max(0, d * d - dot * dot)))) * (1 - smooth(-0.13, 0, dot))
+      let light = (0.77 + 0.15 * Math.cos(turn + 2.7) + 0.25 * groove + 0.19 * fine) * (1 - 0.91 * shadow)
+      let tint = Math.mix([181,138,100], [248,234,202], Math.clamp(bRing * 0.54 + aRing * 0.53 + 0.29 * fine))
+      let ice = 53 * smooth(0.81, 0.98, dust)
+      return Math.mix(bg, [tint[0] * light + ice, tint[1] * light + ice, tint[2] * light + ice], opacity)
+    }
+  }
+  return bg
+}
+
+fn sphere(px, py, p, bg) {
+  let rad = p[2]
+  let id = p[3]
+  let x = (px - p[0]) / rad
+  let y = (py - p[1]) / rad
+  let r2 = x * x + y * y
+  let r = Math.sqrt(r2)
+  let lx = p[5]
+  let ly = p[6]
+  let c = bg
+
+  if id == 5 {
+    c = saturnRing(x, y, p, c, false)
+  }
+
+  if r < 1 + 2.4 / rad {
+    let z = Math.sqrt(Math.max(0, 1 - r2))
+    let lit = x * lx + y * ly + z * 0.392
+    let coverage = Draw.edge_coverage((r - 1) * rad, 1.4)
+    let atm = rimTints[id]
+    let amount = rimStrengths[id]
+    if coverage > 0 {
+      let tilt = -0.16
+      if id == 4 {
+        tilt = 0.12
+      }
+      if id == 2 {
+        tilt = -0.27
+      }
+      if id == 5 {
+        tilt = -0.41
+      }
+      if id == 6 {
+        tilt = 1.32
+      }
+      let a = x * Math.cos(tilt) + y * Math.sin(tilt)
+      let b = (-x * Math.sin(tilt) + y * Math.cos(tilt)) * 0.982 - 0.19 * z
+      let lat = Math.asin(Math.clamp(b, -1, 1))
+      let lon = Math.atan2(a, z + 0.0001)
+      let litFace = smooth(-0.075, 0.15, lit)
+      let exposure = Math.pow(Math.max(0, lit), 0.71)
+      let shade = (0.15 + 0.23 * litFace + 0.70 * exposure) * (0.78 + 0.22 * Math.pow(z, 0.35))
+      let albedo = [172,169,164]
+      let city = 0
+
+      if id == 0 {
+        albedo = rock(x, y, z, id, lx, ly, [179,177,173])
+      }
+      if id == 1 {
+        let slow = Draw.noise(lon * 1.9, lat * 3.7, 461)
+        let wind = lat + 0.18 * Math.sin(2.5 * lon + 4 * lat) + 0.16 * (slow - 0.5)
+        let clouds = Draw.fractal(lon * 3.7, wind * 15, 5, 0.63, 2.06, 463)
+        let streak = 0.12 * Math.sin(wind * 49 + 5.4 * slow)
+        albedo = Math.mix([168,130,71], [255,243,201], smooth(0.19, 0.79, clouds + streak))
+      }
+      if id == 2 {
+        let bend = Draw.noise(lon * 2.8 + 4, lat * 3.1 + 2, 296)
+        let plate = Draw.fractal(lon * 3.1 + 0.84 * bend + 6, lat * 3.0 - 0.49 * bend + 8, 6, 0.60, 2.12, 285)
+        let continent = plate + 0.054 * Math.sin(lon * 5 + lat * 7) - 0.024 * Math.cos(lat * 5)
+        let land = smooth(0.49, 0.54, continent)
+        let coast = Math.gauss((continent - 0.49) / 0.026)
+        let relief = Draw.fractal(lon * 8.8, lat * 9.0, 4, 0.57, 2.18, 287)
+        let ocean = Math.mix([9,53,119], [37,145,180], 0.44 * coast + 0.42 * relief)
+        let terrain = Math.mix([40,96,67], [188,161,96], smooth(0.34, 0.74, relief + 0.11 * Math.cos(4 * lat)))
+        albedo = Math.mix(ocean, terrain, land)
+        let vortex = Math.sqrt(Math.sq(lon + 0.48) + Math.sq(lat - 0.33))
+        let angle = Math.atan2(lat - 0.33, lon + 0.48) + 3.9 * Math.exp(-vortex * 2.7)
+        let wx = -0.48 + vortex * Math.cos(angle)
+        let wy = 0.33 + vortex * Math.sin(angle)
+        let weather = Draw.fractal(wx * 6.2 + 1.1 * Math.sin(wy * 5.5), wy * 9.1 + 0.30 * Math.sin(wx * 9), 6, 0.63, 2.10, 302)
+        let cloud = smooth(0.48, 0.73, weather + 0.067 * Math.sin(16 * wy + 4 * wx))
+        let ice = smooth(0.98, 1.30, Math.abs(lat) + 0.13 * (relief - 0.5))
+        albedo = Math.mix(albedo, [230,244,249], Math.clamp(cloud * 0.91 + ice))
+        let twinkle = Math.hash(px + py * width, 303)
+        let towns = smooth(0.45, 0.76, Draw.noise(lon * 40, lat * 34, 303))
+        city = (1 - smooth(-0.33, 0.08, lit)) * land * (1 - cloud) * (1 - ice) * (0.18 + 0.82 * coast) * (towns * 0.36 + smooth(0.916, 1, twinkle) * 1.48)
+        shade = shade * (0.66 + litFace * 0.34)
+      }
+      if id == 3 {
+        let iron = Draw.fractal(lon * 4.5, lat * 4.9, 6, 0.58, 2.13, 512)
+        let flats = Draw.noise(lon * 14, lat * 17, 514)
+        let dust = smooth(0.25, 0.75, iron + 0.15 * (flats - 0.5))
+        albedo = Math.mix([111,54,43], [233,151,103], dust)
+        let canyon = lat - (0.20 + 0.10 * lon + 0.065 * Math.sin(lon * 11.1) + 0.025 * Math.sin(lon * 29))
+        let cleft = Math.gauss(canyon / (0.021 + 0.033 * flats)) * Math.gauss((lon + 0.18) / 0.62)
+        let branch = Math.gauss((canyon - 0.11 - 0.18 * lon) / 0.019) * Math.gauss((lon + 0.17) / 0.26)
+        albedo = Math.mix(albedo, [75,35,28], Math.clamp(0.81 * cleft + 0.56 * branch))
+        albedo = Math.mix(albedo, [232,210,193], smooth(1.00, 1.27, Math.abs(lat) + 0.19 * (iron - 0.5)) * 0.86)
+      }
+      if id >= 4 && id <= 7 {
+        let jet = Draw.fractal(lon * 5.0, lat * 17.4, 5, 0.61, 2.09, 590 + id * 10)
+        let eddy = Draw.noise(lon * 8.4, lat * 34.4, 611 + id)
+        let wave = lat + 0.089 * (jet - 0.5) + 0.034 * (eddy - 0.5) + 0.018 * Math.sin(10 * lon + 12 * lat)
+        let bands = 0.52 + 0.24 * Math.sin(wave * 21 + 0.9) + 0.115 * Math.sin(wave * 50 + 2 * jet) + 0.096 * Math.sin(wave * 108 - 2.5 * jet)
+        if id == 4 {
+          let pale = smooth(0.12, 0.88, bands + 0.34 * (jet - 0.5))
+          albedo = Math.mix([141,75,53], [242,225,198], pale)
+          albedo = Math.mix(albedo, [130,126,121], smooth(0.73, 1.30, Math.abs(lat)) * 0.56)
+          let sx = (a - 0.30) / 0.35
+          let sy = (b - 0.27 - 0.09 * (a - 0.30)) / 0.157
+          let sr = Math.sqrt(sx * sx + sy * sy)
+          let spin = Math.atan2(sy, sx) + sr * 3.6
+          let swirl = Math.sin(16 * sr + 1.4 * Math.sin(spin * 2) + jet * 3.4)
+          let spot = Math.mix([150,50,40], [241,157,116], Math.clamp(0.51 + 0.23 * swirl + 0.47 * (jet - 0.5)))
+          spot = Math.mix(spot, [244,205,172], Math.gauss((sr - 0.95) / 0.11) * 0.87)
+          albedo = Math.mix(albedo, spot, 1 - smooth(0.89, 1.17, sr))
+        }
+        if id == 5 {
+          albedo = Math.mix([166,125,83], [248,220,160], smooth(0.07, 0.89, bands + 0.22 * jet))
+          let shadowBand = Math.gauss((b + 0.155 + 0.067 * a + 0.039 * a * a) / 0.051)
+          shade = shade * (1 - 0.29 * shadowBand)
+        }
+        if id == 6 {
+          let hood = smooth(0.24, 0.93, lat)
+          albedo = Math.mix([100,184,198], [191,237,232], Math.clamp(0.19 + 0.37 * bands + 0.39 * hood))
+        }
+        if id == 7 {
+          let cirrus = smooth(0.72, 0.96, 0.57 * jet + 0.51 * eddy + 0.10 * Math.sin(wave * 35))
+          let storm = Math.gauss((a + 0.28) / 0.21) * Math.gauss((b - 0.19 - 0.06 * a) / 0.095)
+          albedo = Math.mix([27,57,143], [81,148,221], Math.clamp(0.15 + 0.77 * bands - storm * 0.49))
+          albedo = Math.mix(albedo, [196,221,246], cirrus * 0.76)
+        }
+      }
+      if id >= 8 {
+        albedo = rock(x, y, z, id, lx, ly, p[7])
+      }
+      let surface = [albedo[0] * shade + 5 + city * 255, albedo[1] * shade + 7 + city * 179, albedo[2] * shade + 13 + city * 70]
+      let limb = amount * Math.pow(1 - z, 2.7) * (0.25 + 0.75 * smooth(-0.30, 0.52, lit))
+      surface = Math.mix(surface, atm, limb)
+      c = Math.mix(c, surface, coverage)
+    }
+    if r > 0.98 && amount > 0 {
+      let air = Math.gauss((r - 1) * rad / 1.32) * amount * (0.16 + 0.49 * smooth(-0.42, 0.57, lit))
+      c = Math.mix(c, atm, air)
+    }
+  }
+
+  if id == 5 {
+    c = saturnRing(x, y, p, c, true)
+  }
+  return c
+}
+
+Draw.clear()
+let py = 0
+while py < height {
+  let dy = py + 0.5 - sunY
+  let active = []
+  let j = 0
+  while j < 13 {
+    let p = worlds[j]
+    if Math.abs(py + 0.5 - p[1]) < p[4] {
+      push(active, p)
+    }
+    j = j + 1
+  }
+  let px = 0
+  while px < width {
+    let dx = px + 0.5 - sunX
+    let rr = Math.sqrt(dx * dx + dy * dy)
+    let c = sky(px, py, dx, dy, rr)
+    if rr < 260 {
+      c = solar(dx, dy, rr, c)
+    }
+    j = 0
+    while j < active.length {
+      let p = active[j]
+      if Math.abs(px + 0.5 - p[0]) < p[4] {
+        c = sphere(px + 0.5, py + 0.5, p, c)
+      }
+      j = j + 1
+    }
+    rgbaPixel(px, py, c)
+    px = px + 1
+  }
+  py = py + 1
+}
+
+Draw.save_png("./sesi-studio/agent/ref/The_Solar_System", 1728, 1000, "#030610")

@@ -2265,7 +2265,7 @@ function activate(context) {
             signature: 'model("model-name") { ... }',
             source: 'Sesi AI',
             description: 'Reasoning model evaluation primitive. Calls a specified LLM configuration block to generate a reasoning response.',
-            example: 'show model("gemini-4-argon") {"Outline the systems architecture for a compiler pipeline."}\nshow model("gpt-6.1-sol") {"Explain coding to a new developer."}'
+            example: 'show model("gemini-4-hydrogen") {"Outline the systems architecture for a compiler pipeline."}\nshow model("gpt-6.2-sol") {"Explain coding to a new developer."}'
         },
         'image': {
             signature: 'image("prompt")',
@@ -2613,19 +2613,19 @@ function activate(context) {
             signature: 'count_tokens(string, options = null)',
             source: 'AI Utility Standard Library',
             description: 'Counts request tokens through the native OpenAI or Gemini provider endpoint.',
-            example: 'let gemini_count = count_tokens("Hello world", "gemini-3.8-flash")\nlet gpt_count = count_tokens("Hello world", "gpt-6.1-sol")'
+            example: 'let gemini_count = count_tokens("Hello world", "gemini-3.8-flash")\nlet gpt_count = count_tokens("Hello world", "gpt-6.2-sol")'
         },
         'estimate_tokens': {
             signature: 'estimate_tokens(string, options = null)',
             source: 'AI Utility Standard Library',
             description: 'Estimates tokens locally, explicitly allowing fallback encoding for non-OpenAI models.',
-            example: 'let gemini_approx = estimate_tokens(text, "gemini-4-argon")\nlet gpt_approx = estimate_tokens(text, "gpt-6-astra")'
+            example: 'let gemini_approx = estimate_tokens(text, "gemini-4-hydrogen")\nlet gpt_approx = estimate_tokens(text, "gpt-6-astra")'
         },
         'estimate_cost': {
             signature: 'estimate_cost(model, input, output = 0, rates = null)',
             source: 'AI Utility Standard Library',
             description: 'Estimates paid-tier text-token cost in USD from counts or text.',
-            example: 'let cost = estimate_cost("gpt-6.1-sol", promptText, 500)\nshow cost.total_cost_usd'
+            example: 'let cost = estimate_cost("gpt-6.2-sol", promptText, 500)\nshow cost.total_cost_usd'
         },
         'model_usage': {
             signature: 'model_usage()',
@@ -3056,7 +3056,7 @@ function activate(context) {
         'clear': {
             signature: 'clear()',
             source: 'Drawing Standard Library (std/draw)',
-            description: 'Clears the current SVG drawing buffer.',
+            description: 'Clears the current drawing buffer.',
             example: 'allow "std/draw" in as Draw\nDraw.clear()'
         },
         'circle': {
@@ -3242,8 +3242,8 @@ function activate(context) {
         'video': {
             signature: 'video(model) { config } { prompt } | video(input, output, options = null)',
             source: 'AI Generation / FFmpeg Media Standard Library',
-            description: 'Generates video with Gemini Omni Flash or Veo, or creates/transcodes local media with FFmpeg.',
-            example: 'let localVid = video(frames, "build/preview.mp4", {\n  fps: 30,\n  width: 1280,\n  height: 720,\n  codec: "libx264",\n  crf: 23,\n  audio: "music.wav"\n})\nlet aiVid = video("veo-3.1-generate-preview") {duration: 8, ratio: "16:9"} {"A cinematic ocean shot"}'
+            description: 'Generates video with Gemini Omni Flash, or creates/transcodes local media with FFmpeg.',
+            example: 'let localVid = video(frames, "build/preview.mp4", {\n  fps: 30,\n  width: 1280,\n  height: 720,\n  codec: "libx264",\n  crf: 23,\n  audio: "music.wav"\n})\nlet aiVid = video("gemini-omni-flash-1.2") {ratio: "16:9"} {"A cinematic ocean shot"}'
         },
         'ffmpeg': {
             signature: 'ffmpeg(args, options = null)',

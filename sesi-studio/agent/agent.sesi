@@ -5,20 +5,25 @@
   and performing file read/write operations with user confirmation.
 */
 
-allow "std/time" in as Time
+allow "lib/ai" in with {cleanAIResponse, patchSesi}
+allow "lib/refs" in as DOCS
+allow "lib/usage" in with {track_model}
 allow "ai_agent" in as Agent
 allow "std/browser" in with {launch}
 allow "helpers/safe" in as Safe
 allow "tools" in as Tools
 allow "shell-automation" in with {run_sesi}
+allow "timestamp" in with {formattedTime, format_time, pause}
 
 let GPT = Tools.hasGPT()
 if GPT {
   set_alias("copilot", "gpt-6-luna")
-  set_alias("search", "gpt-6-luna")
+  set_alias("search", "gpt-6.1-terra")
+  set_alias("image", "gpt-image-2.6-sunburst")
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
-  set_alias("search", "gemini-3-flash-preview")
+  set_alias("search", "gemini-3.8-flash")
+  set_alias("image", "gemini-nano-banana-2.1")
 }
 
 let active_browser = null
@@ -107,7 +112,7 @@ export fn ask_user_permission(prompt_msg) {
 
   while current_confirm_response == "pending" {
     try {
-      Time.sleep(200)
+      pause(0.2)
     } catch(e) {}
   }
   let res = current_confirm_response
@@ -221,7 +226,7 @@ export fn searchGoogle(args) {
     return "Error: missing 'query' argument"
   }
   try {
-    let search_results = model("search"){thinkingLevel: "low", search: true, cache: false, max_tokens: 1024}{query}
+    let search_results = model("search"){thinkingLevel: "medium", search: true, cache: false, max_tokens: 4096}{query}
     return search_results
   } catch(e) {
     return "Error searching Google: " + str(e)
@@ -329,18 +334,18 @@ export fn generateImage(args) {
     ratio = "1:1"
   }
   if path == null || path == "" {
-    path = "generated_image.png"
+    path = "generated_image_" + formattedTime() + ".png"
   }
 
   try {
-    let subagent_system = "You are an expert prompt engineering agent for image generation models. Your job is to take a simple image request and refine it into a highly detailed, descriptive, and artistic prompt. Your output must be a single refined prompt string. Do not include any other conversational filler or explanations."
+    let subagent_system = "You are an experienced visual prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent. Refine the user's image request into a highly detailed and descriptive prompt. Respond only with the refined prompt."
 
     let subagent = Agent.create({
       "model": "copilot",
       "system": subagent_system,
-      "thinkingLevel": "low",
+      "thinkingLevel": "medium",
       "cache": false,
-      "max_tokens": 1024
+      "max_tokens": 2048
     })
 
     let refined_prompt = Agent.chat(subagent, "Expand this image request: " + user_prompt)
@@ -348,7 +353,7 @@ export fn generateImage(args) {
       refined_prompt = user_prompt
     }
 
-    let imageData = image("gemini-nano-banana-2.1") {ratio: ratio, size: "1K"} {refined_prompt}
+    let imageData = image("image") {ratio: ratio, size: "1K"} {refined_prompt}
     let success = Safe.writeImage(path, imageData)
     if success {
       return "Subagent successfully generated and saved image. Refined prompt used: '" + refined_prompt + "'. Saved path: '" + path + "'"
@@ -377,32 +382,35 @@ export fn drawPicture(args) {
   let path = args["output_path"]
   let ratio = args["aspect_ratio"]
   let refs = []
-  let example = Safe.readFile("examples/main/pixel_scene.sesi")
-  let docs = Safe.readFile("getting-started/VARIABLES.md")
-  docs = docs +"\n"+ Safe.readFile("getting-started/FUNCTIONS.md")
+  let example = Safe.readFile("sesi-studio/agent/ref/The_Solar_System.sesi")
+  let docs = DOCS.getVARIABLES()
+  let builtins = DOCS.BUILTINS
+  for builtin in builtins | keys { if builtin | starts_with("matrix_") { refs | push({neural_network_helper: builtins[builtin]}) } }
+  docs = docs + "\n" + DOCS.getFUNCTIONS()
+  docs = docs + "\n" + DOCS.getSVG_PIXELS()
   push(refs, example)
   push(refs, docs)
-  refs = to_json(refs)
+  refs = to_json_str(refs)
 
   if user_prompt == null {
     return "Error: missing 'prompt' argument"
   }
   if path == null || path == "" {
-    path = "agent_picture.png"
-  }
+    path = "agent_picture_" + formattedTime() + ".png"
+  } else { path = path | swap(".png", formattedTime() + ".png")}
 
   try {
-    let subagent_system = "You are an expert prompt engineering agent for pixel drawing AI agents. This is not related to pixel art style, the AI agent will be drawing this image pixel by pixel, be reasonable. Your job is to take a simple image request and refine it into a detailed and descriptive prompt. Your output must be a single refined prompt string. Do not include any other conversational filler or explanations."
+    let subagent_system = "You are an experienced visual prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent. Do not mention photorealism, raster, or any similar terms, this isn't a conventional image generator. Those definitions are already handled by the model. Respond only with the refined prompt."
 
     let subagent = Agent.create({
       "model": "copilot",
       "system": subagent_system,
-      "thinkingLevel": "low",
+      "thinkingLevel": "medium",
       "cache": true,
-      "max_tokens": 1024
+      "max_tokens": 2048
     })
 
-    let refined_prompt = Agent.chat(subagent, "Expand this image request: " + user_prompt)
+    let refined_prompt = Agent.chat(subagent, "Enhance the following prompt for an image raster: " + user_prompt,)
     if refined_prompt == null || refined_prompt == "" {
       refined_prompt = user_prompt
     } else {
@@ -410,57 +418,80 @@ export fn drawPicture(args) {
     }
     path = swap(path, ".png", "")
     path = path + "-drawing.png"
-    prompt sys {"Create a PNG image with a Sesi script based on the following references: "refs"
-    
-    IMPORTANT: ALL `||` and `&&` STATEMENTS MUST BE ON THE SAME LINE, NEWLINES ARE NOT ALLOWED."}
+    prompt sys {"Role: You have a high degree of expertise in understanding how to craft detailed images that align with specific visual aesthetics, over 20 years of experience working with various art styles, and an in-depth knowledge of the unique characteristics of different hardware generations.
+You generate executable Sesi code for raster PNG artwork.
+Use only Sesi syntax and the std/draw API demonstrated in the references. Never output Python, JavaScript, invented imports, prose, analysis, or pseudocode.
+The supplied example below is an ideal format for drawing images in Sesi code format. Use this as a reference for how certain elements and techniques are implemented in Sesi for generating raster PNG artwork:
+  
+# Example Script:
+"example"
+  
+# IMPORTANT
+To prevent unintentional hang, always ensure that loops have proper termination conditions and avoid infinite loops. Make sure to increment loop counters and include exit conditions where necessary.
+You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata.
+`prompt`, `image`, `model`, `from`, `to`, `in`, `as`, and `make` are reserved keywords, use alternate names if needed for variables.
+YOU ARE NOT TO USE INCOMPLETE DECIMALS. IF UNDER 1, ALWAYS USE A LEADING ZERO. NO EXCEPTIONS.
+There is NO ternary operator in Sesi; use if-else statements instead.
+There is no `step` function in Sesi; use a while loop with a counter variable or for loop.
+THERE IS NO TERNARY. NO EXCEPTIONS. THIS WILL NOT WORK. `brown == \"\" ? 1 : 1`
+Variables CANNOT be placed next to each other without a semicolon separating them. Otherwise, use a literal newline to separate them.
+This is no explict `and` or `or`, use the `&&` and `||` operators instead. THESE CANNOT BE SEPARATED BY NEWLINES OR COMMENTS AND MUST BE PLACED ON THE SAME LINE AS THE OPERANDS.
+The script must begin with allow \"std/draw\" in as Draw, may use normal multiline Sesi statements, and must end by calling Draw.save_png with the exact output path supplied.
+If no aspect ratio is provided, use a canvas size best suited for the user request. Do not simply default to the size in the example.
+For complex shapes, import \"std/math\" in as Math and utilize the math functions. Sesi exposes the full JS-math library, including Math.atan, Math.cos, Math.floor, etc.
+
+References:
+"refs}
 
     let imageData = ""
-    if !is_null(env("OPENAI_API_KEY")) {
+    if GPT {
       try {
-        imageData = model("gpt-6.1-sol") {system: sys, thinking: "medium", cache: true} {user_prompt "
-      Aspect Ratio: "ratio"
-      Save it to: "path}
+        imageData = track_model(user_prompt + "
+Aspect Ratio: " + ratio + "
+Save it to: " + path, {model_name: "gpt-6.2-sol", system: sys, thinking: "medium", cache: true, max_tokens: 20000})
       } catch (e) {
-        imageData = model("gemini-3.6-flash") {system: sys, thinking: "high", cache: true, max_tokens: 8192} {user_prompt "
-      Aspect Ratio: "ratio"
-      Save it to: "path}
+        imageData = track_model(user_prompt + "
+Aspect Ratio: " + ratio + "
+Save it to: " + path, {model_name: "gemini-4-hydrogen", system: sys, thinking: "medium", cache: true, max_tokens: 15000})
       }
     } else {
-      imageData = model("gemini-3.6-flash") {system: sys, thinking: "high", cache: true, max_tokens: 8192} {user_prompt "
-      Aspect Ratio: "ratio"
-      Save it to: "path}
+      imageData = track_model(user_prompt + "
+Aspect Ratio: " + ratio + "
+Save it to: " + path, {model_name: "gemini-4-hydrogen", system: sys, thinking: "medium", cache: true, max_tokens: 15000})
     }
 
-    if contains(imageData, "/*") {
-      imageData = "/*" + split(imageData, "/*")[1]
-    } else if !contains(imageData, "/*") && contains(imageData, "allow \"std/draw\" in as Draw") {
-      imageData = "allow \"std/draw\" in as Draw\n" + split(imageData, "allow \"std/draw\" in as Draw")[1]
-    }
-    
-    imageData = swap(imageData, "```sesi", "")
-    imageData = trim(split(imageData, "```", "")[0])
+    show "Time taken:" imageData.duration
+    imageData = imageData.response | cleanAIResponse
     path = swap(path, ".png", ".sesi")
     Safe.writeFile(path, imageData)
-    
-    let success = true
-    let sesi_result = run_sesi(path, false, true)
-    sesi_result = split(sesi_result, "\n")[0]
-    if sesi_result == null || sesi_result == "" || (contains(sesi_result, "Expected") || contains(sesi_result, "EOF") || contains(sesi_result, "Unexpected")) {
-      show "Sesi script check failed. Result:" sesi_result "
-      Try to fix the script for any errors and rerun the script manually."
-      success = false
-    } else if sesi_result == "✓ Syntax and Compilation valid" {
-      run_sesi(path)
+    let success = false
+    let png = swap(path, ".sesi", ".png")
+    while !success {
+      let sesi_result = sesi(path, false, true)
+      sesi_result = split(sesi_result, "\n")[0]
+      if sesi_result == null || sesi_result == "" || (contains(sesi_result, "Expected") || contains(sesi_result, "EOF") || contains(sesi_result, "Unexpected")) || contains(sesi_result, "Error") || contains(sesi_result, "null") || contains(sesi_result, "not found") || contains(sesi_result, "Unsupported") {
+        sesi_result = patchSesi(path)
+      }
+      if sesi_result == "No issues found!" { 
+        let png = swap(path, ".sesi", ".png")
+        if exists(path) {
+          show "Successfully generated and saved image. Saved path: '" + png + "'"
+          success = true
+        }
+      } else {
+        let start = time()
+        sesi(path)
+        let end = time()
+        let duration = format_time(end - start)
+        show "Rendering duration:" duration
+        if exists(path) {
+          show "Successfully generated and saved image. Saved path: '" + png + "'"
+          success = true
+        }
+      }
     }
-
-    if success == true {
-      // Clean up the temporary Sesi script file after successful generation
-      Safe.remove(path)
-      return "Successfully generated and saved image. Saved path: '" + path + "'"
-    } else {
-      path = swap(path, ".sesi", ".png")
-      return "Failed to save image to " + path
-    }
+    if !success { return "Failed to save image to " + path }
+    return "Successfully saved image to: " + png
   } catch(e) {
     return "Image generation error: " + str(e)
   }

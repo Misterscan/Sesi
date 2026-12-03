@@ -204,11 +204,11 @@
 - [ ] Community extensions
 - [ ] Plugin system
 - [x] API server template
-- [ ] Dashboard/UI toolkit
+- [x] Dashboard/UI toolkit
 
 ### Examples
 
-- [ ] Automated code formatting process
+- [x] Automated code formatting process
 - [ ] Document processor (PDF, DOCX)
 - [ ] Code generation and testing
 - [ ] Data analysis pipeline

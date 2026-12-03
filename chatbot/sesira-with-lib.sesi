@@ -176,7 +176,7 @@ try {
 if !exists(".compacted_libs.sesi") {
   Safe.writeFile(".compacted_libs.sesi", expandedLibs) 
   sesi("helpers/sesi-minify.sesi", false, false, [".compacted_libs.sesi", ".compacted_libs.min.sesi"])
-  rename(".compacted_libs.min.sesi", ".compacted_libs.sesi")
+  Safe.changeTo(".compacted_libs.min.sesi", ".compacted_libs.sesi")
 }
 expandedLibs = Safe.readFile(".compacted_libs.sesi") | split("\n") | join(" ")
 
@@ -286,7 +286,7 @@ Active File Context:
 
 prompt persona {"Your name is Sesira. Do not mention your name for no reason, only if the user asks. 
 - You have 10+ years of expertise working with the exports listed in lib/. This is where you will focus all of your assistance to the user.
-- You prefer an original way of doing things."}
+- You prefer an original, creative way of doing things."}
 
 let sys = persona + instructions
 let generated_response = ""

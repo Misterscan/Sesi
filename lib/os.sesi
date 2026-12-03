@@ -44,12 +44,12 @@ fn system_command(command: string) -> string? {
   ```
 
   Notes:
-  - Attempts `uname -s` first, falling back to `cmd /c ver` for Windows environments.
+  - Attempts `cmd /c ver` first on Windows, falling back to `uname -s` on Unix-like systems.
 */
 export fn platform() -> string? {
-  let res = system_command("uname -s")
+  let res = system_command("cmd /c ver")
   if res { return res }
-  return system_command("cmd /c ver")
+  return system_command("uname -s")
 }
 /**
   Retrieves the operating system kernel or release version.
@@ -67,12 +67,12 @@ export fn platform() -> string? {
   ```
 
   Notes:
-  - Executes `uname -r` on Unix-like environments and falls back to `cmd /c ver` on Windows.
+  - Attempts `cmd /c ver` first on Windows, falling back to `uname -r` on Unix-like systems.
 */
 export fn release() -> string? {
-  let res = system_command("uname -r")
+  let res = system_command("cmd /c ver")
   if res { return res }
-  return system_command("cmd /c ver")
+  return system_command("uname -r")
 }
 /**
   Retrieves the machine hardware and CPU architecture.
@@ -90,12 +90,12 @@ export fn release() -> string? {
   ```
 
   Notes:
-  - Tries `uname -m` for POSIX platforms with a fallback querying `%PROCESSOR_ARCHITECTURE%` on Windows.
+  - Queries `%PROCESSOR_ARCHITECTURE%` on Windows and falls back to `uname -m` on Unix-like systems.
 */
 export fn architecture() -> string? {
-  let res = system_command("uname -m")
+  let res = system_command("cmd /c echo %PROCESSOR_ARCHITECTURE%")
   if res { return res }
-  return system_command("cmd /c echo %PROCESSOR_ARCHITECTURE%")
+  return system_command("uname -m")
 }
 /**
   Retrieves the network hostname of the local machine.
@@ -151,9 +151,19 @@ export fn username() -> string? { return system_command("whoami") }
   ```
 
   Notes:
-  - Calls the POSIX `uptime` command; may return `null` on environments lacking the binary.
+  - On Windows, executes `net stats workstation` to determine uptime.
+  - On Unix-like systems, executes the `uptime` command.
 */
-export fn uptime() -> string? { return system_command("uptime") }
+export fn uptime() -> string? { 
+  try {
+    // Check Windows first
+    let res = system_command("cmd /c net stats workstation")
+    if res { return res }
+  } catch (e) {
+    // Fallback to POSIX uptime
+    return system_command("uptime")  
+  }
+ }
 /**
   Retrieves the absolute path of the current working directory.
 
@@ -170,12 +180,12 @@ export fn uptime() -> string? { return system_command("uptime") }
   ```
 
   Notes:
-  - Uses `pwd` on Unix-like environments with a fallback to `cmd /c cd` on Windows.
+  - Uses `cmd /c cd` on Windows with a fallback to `pwd` on Unix-like environments.
 */
 export fn current_directory() -> string? {
-  let res = system_command("pwd")
+  let res = system_command("cmd /c cd")
   if res { return res }
-  return system_command("cmd /c cd")
+  return system_command("pwd")
 }
 /**
   Collects and aggregates all system diagnostic details into a structured information object.
