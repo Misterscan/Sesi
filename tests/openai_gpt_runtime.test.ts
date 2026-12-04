@@ -1,4 +1,9 @@
-import { AIRuntime } from '../src/ai-runtime';
+import { AIRuntime, aiRuntime } from '../src/ai-runtime';
+import { Compiler } from '../src/compiler';
+import { Interpreter } from '../src/interpreter';
+import { Lexer } from '../src/lexer';
+import { Parser } from '../src/parser';
+import { VM } from '../src/vm';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -222,6 +227,13 @@ async function main() {
     assert('ratio maps to an OpenAI-compatible size', seenBody?.size === '1536x1024', `got ${seenBody?.size}`);
     assert('GPT image response returns base64', res.text === 'mock-image-base64', `got ${res.text}`);
     assert('default image requests omit background', seenBody.background === undefined);
+    assert('default image requests omit SVG parameters', seenBody.output_format === undefined && seenBody.svg === undefined);
+    const rasterRequest = { model: 'gpt-image-2.6-sunburst', prompt: 'A lighthouse icon' };
+    const svgRequest = { ...rasterRequest, outputFormat: 'svg' };
+    assert('SVG requests use a different cache key from default image requests',
+      rt.computeCacheHash(svgRequest) !== rt.computeCacheHash(rasterRequest));
+    assert('SVG author settings affect the cache key',
+      rt.computeCacheHash(svgRequest) !== rt.computeCacheHash({ ...svgRequest, svg: { model: 'gpt-5.6-sol' } }));
 
     await rt.callModel({ model: 'gpt-image-2', prompt: 'a sticker', background: 'transparent', cache: false });
     assert('transparent background reaches generation API', seenBody.background === 'transparent');
@@ -405,6 +417,61 @@ async function main() {
     assert('native GPT audio forwards the MP3 format', messages?.[1]?.content?.[1]?.input_audio?.format === 'mp3');
     assert('native GPT audio returns the audio transcript', result.text.includes('syncopated electronic track'));
     assert('native GPT audio maps usage', result.usage?.inputTokens === 31 && result.usage?.outputTokens === 9);
+  }
+
+  console.log('\n9. Native SVG generation and editing from Sesi...');
+  {
+    const runtime = aiRuntime as any;
+    const originalClient = runtime._openAIClient;
+    const generated: any[] = [];
+    const edited: any[] = [];
+    const markup = '<svg xmlns="http://www.w3.org/2000/svg"><title>Phare côtier</title></svg>';
+    const response = { data: [{ b64_json: Buffer.from(markup).toString('base64') }] };
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sesi-gpt-svg-'));
+    runtime._openAIClient = { images: {
+      generate: async (body: any) => { generated.push(body); return response; },
+      edit: async (body: any) => { edited.push(body); return response; },
+    } };
+    try {
+      const reference = path.join(directory, 'reference.png');
+      fs.writeFileSync(reference, 'mock-reference-image');
+      for (const engine of ['interpreter', 'vm']) {
+        const generatedPath = path.join(directory, `${engine}-generated.svg`);
+        const editedPath = path.join(directory, `${engine}-edited.svg`);
+        const parser = new Parser(new Lexer(`
+          let modelName = "gpt-image-2.6-sunburst"
+          let logo = image(modelName) {output_format: "svg", cache: false} {"Draw a lighthouse."}
+          write_image(${JSON.stringify(generatedPath)}, logo)
+          let author = {"model": "gpt-5.6-sol", reasoning: {effort: "medium"}}
+          let reference = ${JSON.stringify(reference)}
+          let revised = image(modelName) {output_format: "svg", images: reference, svg: author, cache: false} {"Vectorize this lighthouse."}
+          write_image(${JSON.stringify(editedPath)}, revised)
+        `).scanTokens());
+        const program = parser.parse();
+        assert(`${engine} parses both SVG calls`, parser.errors.length === 0);
+        const options = { allowedPaths: [directory] };
+        if (engine === 'interpreter') {
+          await new Interpreter(directory, options).interpret(program);
+        } else {
+          const compiler = new Compiler();
+          const chunk = compiler.compileProgram(program);
+          assert('VM compiles both SVG calls', compiler.errors.length === 0);
+          await new VM(directory, options).run(chunk);
+        }
+        const generation = generated.at(-1);
+        const edit = edited.at(-1);
+        assert(`${engine} requests one SVG with default author selection`,
+          generation?.output_format === 'svg' && generation.n === 1 && generation.svg === undefined);
+        assert(`${engine} sends SVG options and a raster reference to images.edit`,
+          edit?.output_format === 'svg' && edit.n === 1 && edit.image?.[0]?.type === 'image/png'
+          && edit.svg?.model === 'gpt-5.6-sol' && edit.svg?.reasoning?.effort === 'medium');
+        assert(`${engine} saves the UTF-8 SVGs`,
+          fs.readFileSync(generatedPath, 'utf8') === markup && fs.readFileSync(editedPath, 'utf8') === markup);
+      }
+    } finally {
+      runtime._openAIClient = originalClient;
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   }
 
   console.log('\n=== Summary ===');

@@ -1,0 +1,535 @@
+/*
+  Procedural website textures.
+  Each named function samples a local pixel (x, y) and returns a Draw.rgb color.
+  Optional a/b arguments are RGB arrays; null selects the original palette.
+  Coordinates use the original pixel scale (reference swatches: 224 x 196).
+  Patterns are deterministic, but are not guaranteed to tile seamlessly.
+  Importing this module does not clear, draw, or save anything.
+  
+  ```
+  allow "lib/graphics/extended-std-draw/web-textures" in as Web
+  allow "std/draw" in as Draw
+  Draw.pixel(0, 0, Web.cotton_paper(0, 0))
+  Web.draw_texture(0, 0, 0, 224, 196)
+  Draw.save_png("cotton-paper.png", 224, 196)
+  ```
+*/
+
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+let palettes = [
+ [[167,151,124],[250,242,221]], [[147,92,73],[242,193,165]], [[140,134,115],[236,229,201]], [[75,105,100],[243,242,220]], [[41,20,17],[177,111,66]], [[94,46,26],[218,161,99]], [[25,38,52],[132,153,160]], [[56,94,85],[235,223,198]],
+ [[110,98,73],[227,213,180]], [[13,28,57],[116,155,184]], [[43,55,33],[175,174,118]], [[65,38,24],[207,155,99]], [[41,51,58],[183,194,184]], [[86,23,53],[249,168,179]], [[31,10,19],[150,63,62]], [[45,42,67],[157,141,161]],
+ [[27,35,46],[171,182,183]], [[35,87,153],[181,218,242]], [[239,206,156],[178,79,54]], [[226,227,200],[64,108,95]], [[17,50,55],[111,202,175]], [[50,41,94],[203,168,230]], [[65,47,26],[228,191,117]], [[15,31,39],[214,174,98]],
+ [[12,14,22],[133,125,114]], [[10,18,42],[96,240,185]], [[249,219,187],[187,58,62]], [[43,39,87],[175,155,245]], [[11,17,25],[92,109,118]], [[54,71,87],[222,229,229]], [[35,21,58],[244,186,220]], [[26,47,70],[135,195,145]],
+ [[28,60,48],[183,219,153]], [[9,36,77],[109,230,226]], [[23,38,77],[231,232,223]], [[22,20,59],[117,242,165]], [[76,37,112],[255,191,113]], [[52,75,160],[255,167,122]], [[8,12,37],[181,119,224]], [[91,48,47],[248,203,139]]
+]
+
+fn hash(x,y,s) { return Math.hash(x+4099*y,s) }
+fn wrap(v,p) { return v-p*floor(v/p) }
+fn line(v,p,w) { return Math.clamp(w+0.5-Math.abs(wrap(v+p/2,p)-p/2)) }
+fn lum(a,b,t,g) {
+  let v = Math.clamp(t)
+  return Draw.rgb(Math.lerp(a[0],b[0],v)+g,Math.lerp(a[1],b[1],v)+g,Math.lerp(a[2],b[2],v)+g)
+}
+
+fn mineral(id,x,y,g) {
+  let s = id*17+41
+  let n = Draw.fractal(x/42,y/42,4,0.56,2,s)
+  let f = Draw.noise(x/4,y/4,s+9)
+  if id == 0 {
+    let fiber = Draw.noise(x/8+y/12,y/1.4,12)
+    return 0.75+0.21*(n-0.5)+0.12*g-0.29*Math.pow(fiber,6)-0.18*Math.pow(f,9)
+  }
+  if id == 1 {
+    let sweep = Draw.noise((x+y*0.7)/57,y/13,72)
+    return 0.28+0.52*n+0.22*sweep+0.12*(f-0.5)+0.10*g
+  }
+  if id == 2 {
+    let pores = Math.pow(Math.clamp((f-0.46)*2.1),5)
+    let bed = Math.sin(y*0.13+x*0.031+4*n)
+    return 0.40+0.34*n+0.15*bed-0.55*pores+0.10*g
+  }
+  if id == 3 {
+    let fold = (x*0.61+y*0.83)/48+2.5*n+0.2*f
+    let vein = Math.abs(Math.sin(fold*3.14159))
+    let hair = Math.abs(Math.sin((fold*1.89+0.05*n)*3.14159))
+    return 0.87+0.14*n-0.56*Math.exp(-vein*vein*89)-0.15*Math.exp(-hair*hair*190)+0.09*g
+  }
+  if id == 4 {
+    let wood = y/8+2.5*Draw.fractal(x/94,y/21,3,0.55,2,57)+0.19*f
+    let ring = Math.pow(Math.abs(Math.sin(wood*3.14159)),0.56)
+    let pore = Draw.noise(x/13,y/1.2,56)
+    return 0.24+0.43*ring+0.22*n+0.13*g-0.32*Math.pow(pore,5)
+  }
+  if id == 5 {
+    let cell = Draw.noise(x/7,y/5,70)
+    return 0.16+0.52*cell+0.22*f+0.19*n+0.22*g-0.32*Math.pow(f,6)
+  }
+  let level = 0.11*y+0.04*x+2.7*n
+  let split = Math.pow(0.5+0.5*Math.sin(level*3.2),13)
+  return 0.16+0.58*n+0.19*f+0.18*split+0.22*g
+}
+
+fn terrazzo_color(x,y,g) {
+  let row = Math.floor(y/23)
+  let u = x+11*(row%2)
+  let col = Math.floor(u/23)
+  let h = hash(col,row,12)
+  let k = hash(col,row,19)
+  let a = wrap(u,23)-11-(h-0.5)*6
+  let b = wrap(y,23)-11-(k-0.5)*6
+  let angle = h*6.28318
+  let m = a*Math.cos(angle)+b*Math.sin(angle)
+  let n = b*Math.cos(angle)-a*Math.sin(angle)
+  let d = Math.max(Math.abs(m)*0.76+Math.abs(n)*0.63,Math.max(Math.abs(n+0.39*m),Math.abs(m*0.83-n*0.18)))
+  let t = Math.clamp(2.8+5.5*k-d)
+  let dust = 7*g-8*Draw.noise(x/2.7,y/2.7,8)
+  let chip = [71,113,100]
+  if h > 0.28 { chip = [190,104,78] }
+  if h > 0.54 { chip = [110,103,126] }
+  if h > 0.73 { chip = [241,215,163] }
+  if h > 0.87 { chip = [47,58,60] }
+  return lum([222,213,195],chip,t,dust)
+}
+
+fn textile(id,x,y,g) {
+  let a = 0.5+0.5*Math.sin(x*1.58)
+  let b = 0.5+0.5*Math.sin(y*1.58)
+  let n = Draw.noise(x/21,y/21,id*2)
+  let warp = (Math.floor(x/4)+Math.floor(y/4))%2
+  if id == 8 {
+    return 0.37+0.23*Math.lerp(a,b,warp)+0.16*a*b+0.13*n+0.13*Draw.noise(x/2,y/15,81)+0.13*g
+  }
+  if id == 9 {
+    let ridge = 0.5+0.5*Math.sin((x+y*1.52)*0.81)
+    return 0.16+0.34*ridge+0.22*a*b+0.15*n+0.21*g
+  }
+  if id == 10 {
+    let ridge = Math.pow(0.5+0.5*Math.sin((x-y*1.42)*0.73),0.63)
+    return 0.21+0.48*ridge+0.14*a+0.12*b+0.14*g
+  }
+  if id == 11 {
+    let p = (Math.floor(x/14)+Math.floor(y/14))%2
+    let u = Math.lerp(wrap(x,14),wrap(y,14),p)
+    let v = Math.lerp(wrap(y,14),wrap(x,14),p)
+    let reed = Math.sqrt(Math.max(0,Math.sin((u+0.5)/14*3.14159)))
+    return 0.11+0.58*reed+0.10*Math.sin(u*2.12)+0.11*n-0.18*Math.exp(-v/1.5)+0.13*g
+  }
+  if id == 12 {
+    let zig = Math.abs(wrap(x,46)-23)
+    let stripe = 0.5+0.5*Math.cos((y+zig*0.94)*0.61)
+    let threads = Math.lerp(a,b,warp)
+    return 0.16+0.42*stripe+0.24*threads+0.10*n+0.1*g
+  }
+  if id == 13 {
+    let folds = y/9+x/57+2.8*Draw.noise(x/105,y/61,35)
+    let silk = 0.5+0.5*Math.sin(folds)
+    return 0.10+0.27*silk+0.56*Math.pow(silk,4)+0.05*b+0.05*g
+  }
+  if id == 14 {
+    let pebbles = Draw.fractal(x/7,y/6,3,0.54,2,131)
+    let bevel = pebbles-Draw.fractal((x+1.4)/7,(y+1.4)/6,3,0.54,2,131)
+    return 0.36+0.28*n+0.32*pebbles+1.35*bevel-0.18*Math.pow(1-pebbles,3)+0.09*g
+  }
+  let fiber = Draw.noise((x+y*0.81)/6,(y-x*0.32)/1.5,64)
+  return 0.23+0.29*n+0.34*fiber+0.31*g+0.18*Math.pow(fiber,4)
+}
+
+fn pattern(id,x,y,g) {
+  if id == 16 {
+    let a = wrap(x+8,16)-8
+    let b = wrap(y+8,16)-8
+    return 0.09+0.74*Math.clamp(2.05-Math.sqrt(a*a+b*b))+0.13*Math.clamp(1-Math.sqrt((x-111)*(x-111)+(y-97)*(y-97))/150)+0.09*g
+  }
+  if id == 17 {
+    let fine = Math.max(line(x,12,0.46),line(y,12,0.46))
+    let major = Math.max(line(x,60,0.89),line(y,60,0.89))
+    return 0.25+0.23*fine+0.46*major+0.06*g
+  }
+  if id == 18 {
+    return 0.10+0.69*line((x+y)*0.7071,13,1.50)+0.19*line((x+y)*0.7071+3.4,13,0.55)+0.09*g
+  }
+  if id == 19 {
+    let checker = (Math.floor(x/28)+Math.floor(y/28))%2
+    let seam = Math.max(line(x,28,0.65),line(y,28,0.65))
+    return 0.10+0.78*checker+0.09*seam+0.10*g
+  }
+  if id == 20 {
+    let a = wrap(x+12,24)-12
+    let b = wrap(y+20.7846,41.5692)-20.7846
+    let c = wrap(x,24)-12
+    let d = wrap(y,41.5692)-20.7846
+    if c*c+d*d < a*a+b*b {
+      a = c
+      b = d
+    }
+    let edge = Math.max(Math.abs(a),Math.abs(a)*0.5+Math.abs(b)*0.866025)
+    return 0.10+0.70*Math.clamp((edge-10.7)*1.3)+0.11*(1-edge/13)+0.08*g
+  }
+  if id == 21 {
+    let row = Math.floor(y/16)
+    let a = wrap(x+16*(row%2),32)-16
+    let b = wrap(y,16)
+    let r = Math.sqrt(a*a+(b-16)*(b-16))
+    let arc = 0.77*Math.clamp(1.5-Math.abs(r-15.2))+0.31*Math.clamp(1.1-Math.abs(r-10.1))
+    let next = Math.abs(wrap(x+16*((row+1)%2),32)-16)
+    if next < 15.2 && b > Math.sqrt(15.2*15.2-next*next) { arc = 0.13+arc*0.68 }
+    return 0.10+arc+0.08*g
+  }
+  if id == 22 {
+    let zig = Math.abs(wrap(x,56)-28)*0.66
+    let v = wrap(y+zig,29)
+    return 0.13+0.70*Math.clamp(6.0-Math.abs(v-11))+0.28*line(y+zig-21,29,0.7)+0.07*g
+  }
+  let a = wrap(x+24*(Math.floor(y/48)%2),48)-24
+  let b = wrap(y,48)-24
+  let diamond = Math.abs(a)*0.9+Math.abs(b)
+  let fan = Math.max(Math.abs(a)*0.52,Math.abs(a)*0.31+Math.abs(b)*0.72)
+  return 0.08+0.74*Math.clamp(1.4-Math.abs(diamond-22))+0.49*line(fan,5.4,0.64)*Math.clamp((18-diamond)/2)+0.06*g
+}
+
+fn digital(id,x,y,g) {
+  if id == 24 {
+    let storm = Draw.noise(x/33,y/33,24)
+    let fleck = Math.pow(hash(x,y,53),24)
+    return 0.20+0.20*storm+0.51*g+0.35*fleck
+  }
+  if id == 25 {
+    let bar = 0.5+0.5*Math.cos(y*1.570796)
+    let beam = Draw.noise(x/94,y/28,156)
+    return 0.08+0.50*bar*(0.37+0.8*beam)+0.14*line(x,9,0.48)*bar+0.08*g
+  }
+  if id == 26 {
+    let u = x*0.9063+y*0.4226
+    let v = y*0.9063-x*0.4226
+    let a = wrap(u,12)-6
+    let b = wrap(v,12)-6
+    let r = 1.15+4.3*Draw.noise(x/87,y/70,81)
+    return 0.05+0.85*Math.clamp(r+0.5-Math.sqrt(a*a+b*b))+0.1*g
+  }
+  if id == 27 {
+    let matrix = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
+    let i = Math.floor(x/3)%4+4*(Math.floor(y/3)%4)
+    let ramp = 0.11+0.63*x/223+0.16*Math.sin(y/28+x/49)
+    if ramp*16 > matrix[i] { return 0.88+0.12*g }
+    return 0.13+0.08*g
+  }
+  if id == 28 {
+    let flip = (Math.floor(x/10)+Math.floor(y/10))%2
+    let a = Math.lerp(wrap(x,10),wrap(y,10),flip)
+    let b = Math.lerp(wrap(y,10),wrap(x,10),flip)
+    return 0.10+0.58*Math.sin((b+0.5)*0.314159)+0.13*Math.cos(a*3.14)+0.13*g
+  }
+  if id == 29 {
+    let grain = Draw.noise(x/63,y/1.1,101)
+    let glare = Math.exp(-Math.pow((x+0.11*y-101)/57,2))
+    return 0.20+0.37*glare+0.33*grain+0.11*g
+  }
+  if id == 30 {
+    let n = Draw.fractal(x/29,y/29,4,0.58,2,31)
+    let crease = Math.sin(n*28+y*0.047)
+    let glint = Math.pow(0.5+0.5*crease,5)
+    return 0.11+0.54*n+0.51*glint+0.13*crease+0.08*g
+  }
+  let cx = Math.floor(x/8)
+  let cy = Math.floor(y/8)
+  let t = Draw.noise(cx/5,cy/5,89)*0.65+0.35*hash(cx,cy,6)
+  return Math.floor(t*8)/7-0.08*Math.max(line(x,8,0.5),line(y,8,0.5))+0.05*g
+}
+
+fn organic(id,x,y,g,a,b) {
+  let n = Draw.fractal(x/67,y/67,4,0.54,2,203+id)
+  if id == 32 {
+    let elevation = n*14+0.9*Math.sin(x/39+y/51)
+    let trace = Math.clamp((0.115-Math.abs(Math.frac(elevation+0.5)-0.5))*14)
+    return lum(a,b,0.16+0.31*n+0.54*trace,8*g)
+  }
+  if id == 33 {
+    let phase = y/4.9+x/19+6*n+1.8*Math.sin(x/24-y/32)
+    let water = 0.5+0.5*Math.sin(phase)
+    return lum(a,b,0.09+0.49*n+0.47*Math.pow(water,6),9*g)
+  }
+  if id == 34 {
+    let bloom = Draw.fractal(x/38+n*4,y/44+n*3,4,0.6,2,240)
+    let dye = Math.clamp((bloom+n*0.22-0.37)*2.7)
+    let edge = Math.exp(-Math.pow((dye-0.27)*19,2))
+    return lum(a,b,0.08+0.91*dye-0.19*edge,12*g)
+  }
+  if id == 35 {
+    let bend = y-61-21*Math.sin(x/54)-19*(n-0.5)
+    let ribbon = Math.exp(-Math.abs(bend)/20)
+    let curtain = Draw.noise((x+y*0.15)/8,y/79,325)
+    let t = 0.09+0.65*ribbon*(0.47+0.66*curtain)
+    let violet = 0.42*Math.exp(-Math.pow((bend-34)/35,2))
+    return Draw.rgb(Math.lerp(a[0],b[0],t)+93*violet+7*g,Math.lerp(a[1],b[1],t)+16*violet+7*g,Math.lerp(a[2],b[2],t)+135*violet+7*g)
+  }
+  if id == 36 {
+    let t = 0.13+0.54*x/223+0.27*y/195+0.21*n
+    return lum(a,b,t,43*g)
+  }
+  if id == 37 {
+    let phase = x/41-y/54+5.7*n+0.61*Math.sin(y/29)
+    let r = 0.5+0.5*Math.sin(phase*2.4)
+    let k = 0.5+0.5*Math.sin(phase*2.4+2.1)
+    let l = 0.5+0.5*Math.sin(phase*2.4+4.2)
+    let spec = 37*Math.pow(r,12)
+    return Draw.rgb(61+158*r+spec+5*g,68+153*k+spec+5*g,113+116*l+spec+5*g)
+  }
+  if id == 38 {
+    let cloud = Draw.fractal(x/49+n*6,y/49+n*4,4,0.59,2,42)
+    let band = Math.exp(-Math.pow((y+x*0.44-148-53*(n-0.5))/53,2))
+    let stars = Math.pow(hash(x,y,312),190)*137
+    return lum(a,b,0.06+0.92*band*Math.pow(cloud,1.55),stars+6*g)
+  }
+  let shape = y/15+x/46+4.9*n+0.6*Math.cos(x/30)
+  let dune = 0.5+0.5*Math.sin(shape)
+  let grain = 0.06*Math.sin(4.3*shape+0.22*y)
+  return lum(a,b,0.20+0.69*Math.pow(dune,0.61)+grain,20*g)
+}
+
+fn texture(id,x,y,a,b) {
+  let g = hash(x,y,77+id)-0.5
+  if id < 7 { return lum(a,b,mineral(id,x,y,g),4*g) }
+  if id == 7 { return terrazzo_color(x,y,g) }
+  if id < 16 { return lum(a,b,textile(id,x,y,g),5*g) }
+  if id < 24 { return lum(a,b,pattern(id,x,y,g),3*g) }
+  if id < 32 { return lum(a,b,digital(id,x,y,g),4*g) }
+  return organic(id,x,y,g,a,b)
+}
+
+// Texture IDs follow the original swatch order, from 0 (Cotton Paper)
+// through 39 (Sand Dunes). Invalid IDs raise a ValueError.
+export fn sample_texture(id, x, y, a = null, b = null) {
+  if !is_number(id) { raise_error("ValueError", "Texture ID must be an integer from 0 to 39") }
+  if id < 0 || id > 39 || id != Math.floor(id) {
+    raise_error("ValueError", "Texture ID must be an integer from 0 to 39")
+  }
+  let p = palettes[id]
+  if a == null { a = p[0] }
+  if b == null { b = p[1] }
+  return texture(id, x, y, a, b)
+}
+
+// Paint into the current Draw canvas using local texture coordinates.
+// Width/height are pixel counts; ox/oy move the rectangle without shifting
+// its pattern. The caller controls canvas clearing and saving.
+export fn draw_texture(id, ox = 0, oy = 0, width = 224, height = 196, a = null, b = null) {
+  // Validate the ID even for an empty rectangle and resolve colors once.
+  sample_texture(id, 0, 0, a, b)
+  let p = palettes[id]
+  if a == null { a = p[0] }
+  if b == null { b = p[1] }
+  let y = 0
+  while y < height {
+    let x = 0
+    while x < width {
+      Draw.pixel(ox+x, oy+y, texture(id, x, y, a, b))
+      x = x+1
+    }
+    y = y+1
+  }
+}
+
+// Named color samplers (same arguments and palette behavior as sample_texture).
+// 0: Cotton Paper
+export fn cotton_paper(x, y, a = null, b = null) {
+  return sample_texture(0, x, y, a, b)
+}
+
+// 1: Warm Plaster
+export fn warm_plaster(x, y, a = null, b = null) {
+  return sample_texture(1, x, y, a, b)
+}
+
+// 2: Limestone
+export fn limestone(x, y, a = null, b = null) {
+  return sample_texture(2, x, y, a, b)
+}
+
+// 3: Veined Marble
+export fn veined_marble(x, y, a = null, b = null) {
+  return sample_texture(3, x, y, a, b)
+}
+
+// 4: Walnut
+export fn walnut(x, y, a = null, b = null) {
+  return sample_texture(4, x, y, a, b)
+}
+
+// 5: Cork
+export fn cork(x, y, a = null, b = null) {
+  return sample_texture(5, x, y, a, b)
+}
+
+// 6: Blue Slate
+export fn blue_slate(x, y, a = null, b = null) {
+  return sample_texture(6, x, y, a, b)
+}
+
+// 7: Terrazzo
+export fn terrazzo(x, y, a = null, b = null) {
+  return sample_texture(7, x, y, a, b)
+}
+
+// 8: Natural Linen
+export fn natural_linen(x, y, a = null, b = null) {
+  return sample_texture(8, x, y, a, b)
+}
+
+// 9: Indigo Denim
+export fn indigo_denim(x, y, a = null, b = null) {
+  return sample_texture(9, x, y, a, b)
+}
+
+// 10: Olive Twill
+export fn olive_twill(x, y, a = null, b = null) {
+  return sample_texture(10, x, y, a, b)
+}
+
+// 11: Basket Weave
+export fn basket_weave(x, y, a = null, b = null) {
+  return sample_texture(11, x, y, a, b)
+}
+
+// 12: Herringbone
+export fn herringbone(x, y, a = null, b = null) {
+  return sample_texture(12, x, y, a, b)
+}
+
+// 13: Rose Silk
+export fn rose_silk(x, y, a = null, b = null) {
+  return sample_texture(13, x, y, a, b)
+}
+
+// 14: Oxblood Leather
+export fn oxblood_leather(x, y, a = null, b = null) {
+  return sample_texture(14, x, y, a, b)
+}
+
+// 15: Heather Felt
+export fn heather_felt(x, y, a = null, b = null) {
+  return sample_texture(15, x, y, a, b)
+}
+
+// 16: Dot Grid
+export fn dot_grid(x, y, a = null, b = null) {
+  return sample_texture(16, x, y, a, b)
+}
+
+// 17: Graph Paper
+export fn graph_paper(x, y, a = null, b = null) {
+  return sample_texture(17, x, y, a, b)
+}
+
+// 18: Diagonal Hatch
+export fn diagonal_hatch(x, y, a = null, b = null) {
+  return sample_texture(18, x, y, a, b)
+}
+
+// 19: Checkerboard
+export fn checkerboard(x, y, a = null, b = null) {
+  return sample_texture(19, x, y, a, b)
+}
+
+// 20: Hex Mesh
+export fn hex_mesh(x, y, a = null, b = null) {
+  return sample_texture(20, x, y, a, b)
+}
+
+// 21: Scallops
+export fn scallops(x, y, a = null, b = null) {
+  return sample_texture(21, x, y, a, b)
+}
+
+// 22: Chevron
+export fn chevron(x, y, a = null, b = null) {
+  return sample_texture(22, x, y, a, b)
+}
+
+// 23: Art Deco
+export fn art_deco(x, y, a = null, b = null) {
+  return sample_texture(23, x, y, a, b)
+}
+
+// 24: Film Grain
+export fn film_grain(x, y, a = null, b = null) {
+  return sample_texture(24, x, y, a, b)
+}
+
+// 25: Scanlines
+export fn scanlines(x, y, a = null, b = null) {
+  return sample_texture(25, x, y, a, b)
+}
+
+// 26: Halftone
+export fn halftone(x, y, a = null, b = null) {
+  return sample_texture(26, x, y, a, b)
+}
+
+// 27: Ordered Dither
+export fn ordered_dither(x, y, a = null, b = null) {
+  return sample_texture(27, x, y, a, b)
+}
+
+// 28: Carbon Fiber
+export fn carbon_fiber(x, y, a = null, b = null) {
+  return sample_texture(28, x, y, a, b)
+}
+
+// 29: Brushed Steel
+export fn brushed_steel(x, y, a = null, b = null) {
+  return sample_texture(29, x, y, a, b)
+}
+
+// 30: Crushed Foil
+export fn crushed_foil(x, y, a = null, b = null) {
+  return sample_texture(30, x, y, a, b)
+}
+
+// 31: Pixel Mosaic
+export fn pixel_mosaic(x, y, a = null, b = null) {
+  return sample_texture(31, x, y, a, b)
+}
+
+// 32: Topographic
+export fn topographic(x, y, a = null, b = null) {
+  return sample_texture(32, x, y, a, b)
+}
+
+// 33: Ocean Ripples
+export fn ocean_ripples(x, y, a = null, b = null) {
+  return sample_texture(33, x, y, a, b)
+}
+
+// 34: Ink Wash
+export fn ink_wash(x, y, a = null, b = null) {
+  return sample_texture(34, x, y, a, b)
+}
+
+// 35: Aurora
+export fn aurora(x, y, a = null, b = null) {
+  return sample_texture(35, x, y, a, b)
+}
+
+// 36: Grain Gradient
+export fn grain_gradient(x, y, a = null, b = null) {
+  return sample_texture(36, x, y, a, b)
+}
+
+// 37: Liquid Prism
+export fn liquid_prism(x, y, a = null, b = null) {
+  return sample_texture(37, x, y, a, b)
+}
+
+// 38: Nebula
+export fn nebula(x, y, a = null, b = null) {
+  return sample_texture(38, x, y, a, b)
+}
+
+// 39: Sand Dunes
+export fn sand_dunes(x, y, a = null, b = null) {
+  return sample_texture(39, x, y, a, b)
+}
+

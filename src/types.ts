@@ -584,6 +584,11 @@ export interface AIRequest {
   ratio?: string;
   size?: string;
   background?: 'transparent' | 'opaque' | 'auto';
+  outputFormat?: 'svg';
+  svg?: {
+    model: string;
+    reasoning?: { effort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' };
+  };
   tools?: any[];
   images?: string[]; // base64-encoded image data URIs or file paths resolved at runtime
   videos?: AIVideoInput | AIVideoInput[];

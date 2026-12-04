@@ -10,6 +10,7 @@ function assert(condition: boolean, message: string): void {
 
 const source = `
   allow "std/math" in as Math
+  import { smooth } from "std/math"
   let floored = floor(3.9)
   let constants = [Math.E, Math.LN10, Math.LN2, Math.LOG10E, Math.LOG2E, Math.PI, Math.SQRT1_2, Math.SQRT2]
   let unary = [
@@ -25,6 +26,16 @@ const source = `
   let lower = Math.min(7, 3, -4)
   let upper = Math.max(7, 3, 12)
   let random_value = Math.random()
+  let wide_edge = Math.pow(2, 1023)
+  let smooth_values = [
+    smooth(10, 20, 0), smooth(10, 20, 10), Math.smooth(10, 20, 12.5),
+    smooth(10, 20, 15), smooth(10, 20, 20), smooth(10, 20, 30),
+    smooth(20, 10, 20), smooth(20, 10, 17.5), smooth(20, 10, 10),
+    smooth(-wide_edge, wide_edge, 0)
+  ]
+  let rejected_smooth_inputs = 0
+  try { smooth(1, 1, 1) } catch (error) { rejected_smooth_inputs = rejected_smooth_inputs + 1 }
+  try { smooth(0, 1, "0.5") } catch (error) { rejected_smooth_inputs = rejected_smooth_inputs + 1 }
 `;
 
 function assertResults(get: (name: string) => unknown, engine: string): void {
@@ -43,6 +54,10 @@ function assertResults(get: (name: string) => unknown, engine: string): void {
   assert(get('upper') === 12, `${engine}: variadic Math.max() should be available`);
   const randomValue = Number(get('random_value'));
   assert(randomValue >= 0 && randomValue < 1, `${engine}: Math.random() should return a value in [0, 1)`);
+  const expectedSmooth = [0, 0, 0.15625, 0.5, 1, 1, 0, 0.15625, 1, 0.5];
+  const smoothValues = get('smooth_values') as number[];
+  assert(smoothValues.length === expectedSmooth.length && smoothValues.every((value, index) => value === expectedSmooth[index]), `${engine}: smooth() should ease and clamp across both edge orders`);
+  assert(get('rejected_smooth_inputs') === 2, `${engine}: smooth() should reject equal edges and nonnumeric inputs`);
 }
 
 async function main(): Promise<void> {

@@ -875,6 +875,7 @@ Sesi also provides helpers for interpolation, repeatable variation, and color ca
 | --- | --- |
 | `Math.clamp(value, min = 0, max = 1)` | Bound a number to an inclusive range. |
 | `Math.lerp(a, b, t)` | Interpolate between two numbers. |
+| `Math.smooth(a, b, v)` | Return a cubic smoothstep weight from 0 at `a` to 1 at `b`, clamped outside the interval. The edges must be distinct. |
 | `Math.hash(value, seed = 0)` | Get a repeatable value in [0, 1) from a string or number and seed. |
 | `Math.sq(x)` | Square a number. |
 | `Math.frac(x)` | Get the fractional part as `x - floor(x)`. |

@@ -1,0 +1,1566 @@
+/**
+  Static UI components for std/draw. Pass your Draw namespace first, then the
+  position and dimensions in pixels. The corresponding samplers take local
+  pixel coordinates and return a color or null. Use "transparent" or "none"
+  to skip a paint layer.
+
+  Label styles accept text_x and text_y offsets, text_color, text_scale, and
+  font. Text uses Draw.pixel_text directly, so allow room for the label when
+  choosing the component's dimensions.
+
+  Layout: `grid`, `columns`, `inset`, and `split_layout`. Page drawing:
+  `draw_header`, `draw_navigation`, `draw_hero`, `draw_text`, and `draw_footer`.
+  Compose their content with cards, tables, forms, dialogs, notices, and controls.
+
+  Example:
+  ```sesi
+  allow "std/draw" in as Draw
+  allow "lib/graphics/extended-std-draw/ui" in as UI
+
+  UI.draw_button(Draw, 8, 8, 112, 36, "Continue", {text_scale: 2})
+  Draw.save_png("button.png", 128, 52)
+  ```
+*/
+allow "std/math" in as Math
+
+fn value_or(value, fallback) {
+  if value == null { return fallback }
+  return value
+}
+
+fn paint_color(value, fallback = null) -> str? {
+  let color = value || fallback
+  if !color || color == "none" || color == "transparent" { return null }
+  return str(color)
+}
+
+fn inside(x: num, y: num, width: num, height: num) -> bool {
+  return x >= 0 && y >= 0 && x < width && y < height
+}
+
+fn rounded(x: num, y: num, width: num, height: num, radius: num) -> bool {
+  if !inside(x, y, width, height) { return false }
+  if radius <= 0 { return true }
+  let r = Math.min(radius, width / 2, height / 2)
+  let dx = Math.max(r - x - 0.5, x + 0.5 - width + r, 0)
+  let dy = Math.max(r - y - 0.5, y + 0.5 - height + r, 0)
+  return dx * dx + dy * dy <= r * r
+}
+
+/**
+  Samples a rounded panel.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The panel width in pixels.
+  - `height`: The panel height in pixels.
+  - `options`: Optional `fill`, `stroke`, `radius`, and `stroke_width` settings.
+
+  Returns:
+  - The sampled color or `null` for an unpainted pixel.
+*/
+export fn panel(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  let radius = options.radius || 0
+  if !rounded(x, y, width, height, radius) { return null }
+  let stroke = paint_color(options.stroke, "#bbc6bd")
+  let thickness = value_or(options.stroke_width, 1)
+  if stroke && thickness > 0 {
+    if !rounded(x - thickness, y - thickness, width - 2 * thickness, height - 2 * thickness, radius - thickness) {
+      return stroke
+    }
+  }
+  return paint_color(options.fill, "#fcfbf7")
+}
+
+/**
+  Samples a button face.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The button width in pixels.
+  - `height`: The button height in pixels.
+  - `options`: Optional `fill` color and corner `radius`.
+
+  Returns:
+  - The sampled color or `null` outside the face.
+*/
+export fn button(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  let radius = 5
+  if options.radius != null { radius = options.radius }
+  if !rounded(x, y, width, height, radius) { return null }
+  return paint_color(options.fill, "#182927")
+}
+
+/**
+  Samples a badge with an optional status dot.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The badge width in pixels.
+  - `height`: The badge height in pixels.
+  - `options`: Optional `fill`, `radius`, `dot` color, `dot_x`, `dot_y`, and `dot_radius`.
+
+  Returns:
+  - The sampled color or `null` outside the badge.
+*/
+export fn badge(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  let radius = height / 2
+  if options.radius != null { radius = options.radius }
+  if !rounded(x, y, width, height, radius) { return null }
+  let dot = paint_color(options.dot)
+  if dot {
+    let dot_radius = Math.clamp(value_or(options.dot_radius, 3), 0, (Math.min(width, height) - 1) / 2)
+    let center_x = Math.clamp(value_or(options.dot_x, 10), dot_radius, Math.max(dot_radius, width - 1 - dot_radius))
+    let center_y = Math.clamp(value_or(options.dot_y, height / 2), dot_radius, Math.max(dot_radius, height - 1 - dot_radius))
+    let dx = x - center_x
+    let dy = y - center_y
+    if dot_radius > 0 && dx * dx + dy * dy <= dot_radius * dot_radius { return dot }
+  }
+  return paint_color(options.fill, "#dce8d5")
+}
+
+let section_defaults = {divider: 52, inset: 16, tile_y: 14, tile_width: 36, tile_height: 27}
+
+fn section_layout(width, height, options) {
+  if width >= 53 && height >= 54 && options.header_height == null && options.header_inset == null && options.tile_y == null && options.tile_width == null && options.tile_height == null {
+    return section_defaults
+  }
+  let divider = Math.floor(Math.clamp(value_or(options.header_height, section_defaults.divider), 0, Math.max(0, height - 2)))
+  let inset = Math.floor(Math.clamp(value_or(options.header_inset, section_defaults.inset), 1, Math.max(1, (width - 1) / 2)))
+  let tile_y = Math.floor(Math.clamp(value_or(options.tile_y, section_defaults.tile_y), 1, Math.max(1, divider - 1)))
+  return {
+    divider: divider,
+    inset: inset,
+    tile_y: tile_y,
+    tile_width: Math.floor(Math.clamp(value_or(options.tile_width, section_defaults.tile_width), 0, Math.max(0, width - 1 - inset))),
+    tile_height: Math.floor(Math.clamp(value_or(options.tile_height, section_defaults.tile_height), 0, Math.max(0, divider - tile_y)))
+  }
+}
+
+/**
+  Samples a section frame, divider, and header tile.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The section width in pixels.
+  - `height`: The section height in pixels.
+  - `options`: Frame colors and header geometry. Set `header_height` to `0` to hide the divider and tile.
+
+  Returns:
+  - The sampled color or `null` for an unpainted pixel.
+*/
+export fn section(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  if !inside(x, y, width, height) { return null }
+  let stroke = paint_color(options.stroke, "#bbc6bd")
+  if x == 0 || y == 0 || x >= width - 1 || y >= height - 1 { return stroke }
+  let layout = section_layout(width, height, options)
+  if stroke && y == layout.divider && x >= layout.inset && x < width - layout.inset { return stroke }
+  let accent = paint_color(options.accent, "#182927")
+  if accent && inside(x - layout.inset, y - layout.tile_y, layout.tile_width, layout.tile_height) { return accent }
+  return paint_color(options.fill, "#fcfbf7")
+}
+
+/**
+  Samples the field's bottom rule.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The field width in pixels.
+  - `height`: The field height in pixels.
+  - `options`: Optional `stroke` color.
+
+  Returns:
+  - The rule color at the bottom edge or `null`.
+*/
+export fn field(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  if x >= 0 && x < width && height > 0 && y == height - 1 { return paint_color(options.stroke, "#bbc6bd") }
+  return null
+}
+
+fn near_segment(x, y, ax, ay, bx, by, radius) -> bool {
+  let dx = bx - ax
+  let dy = by - ay
+  let length_squared = dx * dx + dy * dy
+  let t = 0
+  if length_squared > 0 { t = Math.clamp(((x - ax) * dx + (y - ay) * dy) / length_squared) }
+  let offset_x = x - ax - t * dx
+  let offset_y = y - ay - t * dy
+  return offset_x * offset_x + offset_y * offset_y <= radius * radius
+}
+
+/**
+  Samples a checkbox.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The box width in pixels.
+  - `height`: The box height in pixels.
+  - `options`: Optional `fill`, `stroke`, `mark`, and `checked` settings.
+
+  Returns:
+  - The sampled color or `null` for an unpainted pixel.
+*/
+export fn checkbox(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  if !inside(x, y, width, height) { return null }
+  if x == 0 || y == 0 || x >= width - 1 || y >= height - 1 { return paint_color(options.stroke, "#536058") }
+  if options.checked {
+    let w = width - 1
+    let h = height - 1
+    let radius = Math.max(0.8, Math.min(w, h) * 0.065)
+    let joint_x = Math.round(w * 0.43)
+    let joint_y = Math.round(h * 0.73)
+    let mark = paint_color(options.mark, "#345f42")
+    if mark && (near_segment(x, y, w * 0.24, h * 0.53, joint_x, joint_y, radius) || near_segment(x, y, joint_x, joint_y, w * 0.78, h * 0.29, radius)) {
+      return mark
+    }
+  }
+  return paint_color(options.fill)
+}
+
+/**
+  Samples a progress bar.
+
+  Parameters:
+  - `x`: The local X coordinate.
+  - `y`: The local Y coordinate.
+  - `width`: The track width in pixels.
+  - `height`: The track height in pixels.
+  - `options`: Optional `fill`, `track`, and `fraction` settings. `fraction` ranges from `0` to `1`.
+
+  Returns:
+  - The sampled color or `null` outside the track.
+*/
+export fn progress_bar(x: num, y: num, width: num, height: num, options: object = {}) -> str? {
+  if !rounded(x, y, width, height, height / 2) { return null }
+  let fraction = Math.clamp(options.fraction || 0)
+  if x < Math.round(width * fraction) { return paint_color(options.fill, "#42654e") }
+  return paint_color(options.track, "#e2e5d8")
+}
+
+fn require_canvas(Draw) {
+  if !is_object(Draw) || !is_function(Draw.pixel_rect) || !is_function(Draw.pixel_text) {
+    raise_error("InvalidCanvas", "UI.draw_* requires the caller's std/draw namespace as its first argument, for example UI.draw_button(Draw, x, y, width, height, label).")
+  }
+}
+
+fn raster(Draw, sample, x, y, width, height, options) {
+  require_canvas(Draw)
+  for row = 0 to height {
+    let start = 0
+    let previous = null
+    for col = 0 to width {
+      let color = sample(col, row, width, height, options)
+      if color != previous {
+        if previous { Draw.pixel_rect(x + start, y + row, col - start, 1, previous) }
+        start = col
+        previous = color
+      }
+    }
+    if previous { Draw.pixel_rect(x + start, y + row, width - start, 1, previous) }
+  }
+}
+
+fn caption(Draw, x, y, label, width, height, style, left, top, color, scale, font) {
+  if !label || width <= 0 || height <= 0 { return }
+  let ink = paint_color(style.text_color, color)
+  if ink {
+    let actual_font = style.font || font
+    let actual_scale = value_or(style.text_scale, scale)
+    let actual_top = value_or(style.text_y, top)
+    if actual_top == null { actual_top = centered_text_top(height, actual_scale, actual_font) }
+    Draw.pixel_text(x + value_or(style.text_x, left), y + actual_top, label, ink, actual_scale, actual_font)
+  }
+}
+
+fn rounded_inset(row, width, height, radius) {
+  let r = Math.clamp(radius, 0, Math.min(width, height) / 2)
+  let dy = Math.max(r - row - 0.5, row + 0.5 - height + r, 0)
+  return Math.max(0, Math.ceil(r - Math.sqrt(Math.max(0, r * r - dy * dy)) - 0.5))
+}
+
+/**
+  Draws a frame with optional rounded corners.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The frame width in pixels.
+  - `height`: The frame height in pixels.
+  - `options`: Optional `fill`, `stroke`, `stroke_width`, and `radius` settings.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_panel(Draw, x: num, y: num, width: num, height: num, options: object = {}) {
+  require_canvas(Draw)
+  let w = Math.floor(width)
+  let h = Math.floor(height)
+  if w <= 0 || h <= 0 { return }
+  let fill = paint_color(options.fill, "#fcfbf7")
+  let stroke = paint_color(options.stroke, "#bbc6bd")
+  let thickness = value_or(options.stroke_width, 1)
+  let radius = options.radius || 0
+  if !stroke || thickness <= 0 { thickness = 0 }
+  if thickness != Math.floor(thickness) {
+    raster(Draw, panel, x, y, w, h, options)
+    return
+  }
+  if radius <= 0 && thickness == 0 {
+    if fill { Draw.pixel_rect(x, y, w, h, fill) }
+    return
+  }
+  let inner_width = w - 2 * thickness
+  let inner_height = h - 2 * thickness
+  for row = 0 to h {
+    let left = rounded_inset(row, w, h, radius)
+    let right = w - left
+    if right > left {
+      if thickness == 0 {
+        if fill { Draw.pixel_rect(x + left, y + row, right - left, 1, fill) }
+      } else if inner_width <= 0 || row < thickness || row >= h - thickness {
+        Draw.pixel_rect(x + left, y + row, right - left, 1, stroke)
+      } else {
+        let inner_left = thickness + rounded_inset(row - thickness, inner_width, inner_height, radius - thickness)
+        inner_left = Math.max(left, inner_left)
+        let inner_right = Math.min(right, w - inner_left)
+        if inner_right <= inner_left {
+          Draw.pixel_rect(x + left, y + row, right - left, 1, stroke)
+        } else {
+          if inner_left > left { Draw.pixel_rect(x + left, y + row, inner_left - left, 1, stroke) }
+          if fill { Draw.pixel_rect(x + inner_left, y + row, inner_right - inner_left, 1, fill) }
+          if right > inner_right { Draw.pixel_rect(x + inner_right, y + row, right - inner_right, 1, stroke) }
+        }
+      }
+    }
+  }
+}
+
+fn centered_text_top(height, scale, font) {
+  if font == "classic" || font == "5x7" || font == "bitmap" {
+    return Math.round((height - 7 * Math.max(1, Math.floor(scale))) / 2)
+  }
+  return Math.round(height / 2 - 0.64 * Math.max(8, 7 * scale))
+}
+
+fn label_width(label, scale, font) {
+  if font == "classic" || font == "5x7" || font == "bitmap" {
+    return Math.max(0, 6 * len(label) - 1) * Math.max(1, Math.floor(scale))
+  }
+  let units = 0
+  for i = 0 to len(label) { units = units + glyph_advance(slice(label, i, i + 1), font) }
+  return units * Math.max(8, 7 * scale)
+}
+
+/**
+  Draws a button with a centered label by default.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The button width in pixels.
+  - `height`: The button height in pixels.
+  - `label`: The button text.
+  - `options`: Button and label styles. `text_align` accepts `left`, `center`, and `right`.
+
+  Returns:
+  - `null`.
+
+  Example:
+  ```sesi
+  UI.draw_button(Draw, 8, 8, 112, 36, "Continue")
+  ```
+
+  Notes:
+  - `text_x` and `text_y` override the calculated label origin.
+*/
+export fn draw_button(Draw, x: num, y: num, width: num, height: num, label: str = "", options: object = {}) {
+  raster(Draw, button, x, y, Math.floor(width), Math.floor(height), options)
+  if !label || width <= 0 || height <= 0 { return }
+  let default_size = Math.round(Math.clamp(height / 2, 12, 16))
+  let scale = value_or(options.text_scale, default_size / 7)
+  let font = options.font || "sans"
+  let left = value_or(options.padding, 10)
+  if options.text_x == null {
+    label = fit_label(label, Math.max(0, width - left * 2), Math.max(8, 7 * scale), font)
+  }
+  if options.text_x == null && options.text_align != "left" {
+    let available = width - label_width(label, scale, font)
+    if options.text_align == "right" { left = available - left }
+    else { left = available / 2 }
+  }
+  let top = Math.max(0, centered_text_top(height, scale, font))
+  caption(Draw, x, y, label, width, height, options, Math.max(0, Math.round(left)), top, "#ffffff", scale, font)
+}
+
+/**
+  Draws a badge with a label and an optional status dot.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The badge width in pixels.
+  - `height`: The badge height in pixels.
+  - `label`: The badge text.
+  - `options`: Badge and label styles. `dot` sets the status dot color.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_badge(Draw, x: num, y: num, width: num, height: num, label: str = "", options: object = {}) {
+  raster(Draw, badge, x, y, Math.floor(width), Math.floor(height), options)
+  let left = 8
+  if paint_color(options.dot) { left = value_or(options.dot_x, 10) + value_or(options.dot_radius, 3) + 6 }
+  let scale = value_or(options.text_scale, 1)
+  caption(Draw, x, y, label, width, height, options, left, null, "#182927", scale, "mono")
+}
+
+/**
+  Draws a section frame with a title and a header tile.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The section width in pixels.
+  - `height`: The section height in pixels.
+  - `title`: The header title.
+  - `marker`: An optional label to draw in the header tile.
+  - `options`: Frame and header geometry, plus `title_style` and `marker_style`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_section(Draw, x: num, y: num, width: num, height: num, title: str = "", marker: str = "", options: object = {}) {
+  require_canvas(Draw)
+  let w = Math.floor(width)
+  let h = Math.floor(height)
+  if w <= 0 || h <= 0 { return }
+  let layout = section_layout(w, h, options)
+  let fill = paint_color(options.fill, "#fcfbf7")
+  let stroke = paint_color(options.stroke, "#bbc6bd")
+  let accent = paint_color(options.accent, "#182927")
+  if fill && w > 2 && h > 2 { Draw.pixel_rect(x + 1, y + 1, w - 2, h - 2, fill) }
+  if stroke {
+    Draw.pixel_rect(x, y, w, h, stroke, false)
+    if layout.divider > 0 && w > 2 * layout.inset {
+      Draw.pixel_rect(x + layout.inset, y + layout.divider, w - 2 * layout.inset, 1, stroke)
+    }
+  }
+  if accent && layout.tile_width > 0 && layout.tile_height > 0 {
+    Draw.pixel_rect(x + layout.inset, y + layout.tile_y, layout.tile_width, layout.tile_height, accent)
+  }
+  caption(Draw, x, y, title, w, h, options.title_style || {}, layout.inset + layout.tile_width + 13, 11, "#252f2d", 24 / 7, "sans")
+  caption(Draw, x, y, marker, layout.tile_width, layout.tile_height, options.marker_style || {}, layout.inset + 8, layout.tile_y + 2, "#ffffff", 15 / 7, "mono")
+}
+
+/**
+  Draws a field rule with an optional label and value above it.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The field width in pixels.
+  - `height`: The field height in pixels.
+  - `label`: The field label.
+  - `value`: The field contents.
+  - `options`: The rule's `stroke` color, `label_style`, and `value_style`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_field(Draw, x: num, y: num, width: num, height: num, label: str = "", value: str = "", options: object = {}) {
+  require_canvas(Draw)
+  let w = Math.floor(width)
+  let h = Math.floor(height)
+  if w <= 0 || h <= 0 { return }
+  let stroke = field(0, h - 1, w, h, options)
+  if stroke { Draw.pixel_rect(x, y + h - 1, w, 1, stroke) }
+  caption(Draw, x, y, label, w, h, options.label_style || {}, 0, 0, "#51645d", 11 / 7, "mono")
+  caption(Draw, x, y, value, w, h, options.value_style || {}, 0, 13, "#252f2d", 16 / 7, "light")
+}
+
+/**
+  Draws a checkbox with its label to the right.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The box width in pixels.
+  - `height`: The box height in pixels.
+  - `label`: The text to the right of the box.
+  - `options`: The `checked` state, colors, and label styles.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_checkbox(Draw, x: num, y: num, width: num, height: num, label: str = "", options: object = {}) {
+  raster(Draw, checkbox, x, y, Math.floor(width), Math.floor(height), options)
+  let scale = value_or(options.text_scale, 16 / 7)
+  caption(Draw, x, y, label, width, height, options, width + 9, null, "#252f2d", scale, "light")
+}
+
+/**
+  Draws a progress track. The filled length rounds to the nearest pixel.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge in pixels.
+  - `y`: The top edge in pixels.
+  - `width`: The track width in pixels.
+  - `height`: The track height in pixels.
+  - `options`: The `fraction` from `0` to `1` and the `fill` and `track` colors.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_progress_bar(Draw, x: num, y: num, width: num, height: num, options: object = {}) {
+  raster(Draw, progress_bar, x, y, Math.floor(width), Math.floor(height), options)
+}
+
+/**
+  Applies pixel padding to a rectangle.
+
+  Parameters:
+  - `x`: The left edge of the original rectangle.
+  - `y`: The top edge of the original rectangle.
+  - `width`: The original width.
+  - `height`: The original height.
+  - `horizontal`: The padding on each side.
+  - `vertical`: The top and bottom padding. Defaults to `horizontal`.
+
+  Returns:
+  - `{x, y, width, height}` for the inset area.
+*/
+export fn inset(x: num, y: num, width: num, height: num, horizontal: num, vertical = null) -> object {
+  let px = Math.clamp(horizontal, 0, Math.max(0, width / 2))
+  let py = Math.clamp(value_or(vertical, horizontal), 0, Math.max(0, height / 2))
+  return {x: x + px, y: y + py, width: Math.max(0, width - 2 * px), height: Math.max(0, height - 2 * py)}
+}
+
+/**
+  Divides a rectangle into an evenly spaced grid.
+
+  Parameters:
+  - `x`: The left edge of the grid.
+  - `y`: The top edge of the grid.
+  - `width`: The available width in pixels.
+  - `height`: The available height in pixels.
+  - `columns`: The number of columns.
+  - `rows`: The number of rows.
+  - `column_gap`: The space between columns in pixels.
+  - `row_gap`: The space between rows in pixels.
+
+  Returns:
+  - A rectangle for each cell, row by row from left to right.
+*/
+export fn grid(x: num, y: num, width: num, height: num, columns: num, rows: num, column_gap: num = 0, row_gap: num = 0) -> array {
+  let cells = []
+  let cols = Math.floor(columns)
+  let lines = Math.floor(rows)
+  if cols < 1 || lines < 1 || width <= 0 || height <= 0 { return cells }
+  let gx = Math.clamp(column_gap, 0, width / Math.max(1, cols - 1))
+  let gy = Math.clamp(row_gap, 0, height / Math.max(1, lines - 1))
+  let available_width = width - (cols - 1) * gx
+  let available_height = height - (lines - 1) * gy
+  for row = 0 to lines {
+    let top = Math.floor(available_height * row / lines)
+    let bottom = Math.floor(available_height * (row + 1) / lines)
+    for col = 0 to cols {
+      let left = Math.floor(available_width * col / cols)
+      let right = Math.floor(available_width * (col + 1) / cols)
+      push(cells, {x: x + left + col * gx, y: y + top + row * gy, width: right - left, height: bottom - top})
+    }
+  }
+  return cells
+}
+
+/**
+  Divides a rectangle into two regions.
+
+  Parameters:
+  - `x`: The left edge of the layout.
+  - `y`: The top edge of the layout.
+  - `width`: The available width in pixels.
+  - `height`: The available height in pixels.
+  - `fraction`: The first region's share of the space after subtracting `gap`.
+  - `gap`: The space between regions in pixels.
+  - `vertical`: Set to `true` to stack the regions.
+
+  Returns:
+  - An object with `first` and `second` rectangles.
+*/
+export fn split_layout(x: num, y: num, width: num, height: num, fraction: num = 0.5, gap: num = 0, vertical: bool = false) -> object {
+  let w = Math.max(0, Math.floor(width))
+  let h = Math.max(0, Math.floor(height))
+  let extent = w
+  if vertical { extent = h }
+  let spacing = Math.floor(Math.clamp(gap, 0, extent))
+  let first = Math.round((extent - spacing) * Math.clamp(fraction))
+  let second = extent - spacing - first
+  if vertical {
+    return {first: {x: x, y: y, width: w, height: first}, second: {x: x, y: y + first + spacing, width: w, height: second}}
+  }
+  return {first: {x: x, y: y, width: first, height: h}, second: {x: x + first + spacing, y: y, width: second, height: h}}
+}
+
+/**
+  Draws a horizontal or vertical rule.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The starting X coordinate.
+  - `y`: The starting Y coordinate.
+  - `length`: The rule length in pixels.
+  - `options`: The `color`, `thickness`, and `vertical` settings.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_divider(Draw, x: num, y: num, length: num, options: object = {}) {
+  require_canvas(Draw)
+  let color = paint_color(options.color, "#bbc6bd")
+  if !color || length <= 0 { return }
+  let thickness = value_or(options.thickness, 1)
+  if options.vertical { Draw.pixel_rect(x, y, thickness, length, color) }
+  else { Draw.pixel_rect(x, y, length, thickness, color) }
+}
+
+/**
+  Draws an icon in a square.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the square.
+  - `y`: The top edge of the square.
+  - `size`: The side length in pixels.
+  - `name`: `search`, `plus`, `minus`, `close`, `check`, `menu`, `chevron_down`, `chevron_right`, `calendar`, or `arrow_up_right`.
+  - `color`: The icon color.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_icon(Draw, x: num, y: num, size: num, name: str, color: str = "#252f2d") {
+  require_canvas(Draw)
+  let ink = paint_color(color)
+  if !ink || size < 4 { return }
+  let u = (size - 1) / 16
+  if name == "search" {
+    Draw.pixel_circle(x + 7 * u, y + 7 * u, 4.5 * u, ink, false)
+    Draw.pixel_line(x + 10 * u, y + 10 * u, x + 14 * u, y + 14 * u, ink)
+  } else if name == "plus" || name == "minus" {
+    Draw.pixel_line(x + 3 * u, y + 8 * u, x + 13 * u, y + 8 * u, ink)
+    if name == "plus" { Draw.pixel_line(x + 8 * u, y + 3 * u, x + 8 * u, y + 13 * u, ink) }
+  } else if name == "close" {
+    Draw.pixel_line(x + 4 * u, y + 4 * u, x + 12 * u, y + 12 * u, ink)
+    Draw.pixel_line(x + 12 * u, y + 4 * u, x + 4 * u, y + 12 * u, ink)
+  } else if name == "check" {
+    Draw.pixel_line(x + 3 * u, y + 8 * u, x + 7 * u, y + 12 * u, ink)
+    Draw.pixel_line(x + 7 * u, y + 12 * u, x + 13 * u, y + 4 * u, ink)
+  } else if name == "menu" {
+    for i = 0 to 3 { Draw.pixel_circle(x + (3 + 5 * i) * u, y + 8 * u, Math.max(1, u), ink, true) }
+  } else if name == "chevron_down" {
+    Draw.pixel_line(x + 3 * u, y + 6 * u, x + 8 * u, y + 11 * u, ink)
+    Draw.pixel_line(x + 8 * u, y + 11 * u, x + 13 * u, y + 6 * u, ink)
+  } else if name == "chevron_right" {
+    Draw.pixel_line(x + 6 * u, y + 3 * u, x + 11 * u, y + 8 * u, ink)
+    Draw.pixel_line(x + 11 * u, y + 8 * u, x + 6 * u, y + 13 * u, ink)
+  } else if name == "calendar" {
+    Draw.pixel_rect(x + 2 * u, y + 4 * u, 13 * u, 11 * u, ink, false)
+    Draw.pixel_line(x + 2 * u, y + 7 * u, x + 14 * u, y + 7 * u, ink)
+    Draw.pixel_line(x + 5 * u, y + 2 * u, x + 5 * u, y + 5 * u, ink)
+    Draw.pixel_line(x + 11 * u, y + 2 * u, x + 11 * u, y + 5 * u, ink)
+  } else if name == "arrow_up_right" {
+    Draw.pixel_line(x + 4 * u, y + 12 * u, x + 12 * u, y + 4 * u, ink)
+    Draw.pixel_line(x + 6 * u, y + 4 * u, x + 12 * u, y + 4 * u, ink)
+    Draw.pixel_line(x + 12 * u, y + 4 * u, x + 12 * u, y + 10 * u, ink)
+  } else {
+    raise_error("UnknownIcon", "Unknown UI icon: " + name)
+  }
+}
+
+/**
+  Draws an avatar with initials or a custom portrait.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the avatar.
+  - `y`: The top edge of the avatar.
+  - `size`: The side length in pixels.
+  - `initials`: Up to three characters to draw in the circle.
+  - `options`: Avatar styles, optional `status` color, and optional `sample(u, v)` portrait callback using normalized coordinates.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_avatar(Draw, x: num, y: num, size: num, initials: str = "", options: object = {}) {
+  require_canvas(Draw)
+  let side = Math.floor(size)
+  if side <= 0 { return }
+  let cx = x + Math.floor((side - 1) / 2)
+  let cy = y + Math.floor((side - 1) / 2)
+  let radius = Math.floor((side - 1) / 2)
+  let fill = paint_color(options.fill, "#dce8d5")
+  let stroke = paint_color(options.stroke)
+  if fill { Draw.pixel_circle(cx, cy, radius, fill, true) }
+  if is_function(options.sample) && radius > 0 {
+    for py = -radius to radius + 1 {
+      for px = -radius to radius + 1 {
+        if px * px + py * py <= radius * radius {
+          let color = options.sample((px + radius) / (2 * radius), (py + radius) / (2 * radius))
+          if color && color != "none" && color != "transparent" { Draw.pixel(cx + px, cy + py, color) }
+        }
+      }
+    }
+  }
+  if stroke { Draw.pixel_circle(cx, cy, radius, stroke, false) }
+  let letters = slice(initials, 0, 3)
+  let scale = Math.floor(Math.min(value_or(options.text_scale, Math.max(1, side / 14)), (side - 4) / Math.max(7, 6 * len(letters) - 1)))
+  if letters && scale >= 1 {
+    let left = Math.floor((side - (6 * len(letters) - 1) * scale) / 2)
+    let top = Math.floor((side - 7 * scale) / 2)
+    let ink = paint_color(options.text_color, "#182927")
+    if ink { Draw.pixel_text(x + left, y + top, letters, ink, scale, "classic") }
+  }
+  let status = paint_color(options.status)
+  if status && side >= 12 {
+    let dot = Math.max(2, Math.floor(side / 9))
+    let border = paint_color(options.status_border, "#ffffff")
+    let center = side - dot - 2
+    if border { Draw.pixel_circle(x + center, y + center, dot + 1, border, true) }
+    Draw.pixel_circle(x + center, y + center, dot, status, true)
+  }
+}
+
+/**
+  Draws overlapping avatars from left to right.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the first avatar.
+  - `y`: The shared top edge.
+  - `size`: Each avatar's side length in pixels.
+  - `people`: Initials strings or avatar objects such as `{initials: "KS", fill: "#e8e2ff"}`.
+  - `options`: Pixel `overlap`, `max_visible`, and styles for string entries and the overflow avatar.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_avatar_group(Draw, x: num, y: num, size: num, people: array, options: object = {}) {
+  require_canvas(Draw)
+  let step = size - Math.clamp(value_or(options.overlap, Math.floor(size / 8)), 0, Math.max(0, size - 1))
+  let limit = Math.floor(Math.clamp(value_or(options.max_visible, len(people)), 0, len(people)))
+  for i = 0 to limit {
+    let person = people[i]
+    if is_object(person) { draw_avatar(Draw, x + i * step, y, size, person.initials || "", person) }
+    else { draw_avatar(Draw, x + i * step, y, size, str(person), options) }
+  }
+  if limit < len(people) { draw_avatar(Draw, x + limit * step, y, size, "+" + str(len(people) - limit), options) }
+}
+
+fn control_frame(Draw, x, y, width, height, options, default_fill, default_stroke) {
+  let fill = value_or(options.fill, default_fill)
+  let stroke = value_or(options.stroke, default_stroke)
+  draw_panel(Draw, x, y, width, height, {
+    fill: fill,
+    stroke: stroke,
+    stroke_width: value_or(options.stroke_width, 1),
+    radius: value_or(options.radius, 6)
+  })
+}
+
+/**
+  Draws a button with an icon and optional label.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the button.
+  - `y`: The top edge of the button.
+  - `width`: The button width in pixels.
+  - `height`: The button height in pixels.
+  - `icon`: An icon name supported by `draw_icon`.
+  - `label`: Optional text beside the icon.
+  - `options`: Frame and label styles, plus `icon_size` and `icon_color`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_icon_button(Draw, x: num, y: num, width: num, height: num, icon: str, label: str = "", options: object = {}) {
+  require_canvas(Draw)
+  if width <= 0 || height <= 0 { return }
+  control_frame(Draw, x, y, width, height, options, "#fcfbf7", "#bbc6bd")
+  let size = Math.min(value_or(options.icon_size, 16), width, height)
+  let left = Math.floor((width - size) / 2)
+  if label { left = Math.min(10, left) }
+  let color = value_or(options.icon_color, value_or(options.text_color, "#252f2d"))
+  draw_icon(Draw, x + left, y + Math.floor((height - size) / 2), size, icon, color)
+  let scale = value_or(options.text_scale, 2)
+  caption(Draw, x, y, label, width, height, options, left + size + 8, null, "#252f2d", scale, "sans")
+}
+
+fn input_control(Draw, x, y, width, height, value, options, placeholder, leading, trailing) {
+  require_canvas(Draw)
+  if width <= 0 || height <= 0 { return }
+  let border = "#bbc6bd"
+  if options.focused { border = value_or(options.focus_color, "#42654e") }
+  control_frame(Draw, x, y, width, height, options, "#ffffff", border)
+  let padding = Math.clamp(value_or(options.padding, 10), 0, Math.min(width, height) / 2)
+  let icon_size = Math.min(16, height, width / 2)
+  let left = padding
+  let icon_top = y + (height - icon_size) / 2
+  let icon_ink = value_or(options.icon_color, "#51645d")
+  let leading_icon = value_or(options.leading_icon, leading)
+  let trailing_icon = value_or(options.trailing_icon, trailing)
+  if leading_icon {
+    draw_icon(Draw, x + padding, icon_top, icon_size, leading_icon, icon_ink)
+    left = left + icon_size + 6
+  }
+  if trailing_icon {
+    draw_icon(Draw, x + width - padding - icon_size, icon_top, icon_size, trailing_icon, icon_ink)
+  }
+  let label = value || value_or(options.placeholder, placeholder)
+  let ink = "#252f2d"
+  if !value { ink = value_or(options.placeholder_color, "#67776f") }
+  let scale = value_or(options.text_scale, 2)
+  if options.multiline {
+    let step = Math.max(7 * scale, value_or(options.line_height, 10 * scale))
+    let lines = split(label || "", "\n")
+    let count = Math.max(0, Math.floor((height - 2 * padding - 7 * scale) / step) + 1)
+    for i = 0 to Math.min(len(lines), count) {
+      caption(Draw, x, y + padding + i * step, lines[i], width, height, options, left, 0, ink, scale, "light")
+    }
+  } else {
+    caption(Draw, x, y, label, width, height, options, left, null, ink, scale, "light")
+  }
+}
+
+/**
+  Draws a text input.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the input.
+  - `y`: The top edge of the input.
+  - `width`: The input width in pixels.
+  - `height`: The input height in pixels.
+  - `value`: The displayed value. Newlines are supported in multiline mode.
+  - `options`: `placeholder`, `focused`, `multiline`, `leading_icon`, `trailing_icon`, and input styles.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_input(Draw, x: num, y: num, width: num, height: num, value: str = "", options: object = {}) {
+  input_control(Draw, x, y, width, height, value, options, "", "", "")
+}
+
+/**
+  Draws a search field with a search icon.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the field.
+  - `y`: The top edge of the field.
+  - `width`: The field width in pixels.
+  - `height`: The field height in pixels.
+  - `value`: The displayed search query.
+  - `options`: The same settings accepted by `draw_input`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_search(Draw, x: num, y: num, width: num, height: num, value: str = "", options: object = {}) {
+  input_control(Draw, x, y, width, height, value, options, "Search", "search", "")
+}
+
+/**
+  Draws a closed select control.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the control.
+  - `y`: The top edge of the control.
+  - `width`: The control width in pixels.
+  - `height`: The control height in pixels.
+  - `value`: The label of the selected item.
+  - `options`: The same settings accepted by `draw_input`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_select(Draw, x: num, y: num, width: num, height: num, value: str = "", options: object = {}) {
+  input_control(Draw, x, y, width, height, value, options, "Select an option", "", "chevron_down")
+}
+
+/**
+  Draws a radio control with a label to its right.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the control.
+  - `y`: The top edge of the control.
+  - `size`: The control size in pixels.
+  - `label`: The text to the right of the control.
+  - `options`: The `selected` state and the `fill`, `stroke`, `mark`, and label styles.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_radio(Draw, x: num, y: num, size: num, label: str = "", options: object = {}) {
+  require_canvas(Draw)
+  if size < 3 { return }
+  let radius = Math.floor((size - 1) / 2)
+  let fill = paint_color(options.fill, "#ffffff")
+  let stroke = paint_color(options.stroke, "#536058")
+  let mark = paint_color(options.mark, "#42654e")
+  if fill { Draw.pixel_circle(x + radius, y + radius, radius, fill, true) }
+  if stroke { Draw.pixel_circle(x + radius, y + radius, radius, stroke, false) }
+  if options.selected && mark { Draw.pixel_circle(x + radius, y + radius, Math.floor(radius / 2), mark, true) }
+  let scale = value_or(options.text_scale, 2)
+  caption(Draw, x, y, label, size, size, options, size + 8, null, "#252f2d", scale, "light")
+}
+
+/**
+  Draws a toggle with a label to its right.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the toggle.
+  - `y`: The top edge of the toggle.
+  - `width`: The track width in pixels.
+  - `height`: The track height in pixels.
+  - `label`: The text to the right of the track.
+  - `options`: The `on` state and the `on_fill`, `off_fill`, `thumb`, and label styles.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_switch(Draw, x: num, y: num, width: num, height: num, label: str = "", options: object = {}) {
+  require_canvas(Draw)
+  if height < 4 || width < height { return }
+  let track = value_or(options.off_fill, "#bbc6bd")
+  let left = x
+  if options.on {
+    track = value_or(options.on_fill, "#42654e")
+    left = x + width - height
+  }
+  raster(Draw, badge, x, y, Math.floor(width), Math.floor(height), {fill: track})
+  let thumb = paint_color(options.thumb, "#ffffff")
+  let middle = Math.floor((height - 1) / 2)
+  if thumb && middle >= 1 { Draw.pixel_circle(left + middle, y + middle, Math.max(1, middle - 2), thumb, true) }
+  let scale = value_or(options.text_scale, 2)
+  caption(Draw, x, y, label, width, height, options, width + 8, null, "#252f2d", scale, "light")
+}
+
+/**
+  Draws a slider with a track and a knob.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the slider.
+  - `y`: The top edge of the slider.
+  - `width`: The slider width in pixels.
+  - `height`: The slider height in pixels.
+  - `fraction`: The knob position from `0` at the start to `1` at the end.
+  - `options`: The `track_height`, `track`, `fill`, and `thumb` settings.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_slider(Draw, x: num, y: num, width: num, height: num, fraction: num, options: object = {}) {
+  require_canvas(Draw)
+  if width < 3 || height < 3 { return }
+  let radius = Math.floor((Math.min(width, height) - 1) / 2)
+  let track_height = Math.min(height, Math.max(1, Math.floor(value_or(options.track_height, 4))))
+  let center = Math.floor((height - 1) / 2)
+  let travel = width - 2 * radius - 1
+  let knob = x + radius + Math.round(travel * Math.clamp(fraction))
+  let top = y + center - Math.floor(track_height / 2)
+  let track = paint_color(options.track, "#e2e5d8")
+  let fill = paint_color(options.fill, "#42654e")
+  let thumb = paint_color(options.thumb, "#42654e")
+  if track { Draw.pixel_rect(x + radius, top, travel + 1, track_height, track) }
+  if fill && knob > x + radius { Draw.pixel_rect(x + radius, top, knob - x - radius, track_height, fill) }
+  if thumb { Draw.pixel_circle(knob, y + center, radius, thumb, true) }
+}
+
+/**
+  Draws tabs in equal cells.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the tab group.
+  - `y`: The top edge of the tab group.
+  - `width`: The group width in pixels.
+  - `height`: The group height in pixels.
+  - `items`: The tab labels in display order.
+  - `selected`: The zero-based index of the active tab.
+  - `options`: Tab colors, `gap`, and `vertical` for a vertical rail.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_tabs(Draw, x: num, y: num, width: num, height: num, items: array, selected: num = 0, options: object = {}) {
+  require_canvas(Draw)
+  let vertical = options.vertical || false
+  let cells = grid(x, y, width, height, len(items), 1, value_or(options.gap, 0))
+  if vertical { cells = grid(x, y, width, height, 1, len(items), 0, value_or(options.gap, 0)) }
+  let scale = value_or(options.text_scale, 2)
+  let accent = paint_color(options.accent, "#42654e")
+  let active_fill = paint_color(options.active_fill)
+  for i = 0 to len(cells) {
+    let cell = cells[i]
+    if cell.width > 0 && cell.height > 0 {
+      if i == selected {
+        if active_fill { Draw.pixel_rect(cell.x, cell.y, cell.width, cell.height, active_fill) }
+        if accent {
+          if vertical { Draw.pixel_rect(cell.x, cell.y, Math.min(2, cell.width), cell.height, accent) }
+          else {
+            let thickness = Math.min(2, cell.height)
+            Draw.pixel_rect(cell.x, cell.y + cell.height - thickness, cell.width, thickness, accent)
+          }
+        }
+      }
+      let ink = value_or(options.inactive_color, "#51645d")
+      if i == selected { ink = value_or(options.active_color, "#182927") }
+      caption(Draw, cell.x, cell.y, str(items[i]), cell.width, cell.height, options, 10, null, ink, scale, "sans")
+    }
+  }
+}
+
+/**
+  Draws a card and returns the area available for its contents.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the card.
+  - `y`: The top edge of the card.
+  - `width`: The card width in pixels.
+  - `height`: The card height in pixels.
+  - `title`: The optional header title.
+  - `options`: Frame and title styles, `padding`, `subtitle`, and `divider`.
+
+  Returns:
+  - `{x, y, width, height}` for the content area below the header.
+*/
+export fn draw_card(Draw, x: num, y: num, width: num, height: num, title: str = "", options: object = {}) -> object {
+  require_canvas(Draw)
+  let padding = value_or(options.padding, 14)
+  let body = inset(x, y, width, height, padding)
+  if width <= 0 || height <= 0 { return body }
+  control_frame(Draw, x, y, width, height, options, "#ffffff", "#bbc6bd")
+  let head = 0
+  if title {
+    caption(Draw, body.x, body.y, title, body.width, body.height, options.title_style || {}, 0, 0, "#182927", 3, "sans")
+    head = 26
+  }
+  if options.subtitle {
+    let style = options.subtitle_style || {}
+    let font = style.font || "light"
+    let scale = value_or(style.text_scale, 2)
+    let size = Math.max(8, 7 * scale)
+    let line_height = Math.ceil(1.4 * size)
+    let lines = len(wrap_text(options.subtitle, body.width, scale, font))
+    let space = Math.min(body.height - head, size + Math.max(0, lines - 1) * line_height)
+    if style.text_x != null || style.text_y != null {
+      caption(Draw, body.x, body.y + head, options.subtitle, body.width, space, style, 0, 0, "#51645d", scale, font)
+    } else {
+      draw_text(Draw, body.x, body.y + head, body.width, space, options.subtitle, {
+        font: font, text_scale: scale, text_color: value_or(style.text_color, "#51645d"), wrap: true
+      })
+    }
+    head = head + Math.max(0, space) + 4
+  }
+  head = Math.clamp(value_or(options.header_height, head), 0, body.height)
+  if options.divider && head > 0 && head < body.height {
+    draw_divider(Draw, body.x, body.y + head, body.width, {color: options.divider_color})
+    head = Math.min(body.height, head + 9)
+  }
+  return {x: body.x, y: body.y + head, width: body.width, height: body.height - head}
+}
+
+/**
+  Draws a dialog with a header and a space for footer actions.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the dialog.
+  - `y`: The top edge of the dialog.
+  - `width`: The dialog width in pixels.
+  - `height`: The dialog height in pixels.
+  - `title`: The dialog title.
+  - `options`: Card settings, `footer_height`, and `close` to control the close icon.
+
+  Returns:
+  - An object with `content` and `footer` rectangles.
+*/
+export fn draw_dialog(Draw, x: num, y: num, width: num, height: num, title: str, options: object = {}) -> object {
+  let content = draw_card(Draw, x, y, width, height, title, options)
+  let footer = Math.clamp(value_or(options.footer_height, 38), 0, content.height)
+  let footer_y = content.y + content.height - footer
+  let close_size = Math.min(16, content.width, height / 2)
+  if value_or(options.close, true) && close_size >= 4 {
+    draw_icon(Draw, content.x + content.width - close_size, y + Math.max(0, content.x - x), close_size, "close", value_or(options.icon_color, "#51645d"))
+  }
+  return {
+    content: {x: content.x, y: content.y, width: content.width, height: content.height - footer},
+    footer: {x: content.x, y: footer_y, width: content.width, height: footer}
+  }
+}
+
+/**
+  Draws a notice with a title, optional message, and optional icon.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the notice.
+  - `y`: The top edge of the notice.
+  - `width`: The notice width in pixels.
+  - `height`: The notice height in pixels.
+  - `title`: The notice title.
+  - `message`: The optional text beneath the title.
+  - `options`: Frame and text styles, an `icon` name, and its `accent` color.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_notice(Draw, x: num, y: num, width: num, height: num, title: str, message: str = "", options: object = {}) {
+  require_canvas(Draw)
+  if width <= 0 || height <= 0 { return }
+  control_frame(Draw, x, y, width, height, options, "#edf4ed", "#bbc6bd")
+  let padding = Math.min(12, width / 2, height / 2)
+  let left = padding
+  if options.icon {
+    let size = Math.min(16, width - 2 * padding, height - 2 * padding)
+    draw_icon(Draw, x + padding, y + padding, size, options.icon, value_or(options.accent, "#42654e"))
+    left = left + size + 8
+  }
+  caption(Draw, x, y, title, width, height, options.title_style || {}, left, padding, "#182927", 2, "sans")
+  if height >= padding + 27 {
+    caption(Draw, x, y, message, width, height, options.message_style || {}, left, padding + 18, "#51645d", 1.5, "light")
+  }
+}
+
+/**
+  Draws a popup menu with an optional highlighted item.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the menu.
+  - `y`: The top edge of the menu.
+  - `width`: The menu width in pixels.
+  - `height`: The menu height in pixels.
+  - `items`: The labels in display order.
+  - `options`: `active` is a zero-based index. `icons` follows the item order. `row_height`, `padding`, and `active_fill` style the rows.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_menu(Draw, x: num, y: num, width: num, height: num, items: array, options: object = {}) {
+  require_canvas(Draw)
+  if width <= 0 || height <= 0 { return }
+  control_frame(Draw, x, y, width, height, options, "#ffffff", "#bbc6bd")
+  let body = inset(x, y, width, height, value_or(options.padding, 5))
+  let row_height = Math.max(1, value_or(options.row_height, 28))
+  let count = Math.min(len(items), Math.floor(body.height / row_height))
+  let active_fill = paint_color(options.active_fill, "#edf4ed")
+  let scale = value_or(options.text_scale, 2)
+  let icons = options.icons || []
+  for i = 0 to count {
+    let top = body.y + i * row_height
+    if i == options.active && active_fill { Draw.pixel_rect(body.x, top, body.width, row_height, active_fill) }
+    let left = 8
+    if i < len(icons) && icons[i] {
+      let size = Math.min(16, row_height, body.width / 2)
+      draw_icon(Draw, body.x + left, top + (row_height - size) / 2, size, icons[i], value_or(options.icon_color, "#51645d"))
+      left = left + size + 6
+    }
+    caption(Draw, body.x, top, str(items[i]), body.width, row_height, options, left, null, "#182927", scale, "light")
+  }
+}
+
+fn glyph_advance(character, font) {
+  if font == "classic" || font == "5x7" || font == "bitmap" { return 6 / 7 }
+  if font == "mono" { return 0.64 }
+  // Estimate proportional advances with a little room for font substitutions.
+  if contains(" .,ilI!|'`:;", character) { return 0.31 }
+  if contains("frt-", character) { return 0.44 }
+  if contains("mw", character) { return 0.88 }
+  if contains("MW@%&", character) { return 1.03 }
+  if contains("abcdefghijklmnopqrstuvwxyz0123456789", character) { return 0.61 }
+  if contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ", character) { return 0.76 }
+  return 0.93
+}
+
+fn fit_label(value, width, font_size, font) -> str {
+  let budget = width / font_size
+  let used = 0
+  let end = 0
+  let ellipsis = "…"
+  let ellipsis_width = 1.1
+  if font == "classic" || font == "5x7" || font == "bitmap" {
+    ellipsis = "..."
+    ellipsis_width = 18 / 7
+  }
+  for i = 0 to len(value) {
+    used = used + glyph_advance(slice(value, i, i + 1), font)
+    if used <= budget - ellipsis_width { end = i + 1 }
+    if used > budget {
+      if budget >= ellipsis_width { return str(slice(value, 0, end) + ellipsis) }
+      return ""
+    }
+  }
+  return value
+}
+
+fn table_row(Draw, cells, y, height, values, scale, color, font) {
+  if !color || height < 7 * scale { return }
+  let padding = 8
+  for i = 0 to Math.min(len(cells), len(values)) {
+    let cell = cells[i]
+    let width = cell.width - 2 * padding
+    if width > 0 {
+      let value = fit_label(str(values[i]), width, 7 * scale, font)
+      if value { Draw.pixel_text(cell.x + padding, y + centered_text_top(height, scale, font), value, color, scale, font) }
+    }
+  }
+}
+
+/**
+  Draws a data table and shortens labels to fit their cells.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the table.
+  - `y`: The top edge of the table.
+  - `width`: The table width in pixels.
+  - `height`: The table height in pixels.
+  - `headings`: The column labels in display order.
+  - `rows`: One array of cell values per row.
+  - `options`: `column_weights`, `row_height`, text styles, frame colors, and `stripe_fill`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_table(Draw, x: num, y: num, width: num, height: num, headings: array, rows: array, options: object = {}) {
+  require_canvas(Draw)
+  let w = Math.floor(width)
+  let h = Math.floor(height)
+  if w < 3 || h < 3 || len(headings) == 0 { return }
+  let fill = paint_color(options.fill, "#ffffff")
+  let stroke = paint_color(options.stroke, "#bbc6bd")
+  let header_fill = paint_color(options.header_fill, "#e8eee8")
+  let stripe = paint_color(options.stripe_fill, "#f5f7f4")
+  let color = paint_color(options.text_color, "#252f2d")
+  let row_height = Math.max(1, Math.floor(value_or(options.row_height, 28)))
+  let scale = Math.max(1, value_or(options.text_scale, Math.min(14, row_height - 4) / 7))
+  let font = value_or(options.font, "light")
+  let header_font = value_or(options.header_font, value_or(options.font, "sans"))
+  let header_height = Math.min(row_height, h - 2)
+  let weights = options.column_weights || []
+  let cells = grid(x + 1, y + 1, w - 2, header_height, len(headings), 1)
+  if len(weights) == len(headings) {
+    cells = columns(x + 1, y + 1, w - 2, header_height, weights)
+  }
+  if fill { Draw.pixel_rect(x + 1, y + 1, w - 2, h - 2, fill) }
+  if header_fill { Draw.pixel_rect(x + 1, y + 1, w - 2, header_height, header_fill) }
+  table_row(Draw, cells, y + 1, header_height, headings, scale, color, header_font)
+  let count = Math.min(len(rows), Math.floor((h - 2 - header_height) / row_height))
+  for row = 0 to count {
+    let top = y + 1 + header_height + row * row_height
+    if stripe && row % 2 == 1 { Draw.pixel_rect(x + 1, top, w - 2, row_height, stripe) }
+    if stroke { Draw.pixel_rect(x + 1, top, w - 2, 1, stroke) }
+    table_row(Draw, cells, top, row_height, rows[row], scale, color, font)
+  }
+  if stroke { Draw.pixel_rect(x, y, w, h, stroke, false) }
+}
+
+/**
+  Divides a row into columns with a shared height.
+
+  Parameters:
+  - `x`: The left edge of the row.
+  - `y`: The top edge of the row.
+  - `width`: The available width in pixels.
+  - `height`: The shared column height in pixels.
+  - `weights`: The proportions used to divide the available width.
+  - `gap`: The space between columns in pixels.
+
+  Returns:
+  - One rectangle for each column.
+
+  Example:
+  ```sesi
+  let layout = UI.columns(24, 84, 592, 240, [2, 1], 16)
+  ```
+*/
+export fn columns(x: num, y: num, width: num, height: num, weights: array, gap: num = 0) -> array {
+  let boxes = []
+  let count = len(weights)
+  if count == 0 || width <= 0 || height <= 0 { return boxes }
+  let total = 0
+  for weight in weights { total = total + Math.max(0, weight) }
+  if total <= 0 { return grid(x, y, width, height, count, 1, gap) }
+  let spacing = Math.floor(Math.clamp(gap, 0, width / Math.max(1, count - 1)))
+  let usable = Math.max(0, Math.floor(width) - spacing * (count - 1))
+  let used = 0
+  for i = 0 to count {
+    let left = Math.round(usable * used / total)
+    used = used + Math.max(0, weights[i])
+    let right = Math.round(usable * used / total)
+    push(boxes, {x: x + left + i * spacing, y: y, width: right - left, height: height})
+  }
+  return boxes
+}
+
+fn wrap_text(text, width, scale, font) -> array {
+  let lines = []
+  for paragraph in split(text, "\n") {
+    let line = ""
+    for word in split(paragraph, " ") {
+      if word {
+        let candidate = word
+        if line { candidate = line + " " + word }
+        if line && label_width(candidate, scale, font) > width {
+          push(lines, line)
+          line = word
+        } else { line = candidate }
+      }
+    }
+    push(lines, line)
+  }
+  return lines
+}
+
+/**
+  Draws text inside a layout rectangle.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the text area.
+  - `y`: The top edge of the text area.
+  - `width`: The available width in pixels.
+  - `height`: The available height in pixels.
+  - `text`: The text to draw.
+  - `options`: `font_size` in pixels, `font`, `text_color`, `wrap`, `line_height`, `text_align`, and `vertical_align`.
+
+  Returns:
+  - `null`.
+
+  Notes:
+  - `text_align` accepts `left`, `center`, and `right`.
+  - `vertical_align` accepts `top`, `center`, and `bottom`.
+  - Width calculations estimate glyph advances for the selected font.
+*/
+export fn draw_text(Draw, x: num, y: num, width: num, height: num, text: str, options: object = {}) {
+  require_canvas(Draw)
+  if !text || width <= 0 || height <= 0 { return }
+  let font = options.font || "light"
+  let color = paint_color(options.text_color, "#182927")
+  if !color { return }
+  let scale = Math.max(1, value_or(options.text_scale, value_or(options.font_size, 16) / 7))
+  let size = Math.max(8, 7 * scale)
+  let step = Math.max(size, value_or(options.line_height, Math.ceil(1.4 * size)))
+  let lines = split(text, "\n")
+  if options.wrap { lines = wrap_text(text, width, scale, font) }
+  let count = Math.min(len(lines), Math.max(0, Math.floor((height - size) / step) + 1))
+  if count == 0 { return }
+  let block_height = size + (count - 1) * step
+  let top = 0
+  if options.vertical_align == "center" { top = centered_text_top(height - (count - 1) * step, scale, font) }
+  if options.vertical_align == "bottom" { top = height - block_height }
+  for i = 0 to count {
+    let line = lines[i]
+    if i == count - 1 && count < len(lines) {
+      if font == "classic" || font == "5x7" || font == "bitmap" { line = line + "..." }
+      else { line = line + "…" }
+    }
+    let value = fit_label(line, width, size, font)
+    let left = 0
+    let remaining = Math.max(0, width - label_width(value, scale, font))
+    if options.text_align == "center" { left = Math.round(remaining / 2) }
+    if options.text_align == "right" { left = Math.floor(remaining) }
+    if value { Draw.pixel_text(x + left, y + top + i * step, value, color, scale, font) }
+  }
+}
+
+/**
+  Draws a row of navigation labels.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the navigation row.
+  - `y`: The top edge of the navigation row.
+  - `width`: The row width in pixels.
+  - `height`: The row height in pixels.
+  - `links`: The link labels in display order.
+  - `options`: The zero-based `active` index, `font_size`, `align`, `link_color`, `active_color`, `gap`, and `underline`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_navigation(Draw, x: num, y: num, width: num, height: num, links: array, options: object = {}) {
+  require_canvas(Draw)
+  if len(links) == 0 || width <= 0 || height <= 0 { return }
+  let weights = []
+  for link in links { push(weights, Math.max(1, len(str(link))) + 2) }
+  let boxes = columns(x, y, width, height, weights, value_or(options.gap, 8))
+  let active = value_or(options.active, -1)
+  for i = 0 to len(boxes) {
+    let box = boxes[i]
+    let color = value_or(options.link_color, "#51645d")
+    let font = "light"
+    if i == active {
+      color = value_or(options.active_color, "#182927")
+      font = "sans"
+    }
+    draw_text(Draw, box.x, box.y, box.width, box.height, str(links[i]), {
+      font: font, font_size: value_or(options.font_size, 15), text_color: color,
+      text_align: value_or(options.align, "center"), vertical_align: "center"
+    })
+    if options.underline && i == active && height >= 2 {
+      draw_divider(Draw, box.x, box.y + box.height - 2, box.width, {color: color, thickness: 2})
+    }
+  }
+}
+
+/**
+  Draws a site header with a brand, navigation, and optional action button.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the header.
+  - `y`: The top edge of the header.
+  - `width`: The header width in pixels.
+  - `height`: The header height in pixels.
+  - `brand`: The brand label.
+  - `links`: The navigation labels in display order.
+  - `options`: `brand_width`, `navigation` options, and the action's `action` label, `action_width`, `action_height`, and `action_style`.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_header(Draw, x: num, y: num, width: num, height: num, brand: str, links: array, options: object = {}) {
+  require_canvas(Draw)
+  if width <= 0 || height <= 0 { return }
+  let fill = paint_color(options.fill)
+  if fill { Draw.pixel_rect(x, y, width, height, fill) }
+  let frame = inset(x, y, width, height, value_or(options.padding, 24), 0)
+  let brand_width = Math.clamp(value_or(options.brand_width, frame.width / 4), 0, frame.width)
+  let action_width = 0
+  let action_height = Math.clamp(value_or(options.action_height, 36), 0, frame.height)
+  let action_style = options.action_style || {}
+  if options.action && action_height > 0 {
+    let scale = value_or(action_style.text_scale, Math.round(Math.clamp(action_height / 2, 12, 16)) / 7)
+    let required = Math.ceil(label_width(options.action, scale, action_style.font || "sans") + 2 * value_or(action_style.padding, 10) + 2)
+    action_width = Math.clamp(value_or(options.action_width, required), 0, (frame.width - brand_width) / 2)
+  }
+  let gap = Math.min(16, (frame.width - brand_width - action_width) / 3)
+  if options.divider { draw_divider(Draw, x, y + height - 1, width, {color: options.divider_color}) }
+  draw_text(Draw, frame.x, frame.y, brand_width, frame.height, brand, {
+    font: "sans", font_size: value_or(options.brand_size, 20), text_color: options.brand_color, vertical_align: "center"
+  })
+  if len(links) > 0 {
+    draw_navigation(Draw, frame.x + brand_width + gap, frame.y, frame.width - brand_width - action_width - 2 * gap, frame.height, links, options.navigation || {})
+  }
+  if action_width > 0 {
+    draw_button(Draw, frame.x + frame.width - action_width, frame.y + (frame.height - action_height) / 2, action_width, action_height, options.action, action_style)
+  }
+}
+
+/**
+  Draws a hero heading and description within the available width and height.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the section.
+  - `y`: The top edge of the section.
+  - `width`: The section width in pixels.
+  - `height`: The section height in pixels.
+  - `title`: The heading to draw.
+  - `description`: The optional copy below the heading.
+  - `options`: `text_fraction` below `1` allocates a media column. `action_height` reserves space for controls. `title_size`, `min_title_size`, and `title_max_lines` control the title layout.
+
+  Returns:
+  - An object with `actions` and `media` rectangles for further drawing.
+*/
+export fn draw_hero(Draw, x: num, y: num, width: num, height: num, title: str, description: str = "", options: object = {}) -> object {
+  require_canvas(Draw)
+  let frame = inset(x, y, width, height, value_or(options.padding, 24))
+  let fraction = value_or(options.text_fraction, 1)
+  let gap = 0
+  if fraction < 1 { gap = value_or(options.gap, 28) }
+  let halves = split_layout(frame.x, frame.y, frame.width, frame.height, fraction, gap)
+  let copy = halves.first
+  let title_size = value_or(options.title_size, 42)
+  let title_font = value_or(options.title_font, "sans")
+  let min_size = Math.min(title_size, value_or(options.min_title_size, 26))
+  let max_lines = Math.max(1, value_or(options.title_max_lines, 2))
+  let title_lines = len(wrap_text(title, copy.width, title_size / 7, title_font))
+  while title_lines > max_lines && title_size > min_size {
+    title_size = Math.max(min_size, title_size - 2)
+    title_lines = len(wrap_text(title, copy.width, title_size / 7, title_font))
+  }
+  let reserved = Math.clamp(value_or(options.action_height, 40), 0, copy.height)
+  let text_height = copy.height - reserved
+  let title_fit = title_size + Math.max(0, Math.min(title_lines, max_lines) - 1) * Math.ceil(1.4 * title_size)
+  let title_height = Math.clamp(value_or(options.title_height, title_fit + 8), 0, text_height)
+  let description_size = value_or(options.description_size, 16)
+  let description_height = 0
+  if description {
+    let lines = len(wrap_text(description, copy.width, description_size / 7, "light"))
+    let fit = description_size + Math.max(0, lines - 1) * Math.ceil(1.4 * description_size)
+    description_height = Math.clamp(value_or(options.description_height, fit + 12), 0, text_height - title_height)
+  }
+  draw_text(Draw, copy.x, copy.y, copy.width, title_height, title, {
+    font: title_font, font_size: title_size, text_color: options.title_color, wrap: true
+  })
+  draw_text(Draw, copy.x, copy.y + title_height, copy.width, description_height, description, {
+    font_size: description_size, text_color: value_or(options.description_color, "#51645d"), wrap: true
+  })
+  let used = title_height + description_height
+  return {actions: {x: copy.x, y: copy.y + used, width: copy.width, height: copy.height - used}, media: halves.second}
+}
+
+/**
+  Draws a footer with a label and optional navigation links.
+
+  Parameters:
+  - `Draw`: The caller's `std/draw` namespace.
+  - `x`: The left edge of the footer.
+  - `y`: The top edge of the footer.
+  - `width`: The footer width in pixels.
+  - `height`: The footer height in pixels.
+  - `label`: The brand or copyright text.
+  - `links`: The link labels in display order.
+  - `options`: The `fill`, `divider`, `padding`, `label_fraction`, and `navigation` settings.
+
+  Returns:
+  - `null`.
+*/
+export fn draw_footer(Draw, x: num, y: num, width: num, height: num, label: str, links: array, options: object = {}) {
+  require_canvas(Draw)
+  if width <= 0 || height <= 0 { return }
+  let fill = paint_color(options.fill)
+  if fill { Draw.pixel_rect(x, y, width, height, fill) }
+  if value_or(options.divider, true) { draw_divider(Draw, x, y, width, {color: options.divider_color}) }
+  let frame = inset(x, y, width, height, value_or(options.padding, 24), 0)
+  let fraction = 1
+  if len(links) > 0 { fraction = value_or(options.label_fraction, 0.45) }
+  let halves = split_layout(frame.x, frame.y, frame.width, frame.height, fraction)
+  let left = halves.first
+  let right = halves.second
+  draw_text(Draw, left.x, left.y, left.width, left.height, label, {
+    font_size: value_or(options.label_size, 14), text_color: value_or(options.label_color, "#51645d"), vertical_align: "center"
+  })
+  if len(links) > 0 { draw_navigation(Draw, right.x, right.y, right.width, right.height, links, options.navigation || {}) }
+}

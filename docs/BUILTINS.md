@@ -3157,6 +3157,7 @@ Sesi also provides these helpers:
 | --- | --- |
 | `clamp(value, min = 0, max = 1)` | Bounds a finite number to the inclusive range. Throws if `min > max`. |
 | `lerp(a, b, t)` | Linear interpolation, `(1 - t) * a + t * b`. Values of `t` outside 0–1 extrapolate. |
+| `smooth(a, b, v)` | Cubic smoothstep from 0 at `a` to 1 at `b`, clamped outside the interval. The edges must be distinct. Reversed edges give a decreasing transition. |
 | `hash(value, seed = 0)` | Deterministic numeric or string hash in [0, 1). Uses FNV-1a over UTF-16 code units followed by integer mixing. The finite numeric seed is converted to a 32-bit integer. This is not a cryptographic hash. |
 | `sq(x)` | Returns the square of a number. |
 | `frac(x)` | Returns `x - floor(x)`, including for negative inputs. |

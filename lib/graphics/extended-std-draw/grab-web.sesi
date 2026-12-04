@@ -1,0 +1,58 @@
+allow "web-textures" in as Web
+
+let textureList = [
+  "Shared parameters across all textures: (x, y, a = null, b = null)",
+  "Shared import statements for all textures:\nallow \"lib/graphics/extended-std-draw/web-textures\" in as Web\nallow \"std/draw\" in as Draw\nDraw.pixel(0, 0, Web.<texture-name>(0, 0))\nDraw.save_png(\"texture-preview.png\", 224, 196)",
+  "Each named function samples a local pixel (x, y) and returns a Draw.rgb color.",
+  "Optional a/b arguments are RGB arrays; null selects the original palette.",
+  "Coordinates use the original pixel scale (reference swatches: 224 x 196).",
+  "Patterns are deterministic, but are not guaranteed to tile seamlessly."
+]
+for texture in Web | keys { if texture != "draw_texture" && texture != "sample_texture" { textureList | push({function_name: texture}) } }
+export let webTextures:string = textureList | to_json_str
+
+export let uiComponents = {
+  usage: "Static raster UI components. Reuse the matching component for each control or page section. Pass the imported Draw namespace first in every UI.draw_* call and save the PNG with that same namespace. Layout helpers return pixel rectangles without drawing. Use \"transparent\" or \"none\" to skip a color layer.",
+  example: "allow \"std/draw\" in as Draw\nallow \"lib/graphics/extended-std-draw/ui\" in as UI\nUI.draw_header(Draw, 0, 0, 392, 54, \"Fieldwork\", [\"Sites\", \"Reports\"], {padding: 16, brand_width: 120, divider: true})\nlet body = UI.draw_card(Draw, 16, 68, 360, 164, \"Survey sites\", {subtitle: \"North basin\"})\nlet cells = UI.columns(body.x, body.y + 8, body.width, 34, [2, 1], 10)\nUI.draw_search(Draw, cells[0].x, cells[0].y, cells[0].width, cells[0].height, \"\", {placeholder: \"Find a site\"})\nUI.draw_button(Draw, cells[1].x, cells[1].y, cells[1].width, cells[1].height, \"Add site\")\nUI.draw_avatar_group(Draw, body.x, body.y + 54, 30, [\"AM\", {initials: \"KS\", fill: \"#e8e2ff\"}], {overlap: 0})\nUI.draw_footer(Draw, 0, 246, 392, 46, \"Fieldwork\", [\"Help\"], {padding: 16})\nDraw.save_png(\"fieldwork-ui.png\", 392, 292, \"#f4f7f4\")",
+  label_options: "text_x and text_y set the label origin relative to a component. text_color, text_scale, and font style the label. For smooth fonts, pass the target pixel size divided by 7 as text_scale. draw_text and draw_navigation also expose font_size directly. Use text_align with draw_button and draw_text. Use separate style objects for section titles and markers, field labels and values, and card titles and subtitles.",
+  samplers: {
+    signature: "UI.<sampler>(x, y, width, height, options = {})",
+    names: ["panel", "button", "badge", "section", "field", "checkbox", "progress_bar"],
+    returns: "A color or null at local pixel coordinates. Use draw_* functions to paint complete components."
+  },
+  components: [
+    {signature: "UI.inset(x, y, width, height, horizontal, vertical = null)", options: "Returns a padded rectangle. vertical defaults to horizontal."},
+    {signature: "UI.grid(x, y, width, height, columns, rows, column_gap = 0, row_gap = 0)", options: "Returns equal-sized cells in row-major order."},
+    {signature: "UI.columns(x, y, width, height, weights, gap = 0)", options: "Returns adjacent rectangles of equal height and proportional widths. Example weights: [2, 1]."},
+    {signature: "UI.split_layout(x, y, width, height, fraction = 0.5, gap = 0, vertical = false)", options: "Returns first and second rectangles. vertical stacks them."},
+    {signature: "UI.draw_text(Draw, x, y, width, height, text, options = {})", options: "font_size, text_scale, font, text_color, text_align (left, center, right), vertical_align (top, center, bottom), wrap, line_height"},
+    {signature: "UI.draw_header(Draw, x, y, width, height, brand, links, options = {})", options: "padding, fill, brand_width, brand_size, brand_color, navigation (draw_navigation options), action (button label), action_width, action_height, action_style, divider, divider_color"},
+    {signature: "UI.draw_navigation(Draw, x, y, width, height, links, options = {})", options: "active (zero-based), font_size, align, gap, link_color, active_color, underline"},
+    {signature: "UI.draw_hero(Draw, x, y, width, height, title, description = \"\", options = {})", options: "padding, text_fraction, gap, title_size, min_title_size, title_max_lines, title_height, title_font, title_color, description_size, description_height, description_color, action_height. Returns actions and media rectangles."},
+    {signature: "UI.draw_footer(Draw, x, y, width, height, label, links, options = {})", options: "fill, padding, divider, divider_color, label_fraction, label_size, label_color, navigation (draw_navigation options)"},
+    {signature: "UI.draw_panel(Draw, x, y, width, height, options = {})", options: "fill, stroke, radius, stroke_width"},
+    {signature: "UI.draw_card(Draw, x, y, width, height, title = \"\", options = {})", options: "fill, stroke, radius, padding, subtitle, title_style, subtitle_style, header_height, divider, divider_color. Returns the content rectangle."},
+    {signature: "UI.draw_divider(Draw, x, y, length, options = {})", options: "color, thickness, vertical"},
+    {signature: "UI.draw_button(Draw, x, y, width, height, label = \"\", options = {})", options: "fill, radius, padding, text_align (left, center, right), label options"},
+    {signature: "UI.draw_icon(Draw, x, y, size, name, color = \"#252f2d\")", options: "Icon names: search, plus, minus, close, check, menu, chevron_down, chevron_right, calendar, arrow_up_right."},
+    {signature: "UI.draw_icon_button(Draw, x, y, width, height, icon, label = \"\", options = {})", options: "fill, stroke, stroke_width, radius, icon_size, icon_color, label options"},
+    {signature: "UI.draw_avatar(Draw, x, y, size, initials = \"\", options = {})", options: "fill, stroke, text_color, text_scale, status (presence color), status_border, sample(u, v) (optional portrait color callback)"},
+    {signature: "UI.draw_avatar_group(Draw, x, y, size, people, options = {})", options: "overlap, max_visible, avatar styles for string entries and the overflow avatar. people accepts initials strings or objects with initials and avatar styles."},
+    {signature: "UI.draw_badge(Draw, x, y, width, height, label = \"\", options = {})", options: "fill, radius, dot (color), dot_x, dot_y, dot_radius, label options"},
+    {signature: "UI.draw_section(Draw, x, y, width, height, title = \"\", marker = \"\", options = {})", options: "fill, stroke, accent, header_height, header_inset, tile_y, tile_width, tile_height, title_style, marker_style"},
+    {signature: "UI.draw_field(Draw, x, y, width, height, label = \"\", value = \"\", options = {})", options: "stroke, label_style, value_style"},
+    {signature: "UI.draw_input(Draw, x, y, width, height, value = \"\", options = {})", options: "fill, stroke, stroke_width, radius, padding, placeholder, placeholder_color, focused, focus_color, leading_icon, trailing_icon, icon_color, multiline, line_height, label options"},
+    {signature: "UI.draw_search(Draw, x, y, width, height, value = \"\", options = {})", options: "Accepts draw_input options. Defaults to the search icon and Search placeholder."},
+    {signature: "UI.draw_select(Draw, x, y, width, height, value = \"\", options = {})", options: "Accepts draw_input options. Draws the closed control with a trailing chevron."},
+    {signature: "UI.draw_checkbox(Draw, x, y, width, height, label = \"\", options = {})", options: "checked, fill, stroke, mark, label options"},
+    {signature: "UI.draw_radio(Draw, x, y, size, label = \"\", options = {})", options: "selected, fill, stroke, mark, label options"},
+    {signature: "UI.draw_switch(Draw, x, y, width, height, label = \"\", options = {})", options: "on, on_fill, off_fill, thumb, label options"},
+    {signature: "UI.draw_slider(Draw, x, y, width, height, fraction, options = {})", options: "fraction from 0 to 1, track_height, track, fill, thumb"},
+    {signature: "UI.draw_progress_bar(Draw, x, y, width, height, options = {})", options: "fraction (0 to 1), track, fill"},
+    {signature: "UI.draw_tabs(Draw, x, y, width, height, items, selected = 0, options = {})", options: "selected is zero-based. vertical, gap, accent, active_fill, active_color, inactive_color, label options"},
+    {signature: "UI.draw_menu(Draw, x, y, width, height, items, options = {})", options: "active (zero-based), icons (one per item), icon_color, row_height, padding, active_fill, fill, stroke, radius, label options"},
+    {signature: "UI.draw_dialog(Draw, x, y, width, height, title, options = {})", options: "Card styles, footer_height, close, icon_color. Returns content and footer rectangles."},
+    {signature: "UI.draw_notice(Draw, x, y, width, height, title, message = \"\", options = {})", options: "fill, stroke, radius, icon, accent, title_style, message_style"},
+    {signature: "UI.draw_table(Draw, x, y, width, height, headings, rows, options = {})", options: "column_weights, row_height, text_scale, font, header_font, fill, header_fill, stripe_fill, stroke, text_color"}
+  ]
+}

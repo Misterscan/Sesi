@@ -1530,6 +1530,8 @@ export class Interpreter {
       ratio: typeof ratioRaw === 'string' ? ratioRaw : undefined,
       size: typeof sizeRaw === 'string' ? sizeRaw : undefined,
       background: typeof backgroundRaw === 'string' ? backgroundRaw as AIRequest['background'] : undefined,
+      outputFormat: (getConfig('output_format', 'outputFormat') ?? undefined) as AIRequest['outputFormat'],
+      svg: (getConfig('svg') ?? undefined) as AIRequest['svg'],
       images: imagePaths,
       videos: normalizeVideoInputs(getConfig('videos', 'video'), source => ensureSafePath(source, this)),
       systemPrompt: typeof systemPromptRaw === 'string' ? systemPromptRaw : undefined,
@@ -2474,7 +2476,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
     } else if (source === 'std/math') {
       const { mathHelpers } = createNumericHelpers();
       const mathParams: Record<keyof typeof mathHelpers, string[]> = {
-        clamp: ['value', 'min', 'max'], lerp: ['a', 'b', 't'], hash: ['value', 'seed'],
+        clamp: ['value', 'min', 'max'], lerp: ['a', 'b', 't'], smooth: ['a', 'b', 'v'], hash: ['value', 'seed'],
         sq: ['x'], frac: ['x'], rnd: ['x', 'y', 's'], clamp255: ['v'], gauss: ['v'], mix: ['a', 'b', 't'],
       };
       for (const name of Object.keys(mathParams) as (keyof typeof mathParams)[]) {

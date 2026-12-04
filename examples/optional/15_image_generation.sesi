@@ -1,7 +1,7 @@
 // Example: Batch Image Asset Generation
 allow "helpers/safe" in with {newFolder, getFiles, saveMedia}
 
-let outputDir = "assets/products/"
+let outputDir = "docs/"
 outputDir | newFolder
 
 let products: array<str> = ["coffee_mug", "desk_lamp", "notebook"]
@@ -12,7 +12,7 @@ for product in products {
     prompt filename {outputDir product ".png"}
 
     try {
-        let imageData = image("gemini-2.5-flash-image") {ratio: "1:1", size: "1K"} {request}
+        let imageData = image("gemini-nano-banana-2.1") {ratio: "1:1", size: "1K"} {request}
         let success = filename | saveMedia(imageData)
 
         if success {

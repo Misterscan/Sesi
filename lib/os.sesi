@@ -32,7 +32,7 @@ try {
         architecture: os.arch(),
         hostname: os.hostname(),
         uptime: os.uptime(),
-        current_directory: process.cwd(),
+        current_directory: path.resolve('.'),
         endianness: os.endianness()
       }
       break
@@ -58,7 +58,7 @@ try {
       value = os.tmpdir()
       break
     case 'cwd':
-      value = process.cwd()
+      value = path.resolve('.')
       break
     case 'env':
       value = Object.prototype.hasOwnProperty.call(process.env, request.name)

@@ -106,6 +106,7 @@ The `std/math` helpers are useful for procedural drawing:
 | --- | --- |
 | `Math.clamp(value, min = 0, max = 1)` | Bounds a finite number to the inclusive range; requires `min <= max`. |
 | `Math.lerp(a, b, t)` | Returns `(1 - t) * a + t * b`. Values of `t` outside 0–1 extrapolate. |
+| `Math.smooth(a, b, v)` | Returns a cubic smoothstep weight from 0 at `a` to 1 at `b`. Use distinct edges. Reverse them to fade from 1 to 0 as `v` increases. |
 | `Math.hash(value, seed = 0)` | Returns a deterministic hash of a number or string in [0, 1). The finite numeric seed is converted to a 32-bit integer. Useful for repeatable variation; not cryptographic. |
 | `Math.sq(x)` | Squares a number. |
 | `Math.frac(x)` | Returns `x - floor(x)`. For example, `Math.frac(-1.25)` returns `0.75`. |
@@ -115,6 +116,8 @@ The `std/math` helpers are useful for procedural drawing:
 | `Math.mix(a, b, t)` | Interpolates two RGB arrays component by component and returns an unrounded RGB array. |
 
 For example, `Math.hash("tree-1", 42)` can provide a repeatable variation for a particular tree. See the [built-in function reference](../docs/BUILTINS.md#math-functions-stdmath) for more math functions.
+
+Use `Math.smooth(10, 20, distance)` as a blend weight to ease a color change in and out between 10 and 20 pixels. At 12.5 pixels the weight is `0.15625`.
 
 ---
 
@@ -889,6 +892,7 @@ Draw.supersample_rgb(x, y, sample)
 allow "std/math" in as Math
 Math.clamp(value, min = 0, max = 1)
 Math.lerp(a, b, t)
+Math.smooth(a, b, v)
 Math.hash(value, seed = 0)
 Math.sq(x)
 Math.frac(x)

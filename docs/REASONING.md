@@ -594,13 +594,16 @@ show parallelRun
 ### Use Cheaper Models for Simple Tasks
 
 ```sesi
-// Simple classification → flash-lite
-let category = model("gemini-3.5-flash-lite") {"Classify: "item}
-show category
+// Simple classification → flash-lite/luna
+let gemCategory = model("gemini-3.5-flash-lite") {"Classify: "item}
+let gptCategory = model("gpt-6-luna") {"Classify: "item}
+show gemCategory
+show gptCategory
 
-// Complex reasoning → pro
-let analysis = model("gemini-3.1-pro-preview") {"Deep analysis of: "complex_problem}
-show analysis
+// Complex reasoning → Astra/Neon
+let gptAnalysis = model("gpt-6.2-astra") {"Deep analysis of: "complex_problem}
+let gemAnalysis = model("gemini-4-neon") {"Deep analysis of: "complex_problem}
+show gemAnalysis
 ```
 
 ### Reduce Token Usage
@@ -636,13 +639,13 @@ Use `count_tokens()` before a request, `estimate_cost()` to budget it, and `mode
 
 ```sesi
 let text = "Summarize this conversation concisely."
-let tokens = count_tokens(text, "gpt-5.6-sol")
+let tokens = count_tokens(text, "gpt-6.2-sol")
 show "Token count:" tokens
 
-let planned = estimate_cost("gpt-5.6-sol", tokens, 500)
+let planned = estimate_cost("gpt-6.2-sol", tokens, 500)
 show "Planned maximum cost (USD):" planned.total_cost_usd
 
-let response = model("gpt-5.6-sol") {max_tokens: 500} {text}
+let response = model("gpt-6.2-sol") {max_tokens: 500} {text}
 let actual = model_usage()
 show "Actual tokens:" actual.total_tokens
 show "Estimated actual cost (USD):" actual.total_cost_usd
@@ -650,7 +653,7 @@ show "Estimated actual cost (USD):" actual.total_cost_usd
 // Plan memory size with declared values
 memory conversation {"User: Hello\nAssistant: Hi there"}
 let MAX_TOKENS = 1000000
-let memoryTokens = count_tokens(conversation, "gpt-5.6-sol")
+let memoryTokens = count_tokens(conversation, "gpt-6.2-sol")
 let remaining = MAX_TOKENS - memoryTokens
 if remaining < 500 {conversation = summarizeMemory(conversation)}
 show "Memory token count:" memoryTokens
@@ -676,10 +679,10 @@ fn smartSummarize(text: string) -> string {
     Chain multiple Reasoning operations
     Step 1: Extract key points
   */
-  let keyPoints = model("gemini-3.1-pro-preview") {thinkingLevel: "low"} {"Extract 5 key points from: " text}
+  let keyPoints = model("gemini-3.5-flash-lite") {thinkingLevel: "low"} {"Extract 5 key points from: " text}
 
   // Step 2: Analyze topics
-  let topics = structured_output({topics: string})(model("gemini-3.8-flash") {thinkingLevel: "low"} {"Identify topics in: "keyPoints})
+  let topics = structured_output({topics: string})(model("gemini-4-hydrogen") {thinkingLevel: "low"} {"Identify topics in: "keyPoints})
 
   // Step 3: Generate summary
   let summary = model("gemini-3-flash-preview") {"Summarize with topics "topics": "keyPoints}
@@ -691,7 +694,7 @@ show "Summary:" smartSummarize(text)
 ### Reasoning Pattern
 
 ```sesi
-let analysis = model("gemini-3.8-flash") {thinkingLevel: "medium", max_tokens: 8192} {"Reason carefully about: "problem}
+let analysis = model("gemini-4-neon") {thinkingLevel: "medium", max_tokens: 8192} {"Reason carefully about: "problem}
 show analysis
 ```
 
@@ -700,7 +703,7 @@ show analysis
 ```sesi
 let text = "banana"
 fn classifyWithExamples(text: string) -> string {
-  return model("gemini-3.8-flash") {thinkingLevel: "low"} {"Classify as A, B, or C. Examples: 'apple' -> A , 'dog' -> B , 'happy' -> C. "text}}
+  return model("gemini-3.5-flash-lite") {thinkingLevel: "low"} {"Classify as A, B, or C. Examples: 'apple' -> A , 'dog' -> B , 'happy' -> C. "text}}
 show "Classification:" classifyWithExamples(text)
 ```
 
@@ -745,10 +748,9 @@ define_tool("weather", get_weather, "Get weather for a city")
 show list_tools()
 
 // Call the tool
-let weatherData = structured_output({
-  city: string,
-  conditions: string
-})(model("gemini-3.5-flash-lite") {tools: list_tools(), search} {"What is the weather like in London?"})
+let weatherData = structured_output({city: string, conditions: string})(
+  model("gemini-3.5-flash-lite") {tools: list_tools(), search} {"What is the weather like in London?"}
+)
 show weatherData
 ```
 

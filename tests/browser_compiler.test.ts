@@ -108,16 +108,19 @@ show contains(page, "<title>Test</title>")
 
     assert.deepEqual(await run(`
 allow "std/math" in as Math
+import { smooth } from "std/math"
 fn greet(name = "World") { return "Hello, " + name }
 show greet()
 show Math.floor(3.9)
 show Math.clamp(4, 0, 2)
 show Math.lerp(0, 10, 0.25)
+show smooth(10, 20, 12.5)
+show Math.smooth(20, 10, 5)
 show Math.hash("hello", 42)
 let value = null
 show value?.missing
 try { show 1 } catch (err) { show err }
-`), ['Hello, World', '3', '2', '2.5', String((await import('../src/numeric-helpers')).createNumericHelpers().hash('hello', 42)), 'null', '1']);
+`), ['Hello, World', '3', '2', '2.5', '0.15625', '1', String((await import('../src/numeric-helpers')).createNumericHelpers().hash('hello', 42)), 'null', '1']);
 
     assert.deepEqual(await run(`
 fn makeAdder(base) {

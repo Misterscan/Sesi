@@ -1017,6 +1017,12 @@ export class AIRuntime {
       prompt,
     };
 
+    if (request.outputFormat === 'svg') {
+      body.output_format = 'svg';
+      body.n = 1;
+      if (request.svg) body.svg = request.svg;
+    }
+
     const size = this.resolveOpenAIImageSize(request.size, request.ratio);
     if (request.background !== undefined) body.background = request.background;
     if (size) {
@@ -1413,6 +1419,8 @@ export class AIRuntime {
       ratio: request.ratio,
       size: request.size,
       background: request.background,
+      outputFormat: request.outputFormat,
+      svg: request.svg,
       images: request.images,
       videos: normalizeVideoInputs(request.videos)?.map(input => {
         if (typeof input === 'object' && 'data' in input) {
@@ -1580,6 +1588,19 @@ export class AIRuntime {
   }
 
   async callModel(request: AIRequest): Promise<AIResponse> {
+    if (request.outputFormat !== undefined) {
+      if (request.outputFormat !== 'svg' || !this.isGPTImageModel(request.model)) {
+        throw new Error('output_format: "svg" requires a supported GPT image model.');
+      }
+      if (request.stream) {
+        throw new Error('GPT image SVG output does not support streaming.');
+      }
+    }
+    if (request.svg !== undefined) {
+      if (request.outputFormat !== 'svg' || typeof request.svg?.model !== 'string' || !request.svg.model.trim()) {
+        throw new Error('SVG author settings require output_format: "svg" and a non-empty svg.model.');
+      }
+    }
     request = this.resolveVideoInputs(request);
     if (request.audio) {
       request = { ...request, audio: this.resolveAudioInput(request.audio) };

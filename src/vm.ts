@@ -651,6 +651,8 @@ export class VM {
                 ratio: config?.ratio as string | undefined,
                 size:  config?.size  as string | undefined,
                 background: config?.background,
+                outputFormat: config?.output_format ?? config?.outputFormat,
+                svg: config?.svg,
                 videos: normalizeVideoInputs(config?.videos ?? config?.video, source => ensureSafePath(source, this.interpreter)),
                 images: Array.isArray(config?.images)
                   ? config.images.map((value: any) => stringify(value))

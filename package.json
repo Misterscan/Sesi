@@ -45,6 +45,7 @@
     "test:integration": "node bin/sesi.js tests/run.sesi integration",
     "test:watch": "tsx watch tests/basic.test.ts",
     "test:game": "node scripts/run-game-tests.cjs",
+    "doc": "node bin/sesi.js -l helpers/document-file.sesi",
     "sesi": "node bin/sesi.js",
     "sesi:build": "node bin/sesi.js build",
     "sesi:local": "node bin/sesi.js -l",

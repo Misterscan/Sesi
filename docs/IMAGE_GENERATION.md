@@ -23,7 +23,7 @@ Here is a simple example demonstrating how to generate a single image and save i
 prompt request {"A simple minimalist company logo for a bakery"}
 
 // 2. Call the image generation primitive
-let imageData = image("gemini-3.1-flash-image") {ratio: "1:1", size: "1K"} {request}
+let imageData = image("gemini-nano-banana-2.1") {ratio: "1:1", size: "1K"} {request}
 
 // 3. Write the payload to disk
 try {
@@ -52,23 +52,25 @@ let products = ["coffee_mug", "desk_lamp", "notebook"]
 // Iterate through the list and generate a file for each
 for product in products {
     show "Generating asset for:" product
-}
 
-// Construct the instruction for the model
-prompt request {"A clean studio presentation photograph of a " product " on a solid white background."}
-prompt filename { outputDir product ".png" }
 
-try {
-    let imageData = image("gemini-3.1-flash-image") {ratio: "1:1", size: "1K"} {request}
+    // Construct the instruction for the model
+    prompt request {"A clean studio presentation photograph of a " product " on a solid white background."}
+    prompt filename { outputDir product ".png" }
 
-    // Attempt local file write
-    let success = write_image(filename, imageData)
+    try {
+        let imageData = image("gemini-nano-banana-2.1") {ratio: "1:1", size: "1K"} {request}
 
-    if success {
-        show "Saved:" filename
+        // Attempt local file write
+        let success = write_image(filename, imageData)
+
+        if success {
+            show "Saved:" filename
+        }
+    } catch (e) {
+        show "Failed processing" product ":" e
+        return
     }
-} catch (e) {
-    show "Failed processing" product ":" e
 }
 
 show "Asset generation complete."
@@ -80,7 +82,7 @@ show "Asset generation complete."
 
 ## Configuration Options
 
-When configuring the `image` call (specifically for models like `gemini-3.1-flash-image`), the configuration block maps directly to backend SDK capabilities:
+When configuring the `image` call, the configuration block maps directly to backend SDK capabilities:
 
 - `ratio`: The aspect ratio of the image (e.g., `"1:1"`, `"16:9"`, `"9:16"`).
 - `size`: Dimensional sizing constraints (Must be `"512"`, `"1K"`, `"2K"`, or `"4K"`).
@@ -91,10 +93,10 @@ When configuring the `image` call (specifically for models like `gemini-3.1-flas
 - `thinkingLevel`: How much reasoning the model should apply, affecting the creativity and detail of the output.
 - `temperature`: _Deprecated, use thinkingLevel instead._ — controls variance.
 
-GPT image models are also supported through the same `image()` primitive. When you pass a model such as `gpt-image-2`, Sesi routes the call through OpenAI's image generation API and uses `ratio` to choose an OpenAI-compatible output size.
+GPT image models are also supported through the same `image()` primitive. When you pass a model, Sesi routes the call through OpenAI's image generation API and uses `ratio` to choose an OpenAI-compatible output size.
 
 ```sesi
-let logo = image("gpt-image-2") {ratio: "1:1"} {"A bold, flat logo for a fictional studio, black on warm white."}
+let logo = image("gpt-image-2.6-sunburst") {ratio: "1:1", background: "opaque"} {"A bold, flat logo for a fictional studio, black on warm white."}
 write_image("gpt-generated-logo.png", logo)
 ```
 <img src="gpt-generated-logo.png" alt="GPT Generated Logo" style="width:340px;">
@@ -104,20 +106,37 @@ that supports transparent output. Asking for transparency only in the prompt doe
 not explicitly enable the API's transparent background setting.
 
 ```sesi
-let sticker = image("gpt-image-2.5-sunburst") {background: "transparent", ratio: "1:1", cache: false} {"A die-cut sticker of a cheerful robot, isolated on a transparent background."}
+let sticker = image("gpt-image-2.6-sunburst") {background: "transparent", ratio: "1:1", cache: false} {"A die-cut sticker of a cheerful robot, isolated on a transparent background."}
 write_image("robot-sticker.png", sticker)
 ```
 <img src="robot-sticker.png" alt="Robot Sticker" style="width:340px;">
 
 `background` accepts `"transparent"`, `"opaque"`, or `"auto"`.
 
+### SVG output with GPT Image
+
+Set `output_format: "svg"` to request an editable vector image from a supported GPT Image model. Include `svg.model` as shown below.
+
+```sesi
+let author = {"model": "gpt-6.2-sol"}
+let logo = image("gpt-image-2.6-sunburst") {output_format: "svg", svg: author} {"A two-color lighthouse icon with clean paths and no text."}
+write_image("lighthouse.svg", logo)
+```
+<img src="lighthouse.svg" alt="Lighthouse SVG" style="width:340px;">
+
+`image()` returns base64-encoded SVG, and `write_image()` decodes it when saving the file. To generate an SVG from a reference image, also set `images` to a PNG, JPEG, or WebP input. Each call returns one SVG.
+
+Use an author model supported by your project. Add `reasoning: {effort: "medium"}` to the author settings to set its reasoning effort. The outer model selects the GPT Image model. Omit `svg` when author model selection is disabled.
+
+[OpenAI SVG generation guide](https://developers.openai.com/api/docs/guides/image-generation#generate-svg-output)
+
 
 ## Passing Video to Image Models
 
-Gemini image models with video support, including `gemini-3.1-flash-image`, can generate an image from video context:
+Gemini image models with video support can generate an image from video context:
 
 ```sesi
-let poster = image("gemini-3.1-flash-image") {videos: "clip.mp4", ratio: "16:9", cache: false} {"Create a cinematic poster capturing this video's main subject."}
+let poster = image("gemini-nano-banana-2.1") {videos: "clip.mp4", ratio: "16:9", cache: false} {"Create a cinematic poster capturing this video's main subject."}
 write_image("poster.png", poster)
 ```
 
@@ -128,10 +147,10 @@ See [Passing Videos as Input](REASONING.md#passing-videos-as-input) for multiple
 Both Gemini and OpenAI image models accept Sesi's `audio` image configuration. This is separate from reference images: `audio` supplies sound or spoken context that can influence the generated image.
 
 ```sesi
-let geminiCover = image("gemini-3.1-flash-image") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
+let geminiCover = image("gemini-nano-banana-2.1") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
 write_image("output/gemini-audio-cover.png", geminiCover)
 
-let openaiCover = image("gpt-image-2") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
+let openaiCover = image("gpt-image-2.6-sunburst") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
 write_image("output/openai-audio-cover.png", openaiCover)
 ```
 
@@ -139,19 +158,19 @@ Base64 audio is supported too:
 
 ```sesi
 let wav = read_file("voice-note.wav", "base64")
-let cover = image("gemini-3.1-flash-image") {audio: {data: wav, mimeType: "audio/wav"}} {"Turn this recording into a cinematic poster."}
+let cover = image("gemini-nano-banana-2.1") {audio: {data: wav, mimeType: "audio/wav"}} {"Turn this recording into a cinematic poster."}
 ```
 
 Gemini receives the audio as inline multimodal input. For OpenAI image generation, Sesi currently transcribes WAV or MP3 input with OpenAI and adds that transcript to the image prompt before calling the Images API. An audio-capable model and valid provider credentials are required.
 
-## File I/O Integration: `write_image`
+## File I/O Integration: `write_image`/`write_file`
 
 By default, `image()` evaluates to a `string` containing base64-encoded image data. To convert this into a standard image file on disk, use either `write_image(path, base64_content)` or `write_file(path, base64_content, "base64")`.
 
 Set `response: "full"` to receive an object. Its `text` field contains the same Base64 image data, while `model`, `finish_reason`, `media_type`, `generated_images`, token counts, and estimated cost describe the call. Token and cost fields are `null` when the provider does not report usage.
 
 ```sesi
-let result = image("gemini-3.1-flash-image") {response: "full"} {"A blue bird in flight"}
+let result = image("gemini-nano-banana-2.1") {response: "full"} {"A blue bird in flight"}
 write_image("bird.png", result.text)
 show result.total_cost_usd
 ```
@@ -160,7 +179,7 @@ show result.total_cost_usd
 
 ---
 
-## Passing Images as Input (v1.2+)
+## Passing Images as Input
 
 Both `model()` and `image()` accept local image files as visual input via the `images` config key. The runtime reads each file from disk, base64-encodes it, and attaches it as an inline data part alongside the prompt. This enables vision tasks such as image description, comparison, OCR, style transfer, and reference-guided generation.
 
@@ -188,7 +207,7 @@ show caption
 GPT vision-capable models use the same syntax. Sesi sends local files as base64 data URLs through OpenAI's Responses API:
 
 ```sesi
-let caption = model("gpt-5.6-sol") {images: "shots/frame_01.jpg"} {"Describe what is happening in this photograph in one paragraph."}
+let caption = model("gpt-6.1-terra") {images: "shots/frame_01.jpg"} {"Describe what is happening in this photograph in one paragraph."}
 
 show caption
 ```
@@ -198,7 +217,7 @@ show caption
 ```sesi
 let frames = ["take_a.jpg", "take_b.jpg"]
 
-let notes = model("gemini-3-flash-preview") {images: frames} {"These are two alternate takes of the same scene. List the differences in composition and lighting."}
+let notes = model("gemini-4-hydrogen") {images: frames} {"These are two alternate takes of the same scene. List the differences in composition and lighting."}
 
 show notes
 ```
@@ -208,7 +227,7 @@ show notes
 ```sesi
 let src = "scans/print_neg_04.png"
 
-let reading = model("gemini-3-flash-preview") {images: src} {"Read and transcribe all visible text in this image."}
+let reading = model("gemini-3.5-flash-lite") {images: src} {"Read and transcribe all visible text in this image."}
 
 write_file("output/transcription.txt", reading)
 show "Transcription saved."
@@ -221,7 +240,7 @@ Pass a reference image to an image-generation model to ground its output.
 ```sesi
 let ref = "references/grille_detail.jpg"
 
-let render = image("gemini-3.1-flash-image") {images: ref, ratio: "16:9"} {"Render a full front elevation in the same visual style as the reference."}
+let render = image("gemini-nano-banana-2.1") {images: ref, ratio: "16:9"} {"Render a full front elevation in the same visual style as the reference."}
 
 write_image("output/elevation.png", render)
 show "Render saved."
@@ -230,7 +249,7 @@ show "Render saved."
 GPT image models support the same reference-image syntax. Sesi sends these requests through OpenAI's image edits endpoint:
 
 ```sesi
-let render = image("gpt-image-2") {images: ["references/product.png", "references/style.webp"], ratio: "16:9"} {"Keep the product design and render it using the lighting and palette of the style reference."}
+let render = image("gpt-image-2.6-sunburst") {images: ["references/product.png", "references/style.webp"], ratio: "16:9"} {"Keep the product design and render it using the lighting and palette of the style reference."}
 
 write_image("output/gpt-reference-render.png", render)
 ```

@@ -1,0 +1,39 @@
+/**
+  Documents a user-selected file using the `autoDoc` function from `lib/ai`.
+
+  The script accepts a file path as its first command-line argument or prompts
+  for one. It checks that the path is nonempty and exists, reads the file, and
+  asks for confirmation when the content starts with `/**`. It then calls
+  `autoDoc` with the selected path, the chosen provider based on the environment configuration, and `true`.
+
+  Usage:
+    sesi document-file.sesi path/to/source.sesi
+
+  Notes:
+  - If existing documentation is detected, up to seven lines are displayed.
+  - Only the exact response `"yes"` continues after the confirmation prompt.
+  - The effects and output of `autoDoc` are defined by `lib/ai`.
+*/
+allow "lib/ai" in with {autoDoc}
+
+let file = args[0] || input("Enter the file path to document: ")
+if file == "" { raise_error("InputError", "File path cannot be empty.") }
+if !exists(file) { raise_error("FileError", "File does not exist.") }
+let content = read_file(file)
+if content | starts_with("/**") {
+  content = content | split("\n")
+  let i = 0
+  while i < len(content) && i < 7 {
+    show content[i]
+    i = i + 1
+    if i == 6 {
+      show "..."
+      break
+    }
+  }
+  let ask = input("We found documentation comments already present. Do you want to continue documenting this file? (yes/no): ")
+  if trim(to_lower(ask)) != "yes" { return "Cancelling documentation." }
+}
+let provider = "gemini"
+if $OPENAI_API_KEY { provider = "gpt" }
+autoDoc(file, provider, true)

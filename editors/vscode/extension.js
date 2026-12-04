@@ -12,7 +12,7 @@ const SESI_MATH_FUNCTION_SIGNATURES = {
     log1p: 'log1p(x)', log2: 'log2(x)', log10: 'log10(x)', max: 'max(...values)', min: 'min(...values)',
     pow: 'pow(x, y)', random: 'random()', round: 'round(x)', sign: 'sign(x)', sin: 'sin(x)',
     sinh: 'sinh(x)', sqrt: 'sqrt(x)', tan: 'tan(x)', tanh: 'tanh(x)', trunc: 'trunc(x)',
-    clamp: 'clamp(value, min = 0, max = 1)', lerp: 'lerp(a, b, t)', hash: 'hash(value, seed = 0)',
+    clamp: 'clamp(value, min = 0, max = 1)', lerp: 'lerp(a, b, t)', smooth: 'smooth(a, b, v)', hash: 'hash(value, seed = 0)',
     sq: 'sq(x)', frac: 'frac(x)', rnd: 'rnd(x, y, s)',
     clamp255: 'clamp255(v)', gauss: 'gauss(v)', mix: 'mix(a, b, t)'
 };
@@ -3010,6 +3010,12 @@ function activate(context) {
             source: 'Math Standard Library (std/math)',
             description: 'Returns (1 - t) * a + t * b. Values of t outside 0–1 extrapolate.',
             example: 'allow "std/math" in as Math\nshow Math.lerp(10, 20, 0.25)'
+        },
+        'smooth': {
+            signature: 'smooth(a, b, v)',
+            source: 'Math Standard Library (std/math)',
+            description: 'Maps v through a clamped cubic smoothstep from 0 at a to 1 at b. The edges must be distinct. Reversing them reverses the transition.',
+            example: 'allow "std/math" in as Math\nshow Math.smooth(10, 20, 12.5) // 0.15625'
         },
         'hash': {
             signature: 'hash(value, seed = 0)',

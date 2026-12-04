@@ -18,6 +18,19 @@ export function createNumericHelpers() {
     return (1 - t) * a + t * b;
   }
 
+  function cubicEase(t: number): number {
+    return t * t * (3 - 2 * t);
+  }
+
+  function smooth(a: number, b: number, v: number): number {
+    finite(a, 'smooth'); finite(b, 'smooth'); finite(v, 'smooth');
+    if (a === b) throw new Error('smooth expects distinct edges');
+    const span = b - a;
+    // Halve the inputs if the span overflows, preserving the interpolation ratio.
+    const progress = Number.isFinite(span) ? (v - a) / span : (v / 2 - a / 2) / (b / 2 - a / 2);
+    return cubicEase(Math.min(1, Math.max(0, progress)));
+  }
+
   function sq(x: number): number {
     return finite(x, 'sq') ** 2;
   }
@@ -74,8 +87,7 @@ export function createNumericHelpers() {
   function noise(x: number, y = 0, seed = 0): number {
     finite(x, 'noise'); finite(y, 'noise'); finite(seed, 'noise');
     const ix = Math.floor(x), iy = Math.floor(y);
-    const smooth = (t: number) => t * t * (3 - 2 * t);
-    const sx = smooth(x - ix), sy = smooth(y - iy);
+    const sx = cubicEase(x - ix), sy = cubicEase(y - iy);
     const sample = (dx: number, dy: number) => hash(`${ix + dx},${iy + dy}`, seed);
     return lerp(lerp(sample(0, 0), sample(1, 0), sx), lerp(sample(0, 1), sample(1, 1), sx), sy);
   }
@@ -95,6 +107,6 @@ export function createNumericHelpers() {
     }
     return total / weight;
   }
-  const mathHelpers = { clamp, lerp, hash, sq, frac, rnd, clamp255, gauss, mix };
+  const mathHelpers = { clamp, lerp, smooth, hash, sq, frac, rnd, clamp255, gauss, mix };
   return { mathHelpers, finite, clamp, lerp, hash, clamp255, colorComponents, noise, fractal };
 }

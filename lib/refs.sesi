@@ -1044,6 +1044,12 @@ export let BUILTINS = {
     description: 'Returns (1 - t) * a + t * b. Values of t outside 0–1 extrapolate.',
     example: 'allow "std/math" in as Math\nshow Math.lerp(10, 20, 0.25)'
   },
+  'smooth': {
+    signature: 'smooth(a, b, v)',
+    source: 'Math Standard Library (std/math)',
+    description: 'Maps v through a clamped cubic smoothstep from 0 at a to 1 at b. The edges must be distinct. Reversing them reverses the transition.',
+    example: 'allow "std/math" in as Math\nshow Math.smooth(10, 20, 12.5) // 0.15625'
+  },
   'hash': {
     signature: 'hash(value, seed = 0)',
     source: 'Math Standard Library (std/math)',
