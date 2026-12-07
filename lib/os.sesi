@@ -58,6 +58,7 @@ try {
       value = os.tmpdir()
       break
     case 'cwd':
+      // Sesi's js() process global exposes env but may omit cwd().
       value = path.resolve('.')
       break
     case 'env':

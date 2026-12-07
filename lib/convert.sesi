@@ -1,0 +1,599 @@
+/**
+  File conversion and document format utility library.
+
+  Provides validation routines and batch converters for documents, media images, and audio tracks
+  using Sesi's native `convert()` built-in pipelines and helper safe wrappers.
+*/
+allow "helpers/safe" in as safe
+
+/**
+  Validates standard document file readability prior to conversion.
+
+  Parameters:
+  - filename: The file path to inspect and validate using the safe helper module.
+
+  Returns:
+  - None.
+
+  Example:
+  ```sesi
+  check("docs/notes.txt")
+  show "File passed validation check."
+  ```
+
+  Notes:
+  - Invokes `safe.readFile()` to check file validity.
+  - Throws a typed `FileTypeError` error using `raise_error` if the verification payload is empty or invalid.
+*/
+fn check(filename) {
+    let _check = ""
+    let verify = safe.readFile(filename)
+    if check == verify {
+        raise_error("FileTypeError", "Can't convert " + filename)
+        return
+    }
+}
+
+/**
+  Validates media and audio file integrity prior to conversion.
+
+  Parameters:
+  - filename: The path to the media, image, or audio file to inspect.
+
+  Returns:
+  - None.
+
+  Example:
+  ```sesi
+  check_media("assets/banner.png")
+  show "Media passed validation check."
+  ```
+
+  Notes:
+  - Invokes `safe.viewMedia()` to inspect whether media content can be loaded.
+  - Throws a typed `FileTypeError` error using `raise_error` if the media verification check fails.
+*/
+fn check_media(filename) {
+    let check = ""
+    let verify = safe.viewMedia(filename)
+    if check == verify {
+        raise_error("FileTypeError", "Can't convert " + filename)
+        return
+    }
+}
+
+/**
+  Converts a compatible document file into Markdown (.md) format.
+
+  Parameters:
+  - filename: The file path of the source document to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toMD("guide.html")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "md"`.
+  - Automatically calculates the new filename by swapping the file extension with `.md`.
+  - Catches errors during conversion and returns them as a string.
+*/
+fn toMD(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "md"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "md")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts a compatible document file into Plain Text (.txt) format.
+
+  Parameters:
+  - filename: The file path of the source document to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toTxt("page.html")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "txt"`.
+  - Swaps the source file extension with `txt`.
+  - Captures any thrown exceptions and returns the error representation as a string.
+*/
+fn toTxt(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "txt"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "txt")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts a structured data document into JSON (.json) format.
+
+  Parameters:
+  - filename: The file path of the source document (e.g., CSV, TSV, YAML) to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toJSON("records.csv")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "json"`.
+  - Resolves target naming by swapping the detected extension to `json`.
+  - Safely traps errors inside a `try/catch` block.
+*/
+fn toJSON(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "json"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "json")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts a markup or text document into HTML (.html) format.
+
+  Parameters:
+  - filename: The file path of the source document (e.g., Markdown or SVG) to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toHTML("README.md")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "html"`.
+  - Calculates the output path by replacing the existing extension with `html`.
+*/
+fn toHTML(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "html"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "html")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts a structured document into YAML (.yaml) format.
+
+  Parameters:
+  - filename: The file path of the source document (e.g., JSON) to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toYAML("config.json")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "yaml"`.
+  - Modifies the file extension from the original to `yaml`.
+*/
+fn toYAML(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "yaml"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "yaml")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts tabular or structured data into Comma-Separated Values (.csv) format.
+
+  Parameters:
+  - filename: The file path of the source document (e.g., JSON) to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toCSV("data.json")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "csv"`.
+  - Swaps the original file extension with `csv`.
+*/
+fn toCSV(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "csv"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "csv")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts tabular or structured data into Tab-Separated Values (.tsv) format.
+
+  Parameters:
+  - filename: The file path of the source document (e.g., JSON) to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toTSV("data.json")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(doc)` with `output_type: "tsv"`.
+  - Replaces the extension with `tsv`.
+*/
+fn toTSV(filename: string) -> string {
+    check(filename)
+    try {
+        convert(doc) {output_type: "tsv"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "tsv")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts a raster image or vector diagram into Scalable Vector Graphics (.svg) format.
+
+  Parameters:
+  - filename: The file path of the source media file to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toSVG("diagram.png")
+  show result
+  ```
+
+  Notes:
+  - Uses `convert(media)` with `output_type: "svg"`.
+  - For raster inputs, wraps the image data into an embedded SVG container.
+*/
+fn toSVG(filename: string) -> string {
+    check(filename)
+    try {
+        convert(media) {output_type: "svg"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "svg")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts a media image file into Portable Network Graphics (.png) format.
+
+  Parameters:
+  - filename: The file path of the source image (e.g., SVG, JPG) to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toPNG("vector.svg")
+  show result
+  ```
+
+  Notes:
+  - Performs validation with `check_media()`.
+  - Uses `convert(media)` with `output_type: "png"`.
+  - Replaces source extension with `png`.
+*/
+fn toPNG(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(media) {output_type: "png"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "png")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an image file into JPEG (.jpg) format.
+
+  Parameters:
+  - filename: The file path of the source image to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toJPG("photo.png")
+  show result
+  ```
+
+  Notes:
+  - Performs validation with `check_media()`.
+  - Uses `convert(media)` with `output_type: "jpg"`.
+  - Replaces source extension with `jpg`.
+*/
+fn toJPG(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(media) {output_type: "jpg"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "jpg")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an image file into WebP (.webp) format.
+
+  Parameters:
+  - filename: The file path of the source image to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toWEBP("photo.jpg")
+  show result
+  ```
+
+  Notes:
+  - Performs media integrity check using `check_media()`.
+  - Uses `convert(media)` with `output_type: "webp"`.
+*/
+fn toWEBP(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(media) {output_type: "webp"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "webp")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an image file into Bitmap (.bmp) format.
+
+  Parameters:
+  - filename: The file path of the source image to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toBMP("graphic.png")
+  show result
+  ```
+
+  Notes:
+  - Verifies media with `check_media()`.
+  - Uses `convert(media)` with `output_type: "bmp"`.
+*/
+fn toBMP(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(media) {output_type: "bmp"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "bmp")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an image file to TIFF format using the media conversion pipeline.
+
+  Parameters:
+  - filename: The file path of the source image to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toTIFF("scan.bmp")
+  show result
+  ```
+
+  Notes:
+  - Verifies media with `check_media()`.
+  - Invokes `convert(media)` targeting the configured output format.
+*/
+fn toTIFF(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(media) {output_type: "tiff"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "tiff")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an audio file into Waveform Audio File Format (.wav).
+
+  Parameters:
+  - filename: The file path of the source audio file to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toWAV("track.mp3")
+  show result
+  ```
+
+  Notes:
+  - Validates audio using `check_media()`.
+  - Uses `convert(audio)` with `output_type: "wav"`.
+  - Replaces source extension with `wav`.
+*/
+fn toWAV(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(audio) {output_type: "wav"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "wav")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an audio file into MP3 (.mp3) format.
+
+  Parameters:
+  - filename: The file path of the source audio file to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toMP3("recording.wav")
+  show result
+  ```
+
+  Notes:
+  - Validates audio using `check_media()`.
+  - Uses `convert(audio)` with `output_type: "mp3"`.
+  - Swaps the original extension to `mp3`.
+*/
+fn toMP3(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(audio) {output_type: "mp3"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "mp3")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an audio file into Ogg Vorbis (.ogg) format.
+
+  Parameters:
+  - filename: The file path of the source audio file to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toOGG("track.wav")
+  show result
+  ```
+
+  Notes:
+  - Validates audio using `check_media()`.
+  - Uses `convert(audio)` with `output_type: "ogg"`.
+  - Swaps the original extension to `ogg`.
+*/
+fn toOGG(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(audio) {output_type: "ogg"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "ogg")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}
+
+/**
+  Converts an audio file into Free Lossless Audio Codec (.flac) format.
+
+  Parameters:
+  - filename: The file path of the source audio file to convert.
+
+  Returns:
+  - A status string confirming successful conversion and target filename, or the error message string upon failure.
+
+  Example:
+  ```sesi
+  let result = toFLAC("track.wav")
+  show result
+  ```
+
+  Notes:
+  - Validates audio using `check_media()`.
+  - Uses `convert(audio)` with `output_type: "flac"`.
+  - Swaps the original extension to `flac`.
+*/
+fn toFLAC(filename: string) -> string {
+    check_media(filename)
+    try {
+        convert(audio) {output_type: "flac"} {filename}
+        let ext = get_ext(filename)
+        let newFilename = filename | swap(ext, "flac")
+        return "Converted " + filename + " to " + newFilename
+    } catch (e) {
+        return e | str
+    }
+}

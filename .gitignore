@@ -102,6 +102,7 @@ playground
 SESI_*
 docs/favicon.ico
 convert*
+!lib/convert.sesi
 main/tests/test_cover_art.sesi
 reports
 .artifacts
