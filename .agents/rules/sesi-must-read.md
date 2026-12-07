@@ -4,10 +4,6 @@ trigger: always_on
 
 # The Sesi Programming Language
 
-## 🛑 CRITICAL STARTUP DIRECTIVE
-
-- **Strict Active Context**: You must ONLY read the file that is currently the Active Document, or files that the user explicitly mentions in the conversation. Do NOT run `git status`, `git diff`, or scan the directory on startup to find and read other files.
-
 ## Core Identity & Execution
 
 - **File Extension:** `.sesi`
@@ -17,7 +13,7 @@ trigger: always_on
 - `chatbot/`: Local Sesi support and `sesira.sesi` - Sesi's built-in Co-Pilot.
 - `main/`: `tests/` like `test_failure_debug.sesi`. **Run inline code evaluations (`-e 'code'`) instead of writing new `.sesi` files for quick tests. Do not overwrite existing `.sesi` files unless explicitly asked to.**
 - `docs/`: The source of truth for all sesi syntax, formatting, and structuring guidelines. It contains the official API docs for all built-in functions and types. AIs must treat this as the primary source of truth for syntax and structure.
-- Root helper scripts: `example.js`, `example-ai.js`, and `examples.sesi` are convenience wrappers. AI agents should still use the `npx sesi` command as specified.
+- Root helper scripts: `example.js`, `example-ai.js`, and `examples.sesi` are convenience wrappers.
 - **Paradigm:** **Sesi** is a clean, minimal, and highly legible programming language. Built from the ground up to be concise and buildable, Sesi removes unnecessary boilerplate. The language itself is so simple. It is a language built for clarity and reusability.
 
 ## Agent Debug Protocol (MANDATORY)
@@ -26,22 +22,14 @@ When AI agents write or edit `.sesi` scripts, they must use this debugging loop:
 
 1. **Draft in file, isolate risky snippet:** Identify the smallest parser/runtime-risky block (prompt block, model call, object schema, loop, etc.).
 2. **Validate snippet with eval mode first:** Run `npm run sesi:eval "sesi code"` to test the isolated block before full-script execution.
+  - Do NOT use `npm run sesi:eval` to modify files; it is only for syntax validation.
 3. **Apply fix in file only after eval passes:** If eval fails, iterate on snippet; do not repeatedly run full scripts while syntax is unresolved.
+  - Do NOT write Python scripts, Node.js scripts, or Bash/Shell scripts for workspace file manipulations. Always let Sesi do its job.
+  **Why:** Sesi syntax is sensitive to whitespace, newlines, and brace positioning. Terminal-based string replacement will invariably break code.
 4. **Validate script with the `test-runner` first before full run:** Run your script actions with a test script using the exports from `bin/test-runner.sesi`. Refer to `main/tests/verify_db.sesi` for an example.
 5. **Run full script after validation:** Execute `npm run sesi <file>.sesi` only once the isolated logic is valid.
 6. **Use file-aware help when blocked:** Run `npm run sesira "<question>" <file>.sesi` to get context-grounded help tied to the active script.
-7. **NEVER EDIT ANY .SESI FILES IN THE TERMINAL (ABSOLUTE RULE):**
-   - Do NOT run `sed`, `awk`, `perl`, or any other shell text-processing tools on `.sesi` files.
-   - Do NOT use `npm run sesi:eval` to modify files; it is only for syntax validation.
-   - Do NOT use Bash/Shell scripting to rewrite or patch Sesi source code.
-
-**Automated Refactoring & Codemods (MANDATORY):**
-
-- If you need to automate file edits, mass refactoring, or search-and-replace tasks across the workspace, you MUST utilize the helpers/ scripts. These are designed SPECIFICALLY for edits within this workspace.
-- Do NOT write Python scripts, Node.js scripts, or Bash/Shell scripts for workspace file manipulations. Always let Sesi do its job.
-  **Why:** Sesi syntax is sensitive to whitespace, newlines, and brace positioning. Terminal-based string replacement will invariably break code.
-
-8. **Emphasize Native Verification Commands:** Prior to saving or running full Sesi scripts, proactively use inline evaluation (`npm run sesi:eval "sesi code"` or `node bin/sesi.js -e "..."`) to check and verify syntax and runtime behaviors instantly. It keeps execution cycles fast and deterministic.
+7. **Emphasize Native Verification Commands:** Prior to saving or running full Sesi scripts, proactively use inline evaluation (`npm run sesi:eval "sesi code"` or `node bin/sesi.js -e "..."`) to check and verify syntax and runtime behaviors instantly. It keeps execution cycles fast and deterministic.
 
 ## Standards (ONLY REGARDING src/ FILES)
 
@@ -78,8 +66,9 @@ Sesi is **NOT** the following coding languages, therefore **NEVER UTILIZE THE SA
 
 ## Mandatory Syntax Rules & Quirks
 
+- **Reserved Keywords:** When writing variables and function parameters, avoid using these reserved keywords as identifiers: `prompt`, `image`, `model`, `from`, `to`, `in`, `as`, and `make`. For variables, use alternatives such as `user_prompt`, `input_image`, `selected_model`, `source`, `destination`, `item`, `alias`, and `result`. These keywords can be used only if prepended with a `_` (e.g., `_prompt`).
 - **Block Termination:** Closing braces `}` for blocks (if, while, try, model) don't strictly require a following newline or semicolon. Condensed one-liners like `while x {x = x + 1}` are valid.
-- **Prompts & Prints:** Inside `prompt` blocks, anonymous model blocks, and `show` statements, literal strings and variables are placed sequentially naturally (e.g., `show "User:" name`). It's highly preferred to **AVOID** use of the `+` operator in these contexts. The parser will throw errors.
+- **Prompts & Prints:** Inside `prompt` blocks, anonymous model blocks, and `show` statements, literal strings and variables are placed sequentially naturally (e.g., `show "User:" name`). It's highly preferred to **AVOID** use of the `+` operator in these contexts. Only use if needed for string concatenation. eg. show "File saved to" filename + ".ext", show "Open the browser at http://localhost:" + port (The reason for this being that `show` already accepts multiple values and displays them sequentially, so `+` is only needed when you want to combine values into a single string. We prefer combining the values into a predefined variable and then using that variable.)
 - **No Raw Newlines in Prompt Blocks:** Raw newlines (e.g. formatting layout carriage returns) are strictly forbidden outside of string literals inside prompt blocks `{}` (e.g., between `{` and the first string, or between elements). These will be parsed as statement separators and trigger syntax errors. Write prompt blocks inline on a single line (e.g., `{"prompt text " variable}`), or place newlines inside the double quotes of a multiline string. To include actual newlines in the **output**, place them literally inside the string quotes:
 
 ```sesi
@@ -90,11 +79,28 @@ Grade: A"}
 
 The newline is a real line break _inside the string literal_ — not `\n`, not any escape sequence.
 
-- **Structured Output Schemas:** Keys in schemas MUST be unquoted identifiers (e.g., `{key: string}` instead of `{"key": string}`). This is a known deviation from standard JSON objects in the Sesi parser.
-- **Object Literals:** Conversely, standard object literals `{}` don't require quoted keys. You can write them naturally like `{name: "Alice", age: 30}`. Using quoted keys is optional but allowed if needed for compatibility or clarity.
-- **JSON Serialization:** Use `to_json(object)` for valid JSON output. Avoid `stringify(object)` for JSON.
+- **Structured Output Schemas:** Keys used in inline schemas MUST be unquoted identifiers (e.g., `{key: string}` instead of `{"key": string}`). Schemas defined outside of `structured_output` must use quoted values (e.g., `"string"`, `"number"`), then can be passed as the `schema` argument to `structured_output`.
+```sesi
+let schema = {
+  key: "string",
+  age: "number",
+  active: "bool",
+  items: "array",
+  config: "object"
+}
+let result = structured_output(schema)(raw_data)
+```
+
+Inline schemas use unquoted keys and values:
+```sesi
+let result = structured_output({key: string, age: number})(raw_data)
+```
+- **Object Literals:** Conversely, standard object literals `{}` don't require quoted keys. You can write them naturally like `{name: "Alice", age: 30}`. Using quoted keys is optional but required for these reserved Sesi keywords:
+`prompt`, `image`, `model`, `from`, `to`, `in`, `as`, and `make`.
+- **JSON Serialization:** Use `to_json(object)`/`to_json_str(object)` for valid JSON output.
 - **Systems Primitive:** Forbid `const` (use `let`) and `main()` wrappers. `return` is valid inside `fn` blocks and at the top level; a top-level `return` stops the current script or module. Focus on side-effects and direct top-level execution.
-- **Resilience:** Always wrap file I/O in `try/catch` retry loops to handle filesystem contention.
+- **Resilience:** Always wrap file I/O in `try/catch/finally` retry loops to handle filesystem contention. YOU MUST **NEVER** OMIT THE CATCH BLOCK EVER. IT IS STRESSED THROUGHOUT THIS WORKSPACE THAT SESI IS **NOT** EVERY OTHER PROGRAMMING LANGUAGE THAT YOU CAN JUST ASSUME SYNTAX FAMILIARITY FOR!
+  - For filesystem operations, never manually do `while !saved && attempts < max_attempts`. Always create a wrapper function for the file operation and use `retry(<operation>, {max_retries: 3, initial_delay: <ms>})` instead.
 - **Multi-line Comments:** Use the `/** ... */` block comment style for multi-line comments. Include double newlines to separate sections and backticks for code elements. This style should be used for documenting functions, including parameters, return values, and any relevant details.
 
     ```sesi
@@ -307,11 +313,7 @@ The newline is a real line break _inside the string literal_ — not `\n`, not a
 
 For all quirks and specific syntaxing, visit context-pack/.
 
-## IGNORE THESE FILES/DIRECTORIES
+## IGNORE THESE DIRECTORIES
 
-- `agent_native_programming.md`
-- `*.txt`
-- `*.log`
-- `.sesi_cache.json`
 - `ai-ignore/`
 - `ai-exclude/`

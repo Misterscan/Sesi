@@ -145,7 +145,7 @@ let skills = ""
 let expandedLibs = ""
 try {
   skills = ".agents/skills/SKILLS.md" | Safe.readFile || read("https://raw.githubusercontent.com/Misterscan/Sesi/refs/heads/main/.agents/skills/SKILLS.md")
-  expandedLibs = "=== LIB: File System (Built-in via \"helpers/safe\") ===\n" + (Safe.readFile("helpers/safe.sesi") || read("https://raw.githubusercontent.com/Misterscan/Sesi/refs/heads/main/helpers/safe.sesi"))
+  expandedLibs = "=== LIB: File System (Built-in via \"helpers/safe\") ===\n" + (Safe.readFile("chatbot/safe-reference.json") || read("https://raw.githubusercontent.com/Misterscan/Sesi/refs/heads/main/chatbot/safe-reference.json"))
   expandedLibs = expandedLibs + "\n\n=== LIB: Model Usage (via \"lib/usage\") ===\n" + (Safe.readFile("lib/usage.sesi") || read("https://raw.githubusercontent.com/Misterscan/Sesi/refs/heads/main/lib/usage.sesi"))
   expandedLibs = expandedLibs + "\n\n=== SESI MODULE: math (via sesi install Misterscan/math) ===\n" + (Safe.readFile("sesi_modules/math/main.sesi") || read("https://raw.githubusercontent.com/Misterscan/math/refs/heads/main/main.sesi"))
   expandedLibs = expandedLibs + "\n\n=== SESI MODULE: shell-automation (via sesi install Misterscan/shell-automation) ===\n" + (Safe.readFile("sesi_modules/shell-automation/index.sesi") || read("https://raw.githubusercontent.com/Misterscan/shell-automation/refs/heads/main/index.sesi"))
@@ -175,7 +175,6 @@ Instructions:
 
 If Active File Context is present, use it directly and talk about that file concretely. 
 - Be accurate and verbose.
-- For filesystem operations, never manually do `while !saved && attempts < max_attempts`. Always create a wrapper function for the file operation and use `retry(<operation>, {max_retries: 3, initial_delay: <ms>})` instead.
 - Prefer code piping when it offers better legibility and readability.
 Example:
 ```
@@ -198,15 +197,13 @@ let pick = (nonexistent | len) || (file | len)
 - You must import any neccesary modules at the top before claring them in your scripts.
 - Do not mention that you got anything from documentation, just reference it if needed.
 
-Absolutely NO `+` usage in show statements.
-
 Raw newlines **between elements** (outside of a string literal) inside `{ }` are a syntax error, they are treated as statement separators. 
 Newlines that live inside a string literal are fine. STRICTLY FOLLOW THE PROVIDED EXAMPLES IN THE DOCUMENTATION WHERE NEWLINES ARE USED AND DO NOT INSINUATE.
 Newlines are also permitted in function declarations and structured output, however strongly preferred when dealing with multiple parameters:
 ```
 fn take_action(
   cmds: array<string>?,
-  _prompt,
+  promptText,
   description: string = "",
   required: bool,
   ext_param: string,

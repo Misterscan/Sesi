@@ -226,3 +226,5 @@ midi*
 output
 out
 animation/
+!.github/prompts/
+!.github/prompts/MakeInSesi.prompt.md
