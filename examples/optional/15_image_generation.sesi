@@ -12,7 +12,7 @@ for product in products {
     prompt filename {outputDir product ".png"}
 
     try {
-        let imageData = image("gemini-nano-banana-2.1") {ratio: "1:1", size: "1K"} {request}
+        let imageData = image("gemini-nano-banana-3") {ratio: "1:1", size: "1K"} {request}
         let success = filename | saveMedia(imageData)
 
         if success {

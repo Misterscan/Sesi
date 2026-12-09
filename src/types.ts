@@ -584,6 +584,7 @@ export interface AIRequest {
   ratio?: string;
   size?: string;
   background?: 'transparent' | 'opaque' | 'auto';
+  imageTask?: 'upscale';
   outputFormat?: 'svg';
   svg?: {
     model: string;
@@ -605,6 +606,8 @@ export interface AIRequest {
 
 export interface AIResponse {
   text: string;
+  images?: string[];
+  previewPng?: string;
   finishReason?: string;
   cached?: boolean;
   usage?: {
@@ -612,6 +615,7 @@ export interface AIResponse {
     outputTokens: number;
     thinkingTokens?: number;
     imageInputTokens?: number;
+    imageOutputTokens?: number;
   };
 }
 

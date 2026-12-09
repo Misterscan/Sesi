@@ -57,6 +57,7 @@ import yaml from 'js-yaml';
 import { marked } from 'marked';
 import TurndownService from 'turndown';
 import { estimateTokenCost } from './token-pricing';
+import { resolveImageAudioInput } from './image-options';
 import { SesiProfiler, formatProfileReport } from './profiler';
 import { getRuntimeProperty, setRuntimeProperty } from './native-object';
 import { createGameModule } from './game';
@@ -387,14 +388,15 @@ export class Interpreter {
 
   public recordModelUsage(
     model: string,
-    usage?: { inputTokens?: number; outputTokens?: number; thinkingTokens?: number; imageInputTokens?: number },
+    usage?: Partial<NonNullable<AIResponse['usage']>>,
     cached: boolean = false,
   ): void {
     const inputTokens = Math.max(0, Math.floor(usage?.inputTokens ?? 0));
     const outputTokens = Math.max(0, Math.floor(usage?.outputTokens ?? 0));
     const thinkingTokens = Math.max(0, Math.floor(usage?.thinkingTokens ?? 0));
     const billableOutputTokens = outputTokens + thinkingTokens;
-    const estimate = estimateTokenCost(model, inputTokens, billableOutputTokens, undefined, usage?.imageInputTokens);
+    const imageOutputTokens = usage?.imageOutputTokens ?? outputTokens;
+    const estimate = estimateTokenCost(model, inputTokens, billableOutputTokens, undefined, usage?.imageInputTokens, imageOutputTokens);
     this.modelUsageState.lastModelUsage = {
       model: String(model).replace(/^models\//, ''),
       input_tokens: inputTokens,
@@ -418,8 +420,9 @@ export class Interpreter {
   public recordMediaUsage(
     model: string,
     mediaType: 'image' | 'video',
-    usage?: { inputTokens?: number; outputTokens?: number; thinkingTokens?: number; imageInputTokens?: number },
+    usage?: Partial<NonNullable<AIResponse['usage']>>,
     cached: boolean = false,
+    imageCount: number = 1,
   ): void {
     if (usage) {
       this.recordModelUsage(model, usage, cached);
@@ -444,7 +447,7 @@ export class Interpreter {
       };
     }
     (this.modelUsageState.lastModelUsage as any).media_type = mediaType;
-    (this.modelUsageState.lastModelUsage as any).generated_images = mediaType === 'image' ? 1 : 0;
+    (this.modelUsageState.lastModelUsage as any).generated_images = mediaType === 'image' ? imageCount : 0;
     (this.modelUsageState.lastModelUsage as any).generated_videos = mediaType === 'video' ? 1 : 0;
   }
 
@@ -1530,19 +1533,23 @@ export class Interpreter {
       ratio: typeof ratioRaw === 'string' ? ratioRaw : undefined,
       size: typeof sizeRaw === 'string' ? sizeRaw : undefined,
       background: typeof backgroundRaw === 'string' ? backgroundRaw as AIRequest['background'] : undefined,
+      imageTask: (getConfig('task') ?? undefined) as AIRequest['imageTask'],
       outputFormat: (getConfig('output_format', 'outputFormat') ?? undefined) as AIRequest['outputFormat'],
       svg: (getConfig('svg') ?? undefined) as AIRequest['svg'],
       images: imagePaths,
+      audio: resolveImageAudioInput(getConfig('audio', 'audio_path', 'audioPath')),
       videos: normalizeVideoInputs(getConfig('videos', 'video'), source => ensureSafePath(source, this)),
       systemPrompt: typeof systemPromptRaw === 'string' ? systemPromptRaw : undefined,
       thinkingLevel,
       cache,
     });
 
-    this.recordMediaUsage(model, 'image', response.usage, response.cached === true);
+    this.recordMediaUsage(model, 'image', response.usage, response.cached === true, response.images?.length);
     if (getConfig('response') === 'full') {
       return {
         text: response.text,
+        ...(response.images ? { images: response.images } : {}),
+        ...(response.previewPng ? { preview_png: response.previewPng } : {}),
         ...(this.getLastModelUsage() as Record<string, RuntimeValue>),
         finish_reason: response.finishReason ?? null,
       };

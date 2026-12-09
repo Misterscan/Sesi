@@ -7,6 +7,7 @@ import { Parser } from './parser';
 import { Compiler } from './compiler';
 import { SesiJavaScriptEmitter } from './js-emitter';
 import { browserJsRuntime } from './browser-js-runtime';
+import { readGeminiLayeredSvg, resolveGeminiImageOptions } from './image-options';
 import { createNumericHelpers } from './numeric-helpers';
 import { createBrowserUi } from './browser-ui';
 import { browserLaunchPage, browserServiceWorker, collectBrowserAssets, externalizeBrowserCredentials,
@@ -141,7 +142,7 @@ export function compileSesiForBrowser(entryFile: string, outputFile: string): {
   const body = [
     `// Generated from Sesi source: ${path.basename(entry)}`,
     'const __name = target => target;',
-    `const __sesi = (${browserJsRuntime.toString()})({ ...${JSON.stringify(options)}, baseUrl: __sesiBase }${uiFactory}, (${createNumericHelpers.toString()}));`,
+    `const __sesi = (${browserJsRuntime.toString()})({ ...${JSON.stringify(options)}, baseUrl: __sesiBase }${uiFactory}, (${createNumericHelpers.toString()}), (${resolveGeminiImageOptions.toString()}), (${readGeminiLayeredSvg.toString()}));`,
     'const __sesiModules = Object.create(null);',
     'const __sesiCache = Object.create(null);',
     'function __sesiLoad(id) { return __sesiCache[id] ??= __sesiModules[id](); }',

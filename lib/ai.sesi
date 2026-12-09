@@ -1095,7 +1095,7 @@ export fn genCode(modelName = "gpt-6.1-terra", promptText: string, language: str
   ```
 
   Notes:
-  - Uses `gemini-3-flash-preview` for prompt enhancement and `gemini-nano-banana-2.1` for image generation.
+  - Uses `gemini-3.5-flash-lite` for prompt enhancement and `gemini-nano-banana-3` for image generation.
   - The `config` parameter allows retrieval of detailed generation metadata, including the raw image data in base64 format.
   - The `raw_data` parameter allows retrieval of the raw image data in base64 format.
 */
@@ -1111,7 +1111,7 @@ export fn genImage(promptText: string, size: string = "1K", ratio: string = "1:1
     }
     prompt promptEngineer {"You are an experienced prompt engineer. You transform user input into a detailed and descriptive prompt for image generation. Return only ONE prompt without any additional explanations or comments."}
     let imgPrompt = track_model(promptText, {
-            model_name: "gemini-3-flash-preview",
+            model_name: "gemini-3.5-flash-lite",
             system: promptEngineer,
             thinking: "medium",
             max_tokens: 1024
@@ -1121,7 +1121,7 @@ export fn genImage(promptText: string, size: string = "1K", ratio: string = "1:1
     if good2go == "" || good2go == null { good2go = promptText }
     TERM.info("Generating image with the following prompt: " + good2go)
     let imgResponse = track_image(good2go | trim, {
-            model_name: "gemini-nano-banana-2.1",
+            model_name: "gemini-nano-banana-3",
             size: size,
             ratio: ratio,
             thinking: "medium",
@@ -1214,6 +1214,7 @@ export fn genImageLite(promptText: string, ratio: string = "1:1", filename: stri
     TERM.info("Generating image with the following prompt: " + good2go)
     let imgResponse = track_image(good2go | trim, {
             model_name: "gemini-3.1-flash-image",
+            thinking: "low",
             size: "512",
             ratio: ratio,
             response: "full"
@@ -1281,7 +1282,7 @@ export fn genImageLite(promptText: string, ratio: string = "1:1", filename: stri
   ```
 
   Notes:
-  - Attempts generation using `gpt-6-luna` and `gpt-image-2`, falling back to `gemini-3.5-flash-lite` and `gemini-3-pro-image`.
+  - Attempts generation using `gpt-6-luna` and `gpt-image-2.6-sunburst`, falling back to `gemini-3.5-flash-lite` and `gemini-nano-banana-3`.
   - The `config` parameter allows retrieval of detailed generation metadata, including the raw image data in base64 format.
   - The `raw_data` parameter allows retrieval of the raw image data in base64 format.
 */
@@ -1334,7 +1335,7 @@ export fn genImageMax(promptText: string, size: string = "4K", ratio: string = "
         TERM.warning(err.message)
         TERM.warning("Retrying with a more capable model...")
         imgResponse = track_image(good2go | trim, {
-                model_name: "gemini-3-pro-image",
+                model_name: "gemini-nano-banana-3",
                 size: size,
                 ratio: ratio,
                 thinking: "high",
@@ -1373,6 +1374,112 @@ export fn genImageMax(promptText: string, size: string = "4K", ratio: string = "
     if raw_data {
         return {
             filename: out,
+            base64: imgResponse.image_data
+        }
+    }
+    return out
+}
+
+/**
+  Edits an existing image based on the provided prompt and parameters.
+
+  Parameters:
+  - `imgPath`: Path to the image to be edited.
+  - `promptText`: Text prompt describing the desired edits.
+  - `size`: Size of the output image (default: "2K").
+  - `ratio`: Aspect ratio of the output image (default: "1:1").
+  - `filename`: Name of the output file (default: "edited_image").
+  - `ext`: File extension of the output image (default: "png").
+  - `config`: Whether to return the full configuration and log (default: false).
+  - `raw_data`: Whether to return only the raw image data (default: false).
+
+  Returns:
+  - Depending on the `config` and `raw_data` flags, returns either the output filename, the raw image data, or the full configuration and log.
+
+  Example:
+  ```sesi
+  let editedImage = editImage("path/to/image.png", "Make the image look like a sunset", "4K", "16:9", "sunset_4K")
+  show editedImage
+  ```
+  */
+export fn editImage(imgPath: string, promptText: string, size: string = "2K", ratio: string = "1:1", filename: string = "edited_image", ext: string = "png", config = false, raw_data = false) -> any {
+    if ratio == "1:1" { ratio = "square"}
+    if ratio == "16:9" { ratio = "landscape"}
+    if ratio == "9:16" { ratio = "portrait"}
+    if ratio == "4:3" { ratio = "wide"}
+    if ratio == "3:4" { ratio = "standard"}
+    else {
+        TERM.warning("Unknown ratio specified. Defaulting to 1:1.")
+        ratio = "square"
+    }
+    prompt promptEngineer {"You are an experienced prompt engineer. You transform user input into a detailed and descriptive prompt for image editing. Do not mention the size or ratio in the prompt, as those will be handled separately."}
+    let imgPrompt = ""
+    try {
+        imgPrompt = track_model(promptText + "\nJust return the prompt without any additional explanations or comments.", {
+                model_name: "gemini-3.5-flash-lite",
+                system: promptEngineer,
+                thinking: "medium",
+                max_tokens: 1024,
+                images: [imgPath],
+                response: "full"
+            }
+        )
+    } catch (err) { TERM.warning(err.message + "\nUsing original prompt instead.") }
+    let good2go = imgPrompt.response
+    if good2go == "" || good2go == null { good2go = promptText }
+
+    TERM.info("Editing image with the following prompt: " + good2go)
+    let imgResponse = ""
+    try {
+        imgResponse = track_image(good2go | trim, {
+                model_name: "gemini-nano-banana-3",
+                size: size,
+                ratio: ratio,
+                background: "auto",
+                thinking: "medium",
+                response: "full",
+                images: [imgPath]
+            }
+        )
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
+    }
+
+    try {
+        if ext == "" || ext == "png" {
+            write_image(filename + ".png", imgResponse.image_data)
+        } else {
+            write_image(filename + "." + ext, imgResponse.image_data)
+        }
+    } catch (err) {
+        TERM.error(err.message)
+        return err.message
+    }
+
+    let out = filename + "." + ext
+
+    TERM.success("Image generated and saved as '" + out + "'")
+    show "Time taken:" imgResponse.duration
+    if config {
+        return {
+            configuration: imgResponse.config_used,
+            original_request: promptText,
+            enhanced_request: imgPrompt.response,
+            cost: imgResponse.cost,
+            duration: imgResponse.duration,
+            original_image: imgPath,
+            edited_image: out,
+            original_extension: get_ext(imgPath),
+            output_extension: ext,
+            base64: imgResponse.image_data,
+            complete_log: imgResponse
+        }
+    }
+    if raw_data {
+        return {
+            original_filename: imgPath,
+            output_filename: out,
             base64: imgResponse.image_data
         }
     }
@@ -1439,6 +1546,7 @@ export fn genImageGPT(promptText: string, size: string = "2K", ratio: string = "
         imgResponse = track_image(good2go | trim, {
                 model_name: "gpt-image-2.6-sunburst",
                 size: size,
+                background: "auto",
                 ratio: ratio,
                 response: "full"
             }
@@ -1547,6 +1655,7 @@ export fn editImageGPT(imgPath: string, promptText: string, size: string = "2K",
                 model_name: "gpt-image-2.6-sunburst",
                 size: size,
                 ratio: ratio,
+                background: "auto",
                 thinking: "medium",
                 response: "full",
                 images: [imgPath]

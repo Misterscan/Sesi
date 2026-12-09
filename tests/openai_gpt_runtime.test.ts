@@ -474,6 +474,47 @@ async function main() {
     }
   }
 
+  console.log('\n10. Audio context through the Sesi image primitive...');
+  {
+    const runtime = aiRuntime as any;
+    const originalClient = runtime._openAIClient;
+    const audioRequests: any[] = [];
+    const imageRequests: any[] = [];
+    runtime._openAIClient = {
+      chat: { completions: { create: async (body: any) => {
+        audioRequests.push(body);
+        return { choices: [{ message: { content: 'Slow drums and warm synthesizers.' } }] };
+      } } },
+      images: { generate: async (body: any) => {
+        imageRequests.push(body);
+        return { data: [{ b64_json: 'mock-cover' }] };
+      } },
+    };
+    try {
+      const parser = new Parser(new Lexer(`
+        let cover = image("gpt-image-2.6-sunburst") {audio: "data:audio/wav;base64,d2F2", cache: false} {"Draw cover art."}
+        if cover != "mock-cover" { raise_error("TestFailure", "Expected the image payload") }
+        let plain = image("gpt-image-2.6-sunburst") {audio: [], cache: false} {"Draw without a recording."}
+        if plain != "mock-cover" { raise_error("TestFailure", "Expected a plain image payload") }
+      `).scanTokens());
+      const program = parser.parse();
+      assert('audio-conditioned image calls parse', parser.errors.length === 0);
+      await new Interpreter(process.cwd()).interpret(program);
+      const compiler = new Compiler();
+      const chunk = compiler.compileProgram(program);
+      assert('audio-conditioned image calls compile', compiler.errors.length === 0);
+      await new VM(process.cwd()).run(chunk);
+      assert('each engine sends the recording only to the audio model', audioRequests.length === 2
+        && audioRequests.every(body => body.model === 'gpt-audio-1.5'
+          && body.messages[0].content[1].input_audio.data === 'd2F2'));
+      assert('each engine passes audio analysis to GPT Image and skips it for empty audio', imageRequests.length === 4
+        && imageRequests.filter(body => body.prompt.includes('Slow drums and warm synthesizers.')).length === 2
+        && imageRequests.every(body => body.audio === undefined));
+    } finally {
+      runtime._openAIClient = originalClient;
+    }
+  }
+
   console.log('\n=== Summary ===');
   console.log(`Passed: ${passed}  Failed: ${failed}`);
   if (failed > 0) process.exit(1);

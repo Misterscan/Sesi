@@ -1,9 +1,11 @@
 import type { createBrowserUi } from './browser-ui';
 import { createNumericHelpers } from './numeric-helpers';
+import { readGeminiLayeredSvg, resolveGeminiImageOptions } from './image-options';
 
 /** Helpers embedded beside directly emitted JavaScript. This code uses browser APIs only. */
 export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: string; baseUrl?: string } = {},
-  uiFactory?: typeof createBrowserUi, numericFactory = createNumericHelpers): Record<string, any> {
+  uiFactory?: typeof createBrowserUi, numericFactory = createNumericHelpers,
+  imageOptionsFactory = resolveGeminiImageOptions, readLayeredSvg = readGeminiLayeredSvg): Record<string, any> {
   function resolveThinking(model: string, value: unknown): {
     reasoning?: { effort: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' };
     thinkingConfig?: { thinkingLevel?: string; thinkingBudget?: number };
@@ -460,6 +462,7 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (url.startsWith('https://api.openai.com/')) headers.Authorization = 'Bearer ' + key;
     else headers['x-goog-api-key'] = key;
+    if (url.endsWith('/interactions')) headers['Api-Revision'] = '2026-05-20';
     const response = await fetch(url, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     if (!response.ok) throw new Error('AI request failed (' + response.status + '): ' + (await response.text()));
     return response.json();
@@ -572,7 +575,59 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
       throw new Error('Video input is not supported for model "' + model + '". Use a Gemini model that supports video input, or extract frames and pass them through images.');
     }
     const key = apiKey(isOpenAI ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY');
-    const imageGeneration = operation === 'image' || (operation === 'model' && model.includes('image'));
+    const imageGeneration = operation === 'image' || (operation === 'model' && (model.includes('image') || model.includes('nano')));
+    const aspectRatio = pick(settings, 'ratio', 'imgRatio', 'imageRatio', 'aspectRatio');
+    const imageSize = pick(settings, 'size', 'imgSize', 'imageSize');
+    const imageOptions = imageOptionsFactory({
+      model,
+      prompt: promptText,
+      ratio: aspectRatio,
+      size: imageSize,
+      background: pick(settings, 'background') ?? undefined,
+      imageTask: operation === 'image' ? pick(settings, 'task') ?? undefined : undefined,
+      outputFormat: operation === 'image' ? pick(settings, 'output_format', 'outputFormat') ?? undefined : undefined,
+      imageCount: paths.length,
+      hasOtherMedia: Boolean(pick(settings, 'audio') || (Array.isArray(rawVideos) ? rawVideos.length : rawVideos)),
+      hasInstruction: Boolean(pick(settings, 'system', 'system_prompt', 'systemPrompt') || pick(settings, 'search', 'grounding', 'tools')),
+      getThinkingLevel: () => resolveThinking(model, pick(settings, 'thinkingLevel', 'thinking', 'effort', 'reasoning'))
+        .thinkingConfig?.thinkingLevel,
+    });
+    const interactionConfig = imageOptions.upscaleConfig ?? imageOptions.svgConfig;
+    if (interactionConfig) {
+      const upscale = Boolean(imageOptions.upscaleConfig);
+      const references = await Promise.all(paths.map(async path => {
+        const image = await mediaInput(path);
+        return { type: 'image', data: image.data, mime_type: image.mimeType };
+      }));
+      const input = upscale ? references : references.length ? [...references, { type: 'text', text: promptText }] : promptText;
+      const result = await jsonRequest('https://generativelanguage.googleapis.com/v1beta/interactions', key, {
+        model: 'gemini-nano-banana-3', input, ...interactionConfig,
+      });
+      let media: { text: string; images?: string[]; preview_png?: string; generated_images: number };
+      if (upscale) {
+        const outputs: string[] = (result.steps ?? []).filter((step: any) => step.type === 'model_output')
+          .flatMap((step: any) => step.content ?? []).filter((part: any) => part.type === 'image' && part.data)
+          .map((part: any) => part.data);
+        if (outputs.length !== paths.length) {
+          throw new Error('Image upscaling returned ' + outputs.length + ' of ' + paths.length + ' requested images.');
+        }
+        media = { text: outputs[0], images: outputs, generated_images: outputs.length };
+      } else {
+        const { text, previewPng } = readLayeredSvg(result);
+        media = { text, ...(previewPng ? { preview_png: previewPng } : {}), generated_images: 1 };
+      }
+      const usage = result.usage;
+      const inputTokens = upscale ? paths.length * 1120 : usage?.total_input_tokens ?? 0;
+      const outputTokens = usage?.total_output_tokens ?? 0;
+      const thinkingTokens = usage?.total_thought_tokens ?? 0;
+      return pick(settings, 'response') === 'full' ? {
+        ...media, model, media_type: 'image',
+        finish_reason: 'STOP', cached: false, input_tokens: usage ? inputTokens : null,
+        output_tokens: usage ? outputTokens : null, thinking_tokens: usage ? thinkingTokens : null,
+        billable_output_tokens: usage ? outputTokens + thinkingTokens : null,
+        total_tokens: usage ? inputTokens + outputTokens + thinkingTokens : null,
+      } : media.text;
+    }
     const thinking = operation === 'video' || (isOpenAI && imageGeneration) ? {}
       : resolveThinking(model, pick(settings, 'thinkingLevel', 'thinking', 'effort', 'reasoning'));
     if (operation === 'video') {
@@ -658,10 +713,9 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
     }
     if (imageGeneration) {
       generationConfig.responseModalities = ['IMAGE'];
-      const aspectRatio = pick(settings, 'ratio', 'imgRatio', 'imageRatio', 'aspectRatio');
-      const imageSize = pick(settings, 'size', 'imgSize', 'imageSize');
-      if (aspectRatio || imageSize) generationConfig.imageConfig = { ...(aspectRatio ? { aspectRatio } : {}),
-        ...(imageSize ? { imageSize } : {}) };
+      const imageConfig = { ...(aspectRatio ? { aspectRatio } : {}), ...(imageSize ? { imageSize } : {}),
+        ...(imageOptions.background ? { background: imageOptions.background } : {}) };
+      if (Object.keys(imageConfig).length) generationConfig.imageConfig = imageConfig;
     }
     const body: Record<string, any> = { contents: [{ role: 'user', parts }] };
     if (Object.keys(generationConfig).length) body.generationConfig = generationConfig;
@@ -670,12 +724,19 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
     if (pick(settings, 'search', 'grounding')) body.tools = [{ googleSearch: {} }];
     const result = await jsonRequest('https://generativelanguage.googleapis.com/v1beta/models/'
       + encodeURIComponent(model) + ':generateContent', key, body);
-    const responseParts = result.candidates?.[0]?.content?.parts ?? [];
-    const answer = imageGeneration ? responseParts.find((part: any) => part.inlineData?.data)?.inlineData.data
+    const candidate = result.candidates?.[0];
+    const responseParts = candidate?.content?.parts ?? [];
+    const generatedImages: string[] = imageGeneration ? responseParts.filter((part: any) => !part.thought && part.inlineData?.data)
+      .map((part: any) => part.inlineData.data) : [];
+    const answer = imageGeneration ? generatedImages[0]
       : responseParts.filter((part: any) => typeof part.text === 'string' && !part.thought).map((part: any) => part.text).join('');
+    if (imageOptions.nanoBanana3 && candidate?.finishReason && candidate.finishReason !== 'STOP') {
+      throw new Error('Image generation failed with finish reason: ' + candidate.finishReason);
+    }
     if (!answer) throw new Error('Model returned no ' + (imageGeneration ? 'image' : 'text'));
     return pick(settings, 'response') === 'full' ? { text: answer, model,
-      finish_reason: result.candidates?.[0]?.finishReason ?? null, cached: false,
+      ...(imageOptions.nanoBanana3 ? { images: generatedImages, media_type: 'image', generated_images: generatedImages.length } : {}),
+      finish_reason: candidate?.finishReason ?? null, cached: false,
       input_tokens: result.usageMetadata?.promptTokenCount ?? 0,
       output_tokens: result.usageMetadata?.candidatesTokenCount ?? 0,
       thinking_tokens: result.usageMetadata?.thoughtsTokenCount ?? 0,

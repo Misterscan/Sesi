@@ -85,13 +85,61 @@ show "Asset generation complete."
 When configuring the `image` call, the configuration block maps directly to backend SDK capabilities:
 
 - `ratio`: The aspect ratio of the image (e.g., `"1:1"`, `"16:9"`, `"9:16"`).
-- `size`: Dimensional sizing constraints (Must be `"512"`, `"1K"`, `"2K"`, or `"4K"`).
+- `size`: Output resolution. Gemini 3.1 Flash Image supports the `"512"` preset. Nano Banana 3 offers `"1K"`, `"2K"`, `"4K"`, and `"8K"` presets.
 - `images`: Image context supplied as local paths, HTTP(S) URLs, image data URLs, `{data, mimeType}`, `{uri, mimeType?}`, or an array of these inputs.
 - `audio`: Audio context supplied as a local path, an audio data URL, or `{data, mimeType}` Base64 audio.
 - `videos` (alias `video`): Video context for Gemini image models that accept video. Accepts local paths, HTTP(S) URLs, video data URLs, `{data, mimeType}`, `{uri, mimeType?}`, or an array of these inputs. OpenAI image models reject video input.
-- `background`: Sets the background mode for the image. Accepts `"transparent"`, `"opaque"`, or `"auto"`.
+- `background`: Sets `"transparent"`, `"opaque"`, or `"auto"` on Nano Banana 3 and supported GPT Image models.
+- `task`: Set `"upscale"` on Nano Banana 3 to increase the resolution of reference images.
 - `thinkingLevel`: How much reasoning the model should apply, affecting the creativity and detail of the output.
 - `temperature`: _Deprecated, use thinkingLevel instead._ — controls variance.
+
+### Native transparency and upscaling with Gemini Nano Banana 3
+
+Set `background: "transparent"` to generate an RGBA PNG. Use the same option with a reference image to request a cutout.
+
+```sesi
+let sticker = image("gemini-nano-banana-3") {size: "1K", background: "transparent"} {"A bluebird sticker with clean edges on a transparent background."}
+write_image("bluebird.png", sticker)
+```
+
+<img src="bluebird.png" alt="Bluebird Sticker" style="width:100%;">
+
+Set `task: "upscale"` with one or more reference images and an empty prompt block. The task preserves the source aspect ratio. Choose `"2K"` (default), `"4K"`, or `"8K"`. For 8K, a source below the 2K tier generally needs an intermediate 2K upscale. Use an existing RGBA image with the default background mode to preserve its alpha. Request `background: "transparent"` when generating the source cutout.
+
+```sesi
+let larger = image("gemini-nano-banana-3") {task: "upscale", images: "bluebird.png", size: "4K", response: "full"} {""}
+write_image("bluebird-upscaled.png", larger.text)
+show larger.total_cost_usd
+```
+
+<img src="bluebird-upscaled.png" alt="Bluebird Upscaled" style="width:100%;">
+
+An upscale accepts up to 14 reference images and returns PNGs. With `response: "full"`, `images` contains the Base64 outputs in input order, `generated_images` gives the count, and `text` contains the first output.
+
+Use `estimate_cost("gemini-nano-banana-3", 1120, "4K")` to estimate one upscale at the 4K tier. The provider bills the actual output tier, which can be smaller than the requested size.
+
+[Google’s image generation guide](https://aistudio.google.com/docs/image-generation#direct-upsampling) · [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3)
+
+### Layered SVG output with Gemini Nano Banana 3
+
+Use `output_format: "svg"` to generate an SVG with editable layers and text. By default `image()` returns the Base64 SVG directly. With `response: "full"`, `text` contains the SVG and `preview_png` contains the Base64 flattened PNG preview when Gemini supplies one.
+
+```sesi
+let poster = image("gemini-nano-banana-3") {output_format: "svg", size: "1K", ratio: "1:1", thinkingLevel: "medium", response: "full"} {"Create a travel poster with a dark blue background, a movable yellow sun, and editable text reading SUN."}
+write_image("poster.svg", poster.text)
+if poster.preview_png { write_image("poster-preview.png", poster.preview_png) }
+```
+
+SVG Output:
+<img src="poster.svg" alt="Poster SVG" style="width:100%;">
+
+Preview PNG:
+<img src="poster-preview.png" alt="Poster Preview" style="width:100%;">
+
+The default size is `"2K"`. Embedded raster layers are capped at 2K. The supported thinking levels are `minimal`, `medium`, and `high`, and standard text and image token rates apply. [Google's layered SVG guide](https://aistudio.google.com/docs/image-generation#svg-layering) · [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3)
+
+### GPT Image background options
 
 GPT image models are also supported through the same `image()` primitive. When you pass a model, Sesi routes the call through OpenAI's image generation API and uses `ratio` to choose an OpenAI-compatible output size.
 
@@ -144,10 +192,10 @@ See [Passing Videos as Input](REASONING.md#passing-videos-as-input) for multiple
 
 ## Passing Audio to Image Models
 
-Both Gemini and OpenAI image models accept Sesi's `audio` image configuration. This is separate from reference images: `audio` supplies sound or spoken context that can influence the generated image.
+`image()` uses a separate audio model to describe the recording, then adds that description to the image prompt. Sesi uses `gemini-3.5-flash-lite` for Gemini images and `gpt-audio-1.5` for GPT Image. Both paths accept WAV and MP3. An uncached request uses two provider calls. `response: "full"` reports usage for the image call.
 
 ```sesi
-let geminiCover = image("gemini-nano-banana-2.1") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
+let geminiCover = image("gemini-nano-banana-3") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
 write_image("output/gemini-audio-cover.png", geminiCover)
 
 let openaiCover = image("gpt-image-2.6-sunburst") {audio: "voice-note.wav", ratio: "1:1"} {"Create cover art from the mood and subject of the recording."}
@@ -158,10 +206,8 @@ Base64 audio is supported too:
 
 ```sesi
 let wav = read_file("voice-note.wav", "base64")
-let cover = image("gemini-nano-banana-2.1") {audio: {data: wav, mimeType: "audio/wav"}} {"Turn this recording into a cinematic poster."}
+let cover = image("gpt-image-2.6-sunburst") {audio: {data: wav, mimeType: "audio/wav"}} {"Turn this recording into a cinematic poster."}
 ```
-
-Gemini receives the audio as inline multimodal input. For OpenAI image generation, Sesi currently transcribes WAV or MP3 input with OpenAI and adds that transcript to the image prompt before calling the Images API. An audio-capable model and valid provider credentials are required.
 
 ## File I/O Integration: `write_image`/`write_file`
 
@@ -276,6 +322,6 @@ When used inside `model()` or `image()` config blocks, `images` and `audio` are 
 | Key      | Accepted Value              | Notes                                                               |
 | -------- | --------------------------- | ------------------------------------------------------------------- |
 | `images` | `string` or `array<string>` | One or more local file paths. GPT models also accept image data URLs and HTTP(S) URLs. Local paths are resolved relative to `process.cwd()`. |
-| `audio`  | `string` or `object`        | Local audio path, `data:audio/...;base64,...` URL, or `{data, mimeType}`. Supported by both Gemini and OpenAI image routes. |
+| `audio`  | `string` or `object`        | Local audio path, `data:audio/...;base64,...` URL, or `{data, mimeType}`. `image()` converts the recording to text context for Gemini or GPT Image. |
 
 > **Note:** Multimodal input requires a vision-capable Gemini or GPT model. Image-generation models that accept reference images are listed in their respective model documentation.

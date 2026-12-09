@@ -304,7 +304,7 @@ export let BUILTINS = {
     signature: 'image("prompt")',
     source: 'Sesi AI',
     description: 'Generates a synthetic image using advanced text-to-image models based on the prompt parameter.',
-    example: 'let graphic = image("gemini-nano-banana-2.1") {ratio: "16:9", size: "1K"} {"A dark, technical isometric blueprint of a compiler lexer graph."}\nwrite_image("blueprint.png", graphic)'
+    example: 'let graphic = image("gemini-nano-banana-3") {ratio: "16:9", size: "1K"} {"A dark, technical isometric blueprint of a compiler lexer graph."}\nwrite_image("blueprint.png", graphic)'
   },
   'memory': {
     signature: 'memory',

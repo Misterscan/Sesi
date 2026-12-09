@@ -2,6 +2,7 @@ export interface TokenRates {
   inputPerMillion: number;
   imageInputPerMillion?: number;
   outputPerMillion: number;
+  textOutputPerMillion?: number;
   source: string;
   asOf: string;
 }
@@ -25,6 +26,7 @@ interface PricingRule {
     rates: Omit<TokenRates, 'source' | 'asOf'>;
   };
   source: string;
+  asOf?: string;
 }
 
 const PRICING_AS_OF = '2026-11-17';
@@ -38,9 +40,10 @@ const OPENAI_PRICING_SOURCE = 'https://developers.openai.com/api/docs/pricing';
 // Keep longer/more-specific model names before their family prefixes.
 const PRICING_RULES: PricingRule[] = [
   {
-    models: ['gemini-nano-banana-2.1'],
-    standard: { inputPerMillion: 1.5, outputPerMillion: 30 },
-    source: GEMINI_PRICING_SOURCE,
+    models: ['gemini-nano-banana-3', 'gemini-nano-banana-2.1'],
+    standard: { inputPerMillion: 1.5, outputPerMillion: 30, textOutputPerMillion: 7.5 },
+    source: 'https://aistudio.google.com/docs/pricing',
+    asOf: '2026-12-08',
   },
   {
     models: ['gemini-3.1-flash-lite-image'],
@@ -306,7 +309,7 @@ export function resolveTokenRates(modelName: string, inputTokens: number): Token
     return {
       ...rates,
       source: rule.source,
-      asOf: PRICING_AS_OF,
+      asOf: rule.asOf ?? PRICING_AS_OF,
     };
   }
   return null;
@@ -318,6 +321,7 @@ export function estimateTokenCost(
   outputTokens: number,
   customRates?: { inputPerMillion: number; outputPerMillion: number },
   imageInputTokens: number = 0,
+  imageOutputTokens?: number,
 ): TokenCostEstimate | null {
   const normalizedInput = Math.max(0, Math.floor(inputTokens));
   const normalizedOutput = Math.max(0, Math.floor(outputTokens));
@@ -333,7 +337,9 @@ export function estimateTokenCost(
 
   const inputCostUsd = ((normalizedInput - normalizedImageInput) * rates.inputPerMillion
     + normalizedImageInput * (rates.imageInputPerMillion ?? rates.inputPerMillion)) / 1_000_000;
-  const outputCostUsd = normalizedOutput * rates.outputPerMillion / 1_000_000;
+  const imageOutput = Math.min(normalizedOutput, Math.max(0, Math.floor(imageOutputTokens ?? normalizedOutput)));
+  const outputCostUsd = ((normalizedOutput - imageOutput) * (rates.textOutputPerMillion ?? rates.outputPerMillion)
+    + imageOutput * rates.outputPerMillion) / 1_000_000;
   return {
     model: normalizeModelName(modelName),
     inputTokens: normalizedInput,

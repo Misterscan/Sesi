@@ -85,6 +85,9 @@ let thinking_values = ["none", "minimal", "low", "medium", "high", "xhigh", "max
   - `audio`: Audio inputs; array.
   - `videos`: Video inputs; array.
   - `background`: Background setting; string.
+  - `task`: Task setting; string.
+  - `output_format`: Output format setting; string.
+  - `svg`: GPT Image SVG author settings; object.
   - `thinking`: Thinking setting; string.
   - `system`: System instruction; string.
   - `response`: Response mode; string.
@@ -105,6 +108,9 @@ let img_options = [
   "audio",
   "videos",
   "background",
+  "task",
+  "output_format",
+  "svg",
   "thinking",
   "system",
   "response",
@@ -371,15 +377,16 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
       if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-image-") { raise_error("InvalidModel", "Model name must be a valid Gemini or GPT image model.") }
       if starts_with(config[key], "gemini-") {
         if !contains(config[key], "image") && !contains(config[key], "banana") { raise_error("InvalidModel", "Gemini model must be an image model name.")}
-        if config.background { raise_error("InvalidConfig", "Gemini image models do not support the 'background' option. Use a GPT image model for background control.") }
+        if config.background && config[key] != "gemini-nano-banana-3" { raise_error("InvalidConfig", config[key] + " does not support the 'background' option. Use a Nano Banana 3 or a GPT image model for background control.") }
       }
       if starts_with(config[key], "gpt-image-") {
         if config.system { show "WARNING: GPT image models do not support the 'system' option. Pass your instructions into the 'prompt' instead next time." }
         if config.background == "" { raise_error("InvalidConfig", "GPT image models require the 'background' option to be specified. Provide a valid background value or remove the option for automatic background control.") }
+        if config.task { raise_error("InvalidConfig", "GPT image models do not support the 'task' option.") }
       }
     }
     if key == "ratio" {
-      if !includes(safe_ratios, config[key]) { raise_error("InvalidRatio", "Invalid ratio: " + config[key] + ". Only " + join(safe_ratios, ", ") + " are allowed.") }
+      if !includes(safe_ratios, config[key]) || !includes(values(safe_ratios), config[key]) { raise_error("InvalidRatio", "Invalid ratio: " + config[key] + ". Only " + join(safe_ratios, ", ") + " and " + join(values(safe_ratios), ", ") + " are allowed.") }
       config[key] = ratios[config[key]][0]
     }
     if key == "size" { if !includes(safe_sizes, config[key]) { raise_error("InvalidSize", "Invalid size: " + config[key] + ". Only " + join(safe_sizes, ", ") + " are allowed.") } }
@@ -387,6 +394,7 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
     if key == "audio" { if !is_array(config[key]) { raise_error("InvalidConfig", "audio must be an array.") } }
     if key == "videos" { if !is_array(config[key]) { raise_error("InvalidConfig", "videos must be an array.") } }
     if key == "background" { if !is_string(config[key]) { raise_error("InvalidConfig", "background must be a string.") } }
+    if key == "svg" { if !is_object(config[key]) { raise_error("InvalidConfig", "svg must be an object.") } }
     if key == "thinking" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "thinking must be a string.") }
       if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinking must be one of: " + join(thinking_values, ", ") + ".") }
@@ -394,9 +402,13 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
     if key == "system" { if !is_string(config[key]) { raise_error("InvalidConfig", "system must be a string.") } }
     if key == "response" { if !is_string(config[key]) { raise_error("InvalidConfig", "response must be a string.") } }
     if key == "cache" { if !is_bool(config[key]) { raise_error("InvalidConfig", "cache must be a boolean.") } }
+    if key == "task" {
+      if !is_string(config[key]) { raise_error("InvalidConfig", "task must be a string.") }
+      if config[key] != "upscale" { raise_error("InvalidConfig", "task must be 'upscale'.") }
+    }
   }
   if custom_metadata | is_null { custom_metadata = {author: "Sesi", category: "AI-Art", tags: ["generated", "ai", "generative-art"], license: "CC-BY-4.0", version: 1.0} }
-  let model_name = config["model_name"] || $SESI_IMAGE_MODEL || "gemini-nano-banana-2.1"
+  let model_name = config["model_name"] || $SESI_IMAGE_MODEL || "gemini-nano-banana-3"
   let system = config["system"] || ""
   let thinking = config["thinking"] || "medium"
   let ratio = config["ratio"] || ratios.square[0]
@@ -405,6 +417,10 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
   let audio = config["audio"] || []
   let videos = config["videos"] || []
   let background = config["background"] || "auto"
+  let task = config["task"]
+  let output_format = config["output_format"]
+  let svg = config["svg"]
+  if starts_with(model_name, "gpt-image-") && output_format == "svg" && is_null(svg) { svg = {"model": "gpt-6.2-sol"} }
   let response = config["response"] || ""
   if response != "" && response != "full" { raise_error("InvalidConfig", "response must be either 'full' or omitted.") }
   let cache = true
@@ -413,14 +429,14 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
   let start = time()
   let readable_start = format(start)
   try { 
-    if system == "" { base64 = image(model_name) {thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, cache: cache} {request} }
-    else { base64 = image(model_name) {system: system, thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, cache: cache} {request} }
+    if system == "" { base64 = image(model_name) {thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, task: task, cache: cache, output_format: output_format, svg: svg} {request} }
+    else { base64 = image(model_name) {system: system, thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, task: task, cache: cache, output_format: output_format, svg: svg} {request} }
   } catch (e) { raise_error("ImageGenerationError", "Failed to generate image: " + (e | str)) }
   let end = time()
   let readable_end = format(end)
   let actual_config = {}
-  if system == "" { actual_config = {model_name: model_name, system: "N/A", thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, cache: cache} }
-  else { actual_config = {model_name: model_name, system: system, thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, cache: cache} }
+  if system == "" { actual_config = {model_name: model_name, system: "N/A", thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, task: task, cache: cache, output_format: output_format, svg: svg} }
+  else { actual_config = {model_name: model_name, system: system, thinking: thinking, ratio: ratio, size: size, images: images, audio: audio, videos: videos, background: background, task: task, cache: cache, output_format: output_format, svg: svg} }
   let duration = format_time(end - start)
   let c = show_cost()
   if auto_save {

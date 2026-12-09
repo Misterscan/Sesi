@@ -23,7 +23,7 @@ if GPT {
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
   set_alias("search", "gemini-3.8-flash")
-  set_alias("image", "gemini-nano-banana-2.1")
+  set_alias("image", "gemini-nano-banana-3")
 }
 
 let active_browser = null
@@ -353,7 +353,7 @@ export fn generateImage(args) {
       refined_prompt = user_prompt
     }
 
-    let imageData = image("image") {ratio: ratio, size: "1K"} {refined_prompt}
+    let imageData = image("image") {ratio: ratio, size: "1K", background: "auto"} {refined_prompt}
     let success = Safe.writeImage(path, imageData)
     if success {
       return "Subagent successfully generated and saved image. Refined prompt used: '" + refined_prompt + "'. Saved path: '" + path + "'"

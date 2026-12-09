@@ -223,6 +223,9 @@ button.addEventListener("click", update)
         assert.equal(options.headers['x-goog-api-key'], 'test-gemini-key');
         const body = JSON.parse(options.body);
         if (url.includes('gemini-4-argon')) assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'high' });
+        if (url.includes('gemini-nano-banana-3')) {
+          assert.deepEqual(body.generationConfig.imageConfig, { imageSize: '1K', background: 'TRANSPARENT' });
+        }
         const image = body.generationConfig?.responseModalities?.includes('IMAGE');
         return { ok: true, json: async () => ({ candidates: [{ content: { parts: image
           ? [{ inlineData: { data: 'aW1hZ2U=' } }] : [{ text: 'browser answer' }] } }] }) };
@@ -233,6 +236,25 @@ button.addEventListener("click", update)
       }
       if (url === 'https://generativelanguage.googleapis.com/v1beta/interactions') {
         assert.equal(options.headers['x-goog-api-key'], 'test-gemini-key');
+        const body = JSON.parse(options.body);
+        if (body.model === 'gemini-nano-banana-3') {
+          assert.equal(options.headers['Api-Revision'], '2026-05-20');
+          if (body.generation_config.image_config.task === 'svg_layering') {
+            assert.deepEqual(body.input, [{ type: 'image', data: 'aW1hZ2U=', mime_type: 'image/png' },
+              { type: 'text', text: 'make a layered poster' }]);
+            assert.deepEqual(body.response_format, { type: 'image', image_size: '1K', aspect_ratio: '1:1' });
+            assert.deepEqual(body.generation_config, { image_config: { task: 'svg_layering' }, thinking_level: 'medium' });
+            return { ok: true, json: async () => ({ steps: [{ type: 'model_output', content: [
+              { type: 'image', mime_type: 'image/png', data: 'cHJldmlldw==' },
+              { type: 'image', mime_type: 'image/svg+xml', data: 'PHN2Zy8+' },
+            ] }] }) };
+          }
+          assert.deepEqual(body.generation_config, { image_config: { task: 'upscale' } });
+          assert.deepEqual(body.response_format, { type: 'image', image_size: '2K', mime_type: 'image/png' });
+          assert.deepEqual(body.input, [{ type: 'image', data: 'aW1hZ2U=', mime_type: 'image/png' }]);
+          return { ok: true, json: async () => ({ steps: [{ type: 'model_output',
+            content: [{ type: 'image', data: 'dXBzY2FsZWQ=' }] }], usage: { total_input_tokens: 1, total_output_tokens: 1680 } }) };
+        }
         return { ok: true, json: async () => ({ steps: [{ type: 'model_output',
           content: [{ type: 'video', data: 'b21uaQ==' }] }] }) };
       }
@@ -284,6 +306,18 @@ let picture = image("gemini-3.1-flash-image") {"draw"}
 show picture
 show video("gemini-omni-1.1-flash") {"make a clip"}
 `, false), ['hello world', '1000', 'hello world', 'hello world', 'browser answer', 'gpt answer', 'aW1hZ2U=', 'b21uaQ==']);
+      assert.deepEqual(await run(`
+let cutout = image("gemini-nano-banana-3") {background: "transparent", size: "1K"} {"draw"}
+write_image("cutout.png", cutout)
+let larger = image("gemini-nano-banana-3") {task: "upscale", images: "cutout.png", response: "full"} {""}
+show larger.images[0]
+show larger.generated_images
+show larger.total_tokens
+let poster = image("gemini-nano-banana-3") {output_format: "svg", size: "1K", ratio: "1:1", images: "cutout.png", thinkingLevel: "medium", response: "full"} {"make a layered poster"}
+write_image("poster.svg", poster.text)
+show read_file("poster.svg")
+show poster.preview_png
+`, false), ['dXBzY2FsZWQ=', '1', '2800', '<svg/>', 'cHJldmlldw==']);
       assert.deepEqual(await run(`
 show write_file("diagram.svg", "<svg></svg>")
 let converted = convert(media) {output_type: "webp"} {"diagram.svg"}

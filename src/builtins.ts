@@ -104,6 +104,12 @@ function loadImageForTokenCount(filePath: string): { data: string; mimeType: str
 function imageOutputTokens(model: string, size: string): number | null | undefined {
   const normalizedModel = model.trim().toLowerCase().replace(/^models\//, '');
   const normalizedSize = size.trim().toLowerCase();
+  if (normalizedModel === 'gemini-nano-banana-3' || normalizedModel === 'gemini-nano-banana-2.1') {
+    if (normalizedSize === '8k') return normalizedModel === 'gemini-nano-banana-3' ? 11340 : null;
+    if (normalizedSize === '512' || normalizedSize === '0.5k') return null;
+    if (/^[124]k$/.test(normalizedSize)) return { '1k': 1120, '2k': 1680, '4k': 3780 }[normalizedSize];
+    return undefined;
+  }
   const isImageSize = normalizedSize === '512' || normalizedSize === '0.5k' || /^[124]k$/.test(normalizedSize);
   if (!isImageSize) return undefined;
 

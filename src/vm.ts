@@ -16,6 +16,7 @@ import {
 
 import { getBuiltins, isTruthy, isEqual, stringify, compareValues, normalizeStructuredSchema, structuredResponseSchema, ensureSafePath } from './builtins';
 import { normalizeVideoInputs } from './video-input';
+import { resolveImageAudioInput } from './image-options';
 import { aiRuntime } from './ai-runtime';
 import { formatProfileReport } from './profiler';
 import { getRuntimeProperty, setRuntimeProperty } from './native-object';
@@ -651,16 +652,20 @@ export class VM {
                 ratio: config?.ratio as string | undefined,
                 size:  config?.size  as string | undefined,
                 background: config?.background,
+                imageTask: config?.task ?? undefined,
                 outputFormat: config?.output_format ?? config?.outputFormat,
                 svg: config?.svg,
+                audio: resolveImageAudioInput(config?.audio ?? config?.audio_path ?? config?.audioPath),
                 videos: normalizeVideoInputs(config?.videos ?? config?.video, source => ensureSafePath(source, this.interpreter)),
                 images: Array.isArray(config?.images)
                   ? config.images.map((value: any) => stringify(value))
                   : typeof config?.images === 'string' ? [config.images] : undefined,
               });
-              this.interpreter?.recordMediaUsage(resolvedModel, 'image', response.usage, response.cached === true);
+              this.interpreter?.recordMediaUsage(resolvedModel, 'image', response.usage, response.cached === true, response.images?.length);
               this.push(config?.response === 'full' ? {
                 text: response.text,
+                ...(response.images ? { images: response.images, generated_images: response.images.length } : {}),
+                ...(response.previewPng ? { preview_png: response.previewPng } : {}),
                 model: resolvedModel,
                 ...(this.interpreter?.getLastModelUsage() as Record<string, any> | null ?? {}),
                 finish_reason: response.finishReason ?? null,

@@ -1,4 +1,9 @@
-import { AIRuntime } from '../src/ai-runtime';
+import { AIRuntime, aiRuntime } from '../src/ai-runtime';
+import { Compiler } from '../src/compiler';
+import { Interpreter } from '../src/interpreter';
+import { Lexer } from '../src/lexer';
+import { Parser } from '../src/parser';
+import { VM } from '../src/vm';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -109,7 +114,14 @@ async function main() {
   );
 
   let imageRequest: any = null;
+  let analysisRequest: any = null;
+  let analysisCalls = 0;
   runtime._client.models.generateContent = async (request: any) => {
+    if (request.model === 'models/gemini-3.5-flash-lite') {
+      analysisRequest = request;
+      analysisCalls++;
+      return { text: 'Slow drums and warm synthesizers.' };
+    }
     imageRequest = request;
     return {
       candidates: [{
@@ -133,10 +145,56 @@ async function main() {
     'Gemini image generation receives the system instruction after the runtime context'
   );
   assert(
-    imageRequest?.contents?.[0]?.parts?.[0]?.inlineData?.mimeType === 'audio/wav'
-      && imageRequest?.contents?.[0]?.parts?.[0]?.inlineData?.data === 'mock-image-audio-base64',
-    'Gemini image generation receives inline audio'
+    analysisRequest?.contents?.[0]?.parts?.[0]?.inlineData?.mimeType === 'audio/wav'
+      && analysisRequest?.contents?.[0]?.parts?.[0]?.inlineData?.data === 'mock-image-audio-base64'
+      && analysisRequest?.config?.maxOutputTokens === 256,
+    'Flash-Lite receives the audio and a bounded text output budget'
   );
+  assert(
+    imageRequest?.contents === 'Draw the scene.\n\nAudio analysis:\nSlow drums and warm synthesizers.',
+    'Gemini image generation receives the original prompt and the audio description as text'
+  );
+
+  const originalClient = (aiRuntime as any)._client;
+  try {
+    (aiRuntime as any)._client = runtime._client;
+    const parser = new Parser(new Lexer(`
+      let cover = image("gemini-nano-banana-3") {audio: "data:audio/wav;base64,d2F2", cache: false} {"Draw cover art."}
+      if cover != "mock-image" { raise_error("TestFailure", "Expected a Gemini image") }
+    `).scanTokens());
+    const program = parser.parse();
+    assert(parser.errors.length === 0, 'audio-conditioned Gemini image call parses');
+    const compiler = new Compiler();
+    const chunk = compiler.compileProgram(program);
+    assert(compiler.errors.length === 0, 'audio-conditioned Gemini image call compiles');
+    for (const run of [() => new Interpreter(process.cwd()).interpret(program), () => new VM(process.cwd()).run(chunk)]) {
+      analysisRequest = null;
+      imageRequest = null;
+      await run();
+      assert(analysisRequest?.contents?.[0]?.parts?.[0]?.inlineData?.data === 'd2F2', 'the image primitive routes the recording to Flash-Lite');
+      assert(imageRequest?.contents === 'Draw cover art.\n\nAudio analysis:\nSlow drums and warm synthesizers.', 'the image primitive sends text to Nano Banana 3');
+    }
+  } finally {
+    (aiRuntime as any)._client = originalClient;
+  }
+
+  const imageCacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sesi-gemini-image-audio-cache-'));
+  const originalCacheFile = runtime.getCacheFile;
+  try {
+    runtime.getCacheFile = () => path.join(imageCacheDir, 'cache.json');
+    const before = analysisCalls;
+    const request = {
+      model: 'gemini-nano-banana-3', prompt: 'Draw cover art.',
+      audio: { data: 'd2F2', mimeType: 'audio/wav' },
+    };
+    await runtime.callModel({ ...request, size: '1K' });
+    await runtime.callModel({ ...request, size: '2K' });
+    assert(analysisCalls === before + 1, 'changing image size reuses the audio description');
+    assert(imageRequest?.config?.imageConfig?.imageSize === '2K', 'the second image uses the new size');
+  } finally {
+    runtime.getCacheFile = originalCacheFile;
+    fs.rmSync(imageCacheDir, { recursive: true, force: true });
+  }
 
   let audioRequest: any = null;
   runtime._client.models.generateContent = async (request: any) => {

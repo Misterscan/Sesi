@@ -205,11 +205,12 @@ show cheap
 
 #### Image Models
 
-- `gemini-nano-banana-2.1` - Current high-efficiency image generation and editing model.
+- `gemini-nano-banana-3` - Image generation and editing with native RGBA transparency, direct upscaling up to 8K, and layered SVG output.
+- `gemini-nano-banana-2.1` - High-efficiency image generation and editing up to 4K.
 - `gemini-3.1-flash-image` - Previous-generation model optimized for speed and reference-image consistency.
 - `gemini-3.1-flash-lite-image` - Fast, low-cost model for high-volume generation; not optimized for multiple reference images or sequential editing.
 - `gemini-3-pro-image` - Premium model for complex layouts and high-fidelity text.
-- `gemini-2.5-flash-image` - Legacy model; earliest scheduled shutdown is March 15, 2027. We recommend `gemini-nano-banana-2.1`.
+- `gemini-2.5-flash-image` - Legacy model; earliest scheduled shutdown is March 15, 2027. We recommend `gemini-nano-banana-3`.
 
 #### OpenAI GPT Models
 
@@ -501,7 +502,22 @@ show "Image generated!"
 ```
 ![Sesi Logo](logo.png)
 
-GPT image models work here too, so you can use `image("gpt-image-2")` with the same Sesi flow and write the returned base64 payload with `write_image()`.
+With `gemini-nano-banana-3`, set `background: "transparent"` to generate an RGBA PNG. To upscale an existing image, set `task: "upscale"`, pass the source in `images`, and use an empty prompt. The default upscale size is `"2K"`. You can also request `"4K"` or `"8K"`. Use the default background mode to preserve the source image's alpha channel.
+
+```sesi
+let sticker = image("gemini-nano-banana-3") {size: "1K", background: "transparent"} {"A bluebird sticker with clean edges"}
+write_image("bluebird.png", sticker)
+
+let larger = image("gemini-nano-banana-3") {task: "upscale", images: "bluebird.png", size: "2K", response: "full"} {""}
+write_image("bluebird-2k.png", larger.text)
+show larger.total_cost_usd
+```
+
+For input requirements, multiple outputs, and 8K source sizes, see the [image generation guide](IMAGE_GENERATION.md#native-transparency-and-upscaling-with-gemini-nano-banana-3).
+
+Use `output_format: "svg"` to generate an editable layered SVG with Nano Banana 3. With `response: "full"`, `text` contains the Base64 SVG and `preview_png` contains the flattened PNG preview when Gemini returns one. [Nano Banana 3 SVG example](IMAGE_GENERATION.md#layered-svg-output-with-gemini-nano-banana-3)
+
+GPT image models work here too, so you can use `image("gpt-image*")` with the same Sesi flow and write the returned base64 payload with `write_image()`.
 
 
 ### Code Generation
@@ -659,7 +675,16 @@ if remaining < 500 {conversation = summarizeMemory(conversation)}
 show "Memory token count:" memoryTokens
 ```
 
-`model_usage()` uses the actual counts returned by the provider. Pricing is a dated paid-tier snapshot and excludes tool calls, caching, media, taxes, free-tier allowances, and negotiated discounts.
+`model_usage()` uses provider-reported token counts where available. Cost estimates use a dated paid-tier snapshot and exclude tool fees, provider caching charges, taxes, free-tier allowances, and negotiated discounts.
+
+Nano Banana 3 and Nano Banana 2.1 have the same Standard rates in USD per million tokens. Input is $1.50, text and thinking output is $7.50, and image output is $30. The shared 1K, 2K, and 4K sizes use 1,120, 1,680, and 3,780 image output tokens. Nano Banana 3 also supports 8K at 11,340 image output tokens. [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3)
+
+Use `estimate_cost()` with 1,120 input tokens per source image and the requested output tier to budget a Nano Banana 3 upscale. After the call, `model_usage()` and `response: "full"` use the actual output token count, which can be lower when the result is smaller than the requested tier.
+
+```sesi
+let upscale_cost = estimate_cost("gemini-nano-banana-3", 1120, "2K")
+show upscale_cost.total_cost_usd
+```
 
 The token APIs are deliberately separate:
 

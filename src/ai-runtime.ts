@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { normalizeVideoInputs } from './video-input';
+import { readGeminiLayeredSvg, resolveGeminiImageOptions } from './image-options';
 
 export const DEFAULT_LOCAL_MODEL = 'onnx-community/Qwen2.5-0.5B-Instruct';
 export const DEFAULT_LOCAL_MODEL_WARNING_TOKENS = 2048;
@@ -115,6 +116,10 @@ export class AIRuntime {
   private isGPTImageModel(model: string): boolean {
     const normalized = String(model || '').trim();
     return this.isGPTModel(normalized) && /image/i.test(normalized);
+  }
+
+  private isGeminiImageModel(model: string): boolean {
+    return !this.isGPTModel(model) && !this.isLocalModel(model) && /image|nano/i.test(model);
   }
 
   private isGPTAudioModel(model: string): boolean {
@@ -770,6 +775,34 @@ export class AIRuntime {
     return '';
   }
 
+  private async describeGeminiImageAudio(audio: AIAudioInput, prompt: string, useCache: boolean): Promise<string> {
+    const request: AIRequest = {
+      model: 'gemini-3.5-flash-lite',
+      audio,
+      prompt: `Describe the recording in a short paragraph for an image generator. Include relevant speech, music, ambience, and mood.\n\nImage request: ${prompt}`,
+      maxTokens: 256,
+      thinkingLevel: 'medium',
+    };
+    const cacheHash = useCache ? `image-audio:${this.computeCacheHash(request)}` : undefined;
+    if (cacheHash) {
+      const cached = this.readCache()[cacheHash];
+      if (cached?.text) return cached.text;
+    }
+    const response = await this.client.models.generateContent({
+      model: this.normalizeModelName(request.model),
+      contents: [{ role: 'user', parts: [{ inlineData: audio }, { text: request.prompt }] }],
+      config: { maxOutputTokens: request.maxTokens, thinkingConfig: { thinkingLevel: request.thinkingLevel } },
+    });
+    const description = response.text?.trim();
+    if (!description) throw new Error('The audio analysis returned no description for image generation.');
+    if (cacheHash) {
+      const cache = this.readCache();
+      cache[cacheHash] = { text: description };
+      this.writeCache(cache);
+    }
+    return description;
+  }
+
   private async callGPTAudioModel(request: AIRequest): Promise<AIResponse> {
     if (!request.audio) {
       throw new Error(`GPT audio model "${request.model}" requires Sesi audio input.`);
@@ -1419,6 +1452,9 @@ export class AIRuntime {
       ratio: request.ratio,
       size: request.size,
       background: request.background,
+      imageTask: request.imageTask,
+      nativeImageBackground: request.background !== undefined && /^(?:models\/)?gemini-nano-banana-3$/i.test(request.model.trim())
+        ? true : undefined,
       outputFormat: request.outputFormat,
       svg: request.svg,
       images: request.images,
@@ -1430,7 +1466,7 @@ export class AIRuntime {
       }),
       audio: request.audio
         ? {
-          pipelineVersion: 4,
+          pipelineVersion: this.isGeminiImageModel(request.model) ? 5 : 4,
           mimeType: (request.audio as AIAudioInput).mimeType,
           dataHash: crypto.createHash('sha256').update((request.audio as AIAudioInput).data).digest('hex'),
         }
@@ -1463,6 +1499,50 @@ export class AIRuntime {
       parts.push({ inlineData: { mimeType, data } });
     }
     return parts;
+  }
+
+  private async callGeminiImageInteraction(request: AIRequest, config: NonNullable<ReturnType<typeof resolveGeminiImageOptions>['upscaleConfig' | 'svgConfig']>): Promise<AIResponse> {
+    const references = this.resolveImageParts(request.images ?? []).map(({ inlineData }) => ({
+      type: 'image', data: inlineData.data, mime_type: inlineData.mimeType,
+    }));
+    const upscale = config.generation_config.image_config.task === 'upscale';
+    const input = upscale ? references : references.length ? [...references, { type: 'text', text: request.prompt }] : request.prompt;
+    const result = await this.client.interactions.create({
+      model: 'gemini-nano-banana-3', api_version: 'v1beta', input, ...config,
+    }, { timeout_ms: 300_000, headers: { 'Api-Revision': '2026-05-20' } });
+    const usage = result.usage;
+    if (!upscale) {
+      return {
+        ...readGeminiLayeredSvg(result), finishReason: 'STOP',
+        usage: usage ? {
+          inputTokens: usage.total_input_tokens ?? 0,
+          outputTokens: usage.total_output_tokens ?? 0,
+          thinkingTokens: usage.total_thought_tokens ?? 0,
+          imageInputTokens: usage.input_tokens_by_modality?.find((entry: any) => entry.modality === 'image')?.tokens,
+          imageOutputTokens: usage.output_tokens_by_modality?.find((entry: any) => entry.modality === 'image')?.tokens,
+        } : undefined,
+      };
+    }
+    const outputs: string[] = (result.steps ?? [])
+      .filter((step: any) => step.type === 'model_output')
+      .flatMap((step: any) => step.content ?? [])
+      .filter((part: any) => part.type === 'image' && part.data)
+      .map((part: any) => part.data);
+    if (outputs.length !== references.length) {
+      throw new Error(`Image upscaling returned ${outputs.length} of ${references.length} requested images.`);
+    }
+    // The upsampler bills a fixed input tier per image. Some responses report only control tokens in total_input_tokens.
+    const inputTokens = references.length * 1120;
+    return {
+      text: outputs[0], images: outputs, finishReason: 'STOP',
+      usage: usage ? {
+        inputTokens,
+        outputTokens: usage.total_output_tokens ?? 0,
+        thinkingTokens: usage.total_thought_tokens ?? 0,
+        imageInputTokens: inputTokens,
+        imageOutputTokens: usage.output_tokens_by_modality?.find((entry: any) => entry.modality === 'image')?.tokens,
+      } : undefined,
+    };
   }
 
   private resolveVideoInputs(request: AIRequest): AIRequest {
@@ -1588,17 +1668,24 @@ export class AIRuntime {
   }
 
   async callModel(request: AIRequest): Promise<AIResponse> {
+    const imageOptions = resolveGeminiImageOptions({
+      ...request,
+      imageCount: request.images?.length ?? 0,
+      hasOtherMedia: Boolean(normalizeVideoInputs(request.videos)?.length || (request.imageTask === 'upscale' && request.audio)),
+      hasInstruction: Boolean(request.systemPrompt?.trim() || request.search || request.tools?.length),
+      getThinkingLevel: () => resolveThinking(request.model, request.thinkingLevel).thinkingConfig?.thinkingLevel,
+    });
     if (request.outputFormat !== undefined) {
-      if (request.outputFormat !== 'svg' || !this.isGPTImageModel(request.model)) {
-        throw new Error('output_format: "svg" requires a supported GPT image model.');
+      if (request.outputFormat !== 'svg' || (!this.isGPTImageModel(request.model) && !imageOptions.svgConfig)) {
+        throw new Error('output_format: "svg" requires gemini-nano-banana-3 or a supported GPT image model.');
       }
       if (request.stream) {
-        throw new Error('GPT image SVG output does not support streaming.');
+        throw new Error('Image SVG output does not support streaming.');
       }
     }
     if (request.svg !== undefined) {
-      if (request.outputFormat !== 'svg' || typeof request.svg?.model !== 'string' || !request.svg.model.trim()) {
-        throw new Error('SVG author settings require output_format: "svg" and a non-empty svg.model.');
+      if (!this.isGPTImageModel(request.model) || request.outputFormat !== 'svg' || typeof request.svg?.model !== 'string' || !request.svg.model.trim()) {
+        throw new Error('SVG author settings require a GPT image model, output_format: "svg", and a non-empty svg.model.');
       }
     }
     request = this.resolveVideoInputs(request);
@@ -1657,6 +1744,23 @@ export class AIRuntime {
         return gptResponse;
       }
 
+      const geminiImage = this.isGeminiImageModel(request.model);
+      if (request.audio && geminiImage) {
+        const description = await this.describeGeminiImageAudio(request.audio as AIAudioInput, request.prompt, useCache);
+        request = { ...request, prompt: `${request.prompt}\n\nAudio analysis:\n${description}`, audio: undefined };
+      }
+
+      const interactionConfig = imageOptions.upscaleConfig ?? imageOptions.svgConfig;
+      if (interactionConfig) {
+        const response = await this.callGeminiImageInteraction(request, interactionConfig);
+        if (useCache) {
+          const cache = this.readCache();
+          cache[cacheHash] = response;
+          this.writeCache(cache);
+        }
+        return response;
+      }
+
       const client = this.client;
       const resolvedModel = this.normalizeModelName(request.model);
       
@@ -1667,7 +1771,7 @@ export class AIRuntime {
       const { thinkingConfig } = resolveThinking(request.model, request.thinkingLevel);
 
       // Handle image generation models dynamically
-      if (request.model.includes('image') || request.model.includes('nano')) {
+      if (geminiImage) {
         const imageConfig: any = {};
         if (request.ratio) imageConfig.aspectRatio = request.ratio;
         if (request.size) imageConfig.imageSize = request.size;
@@ -1686,51 +1790,49 @@ export class AIRuntime {
         if (request.topP !== undefined) configObj.topP = request.topP;
         if (thinkingConfig) configObj.thinkingConfig = thinkingConfig;
         if (systemInstruction) configObj.systemInstruction = systemInstruction;
+        if (imageOptions.background) {
+          // The installed SDK filters out the newer background field.
+          configObj.httpOptions = {
+            apiVersion: 'v1beta',
+            extraBody: { generationConfig: { imageConfig: { background: imageOptions.background } } },
+          };
+        }
 
         const imageParts = request.images && request.images.length > 0
           ? this.resolveImageParts(request.images)
           : [];
-        const imageAudioParts = request.audio
-          ? [{ inlineData: {
-            mimeType: (request.audio as AIAudioInput).mimeType,
-            data: (request.audio as AIAudioInput).data,
-          } }]
-          : [];
         const response = await client.models.generateContent({
           model: resolvedModel,
-          contents: imageParts.length > 0 || imageAudioParts.length > 0 || request.videos
-            ? [{ role: 'user', parts: [...imageParts, ...imageAudioParts, ...this.resolveVideoParts(request), { text: request.prompt }] }]
+          contents: imageParts.length > 0 || request.videos
+            ? [{ role: 'user', parts: [...imageParts, ...this.resolveVideoParts(request), { text: request.prompt }] }]
             : request.prompt,
           config: configObj
         });
         
-        let base64String = null;
-        if (response.candidates && response.candidates.length > 0) {
-           const candidate = response.candidates[0];
-           if (candidate.finishReason && candidate.finishReason !== 'STOP') {
-               throw new Error(`Image generation failed with finish reason: ${candidate.finishReason}`);
-           }
-           if (candidate.content && candidate.content.parts) {
-               for (const part of candidate.content.parts) {
-                   if (part.inlineData) {
-                       base64String = part.inlineData.data;
-                       break;
-                   }
-               }
-           }
+        const candidate = response.candidates?.[0];
+        if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+          throw new Error(`Image generation failed with finish reason: ${candidate.finishReason}`);
         }
-
-        if (!base64String) {
+        const images: string[] = (candidate?.content?.parts ?? [])
+          .filter((part: any) => !part.thought && part.inlineData?.data)
+          .map((part: any) => part.inlineData.data);
+        if (images.length === 0) {
           throw new Error("Image generation failed or returned no image output.");
         }
+        const usage = response.usageMetadata;
+        const imageTokens = (details?: Array<{ modality: string; tokenCount?: number }>) =>
+          details?.length ? details.reduce((total, detail) => total + (detail.modality === 'IMAGE' ? detail.tokenCount ?? 0 : 0), 0) : undefined;
         
         const resObj: AIResponse = {
-          text: base64String, // Return the base64 string directly
+          text: images[0],
+          ...(imageOptions.nanoBanana3 ? { images } : {}),
           finishReason: 'STOP',
-          usage: response.usageMetadata ? {
-            inputTokens: response.usageMetadata.promptTokenCount ?? 0,
-            outputTokens: response.usageMetadata.candidatesTokenCount ?? 0,
-            thinkingTokens: response.usageMetadata.thoughtsTokenCount ?? 0,
+          usage: usage ? {
+            inputTokens: usage.promptTokenCount ?? 0,
+            outputTokens: usage.candidatesTokenCount ?? 0,
+            thinkingTokens: usage.thoughtsTokenCount ?? 0,
+            imageInputTokens: imageTokens(usage.promptTokensDetails),
+            imageOutputTokens: imageTokens(usage.candidatesTokensDetails),
           } : undefined,
         };
 
