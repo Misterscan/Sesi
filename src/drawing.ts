@@ -212,7 +212,10 @@ export function validateDrawing(output: string, canvas: CanvasOptions, libraries
   visit(program.statements.slice(bodyStart, -1));
   visit(save.arguments[3]);
 
-  const diagnostic = runDryRunSemanticChecks(source, undefined, { builtins: drawingHelpers })
+  const diagnostic = runDryRunSemanticChecks(source, undefined, {
+    builtins: drawingHelpers,
+    typeAnnotations: parser.typeAnnotationOffsets,
+  })
     .find(entry => entry.severity === 'error') ?? runTypeChecks(program).find(entry => entry.severity === 'error');
   if (diagnostic) invalid(diagnostic.message, diagnostic.line);
   try {

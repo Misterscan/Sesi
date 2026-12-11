@@ -482,6 +482,7 @@ const BUILTINS = new Set([
 
 export function runDryRunSemanticChecks(source: string, baseDir?: string, options?: {
   drawingCalls?: ReadonlySet<number>;
+  typeAnnotations?: ReadonlySet<number>;
   builtins?: ReadonlySet<string>;
 }): DryRunDiagnostic[] {
   const tokens = tokenize(source);
@@ -553,6 +554,7 @@ export function runDryRunSemanticChecks(source: string, baseDir?: string, option
 
   const diagnostics: DryRunDiagnostic[] = [];
   for (const reference of refs) {
+    if (options?.typeAnnotations?.has(reference.token.offset)) continue;
     if (reference.name === 'drawing' && options?.drawingCalls?.has(reference.token.offset)) continue;
     const binding = tokenScopes.get(reference.token)?.resolve(reference.name);
     if (binding) binding.readCount++;

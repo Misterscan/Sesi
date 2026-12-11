@@ -20,6 +20,7 @@ cab2.cab
 *.pkg
 
 # Sesi specific folders and files
+build/
 assets_*
 assets
 agent-commons

@@ -74,6 +74,7 @@ export class Parser {
   private pendingComments: string[] = [];
   private beforeStatementBlock = false;
   public readonly drawingCallOffsets = new Set<number>();
+  public readonly typeAnnotationOffsets = new Set<number>();
 
   constructor(tokens: Token[], private readonly reportErrors = true) {
     this.tokens = tokens;
@@ -1489,7 +1490,9 @@ export class Parser {
 
   private parseSingleTypeAnnotation(): TypeAnnotation {
     if (this.check('IDENTIFIER')) {
-      const name = this.advance().lexeme;
+      const token = this.advance();
+      const name = token.lexeme;
+      if (token.offset !== undefined) this.typeAnnotationOffsets.add(token.offset);
       switch (name) {
         case 'number':
         case 'num': {

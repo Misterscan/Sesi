@@ -169,13 +169,14 @@ const PRICING_RULES: PricingRule[] = [
     source: OPENAI_PRICING_SOURCE,
   },
   {
-    models: ['gpt-6.2-astra'],
+    models: ['gpt-6.2-astra', 'gpt-6.3-astra'],
     standard: { inputPerMillion: 8, outputPerMillion: 40 },
     longContext: {
       aboveInputTokens: 272_000,
       rates: { inputPerMillion: 16, outputPerMillion: 60 },
     },
     source: OPENAI_PRICING_SOURCE,
+    asOf: '2026-12-11',
   },
   {
     models: ['gpt-6-astra'],

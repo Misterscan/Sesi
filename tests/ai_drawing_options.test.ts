@@ -12,6 +12,11 @@ import { VM } from '../src/vm';
 
 const generated = `allow "std/draw" in as Draw
 allow "std/math" in as Math
+fn label(index: number = 1) -> string {
+  let title: string = str(index)
+  return title
+}
+Draw.raw(label())
 Draw.save_png("drawing.png", 1024, 1024)`;
 
 async function execute(source: string, engine: 'interpreter' | 'vm') {
