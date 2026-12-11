@@ -88,6 +88,7 @@ export const enum OpCode {
   SET_UPVALUE,   // operand: upvalue index
   CLOSE_UPVALUE,
   CONVERT,
+  CALL_DRAWING,  // pops model, brief, and config
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +260,7 @@ function disassembleInstruction(chunk: Chunk, ip: number): [string, number] {
     case OpCode.RETURN_VOID:    return simpleInstr('RETURN_VOID');
     case OpCode.CALL_BUILTIN:   return twoByteInstr('CALL_BUILTIN');
     case OpCode.CALL_MODEL:     return twoByteInstr('CALL_MODEL');
+    case OpCode.CALL_DRAWING:   return simpleInstr('CALL_DRAWING');
     case OpCode.CALL_IMAGE:     return twoByteInstr('CALL_IMAGE');
     case OpCode.CALL_VIDEO:     return twoByteInstr('CALL_VIDEO');
     case OpCode.PRINT:          return byteInstr('PRINT');

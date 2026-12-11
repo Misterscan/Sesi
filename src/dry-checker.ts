@@ -16,6 +16,7 @@ interface ScopeToken {
   line: number;
   col: number;
   length: number;
+  offset: number;
 }
 
 interface Declaration {
@@ -219,7 +220,7 @@ function tokenize(text: string): ScopeToken[] {
     else if (lexeme.startsWith('$')) type = 'ENV_LOOKUP';
     else if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(lexeme)) type = keywords.has(lexeme) ? lexeme.toUpperCase() : 'IDENTIFIER';
     else if (/^[0-9]+(\.[0-9]+)?$/.test(lexeme)) type = 'NUMBER';
-    tokens.push({ type, lexeme, line, col: match.index - lineOffsets[line], length: lexeme.length });
+    tokens.push({ type, lexeme, line, col: match.index - lineOffsets[line], length: lexeme.length, offset: match.index });
   }
   return tokens;
 }
@@ -423,7 +424,7 @@ function shouldPushScope(index: number, tokens: ScopeToken[]): boolean {
       let functionIndex = open - 1;
       while (functionIndex >= 0 && (tokens[functionIndex].type === 'NEWLINE' || tokens[functionIndex].type === 'COMMENT')) functionIndex--;
       const functionToken = tokens[functionIndex];
-      if (functionToken?.type === 'IDENTIFIER' && ['model', 'structured_output', 'image_model'].includes(functionToken.lexeme)) return false;
+      if (functionToken?.type === 'IDENTIFIER' && ['model', 'drawing', 'structured_output', 'image_model'].includes(functionToken.lexeme)) return false;
     }
   }
 
@@ -454,7 +455,7 @@ function shouldPushScope(index: number, tokens: ScopeToken[]): boolean {
           let functionIndex = openParen - 1;
           while (functionIndex >= 0 && (tokens[functionIndex].type === 'NEWLINE' || tokens[functionIndex].type === 'COMMENT')) functionIndex--;
           const functionToken = tokens[functionIndex];
-          if (functionToken?.type === 'IDENTIFIER' && ['model', 'image_model'].includes(functionToken.lexeme)) return false;
+          if (functionToken?.type === 'IDENTIFIER' && ['model', 'drawing', 'image_model'].includes(functionToken.lexeme)) return false;
         }
       }
     }
@@ -479,7 +480,10 @@ const BUILTINS = new Set([
   'matrix_sigmoid', 'matrix_dsigmoid', 'matrix_sum_rows', 'matrix_mse',
 ]);
 
-export function runDryRunSemanticChecks(source: string, baseDir?: string): DryRunDiagnostic[] {
+export function runDryRunSemanticChecks(source: string, baseDir?: string, options?: {
+  drawingCalls?: ReadonlySet<number>;
+  builtins?: ReadonlySet<string>;
+}): DryRunDiagnostic[] {
   const tokens = tokenize(source);
   const { decls, refs } = findDeclarationsAndReferences(tokens);
   decls.push(...wildcardImportDeclarations(tokens, baseDir));
@@ -549,9 +553,10 @@ export function runDryRunSemanticChecks(source: string, baseDir?: string): DryRu
 
   const diagnostics: DryRunDiagnostic[] = [];
   for (const reference of refs) {
+    if (reference.name === 'drawing' && options?.drawingCalls?.has(reference.token.offset)) continue;
     const binding = tokenScopes.get(reference.token)?.resolve(reference.name);
     if (binding) binding.readCount++;
-    else if (!BUILTINS.has(reference.name)) {
+    else if (!(options?.builtins ?? BUILTINS).has(reference.name)) {
       diagnostics.push({
         severity: 'error', code: 'undefined-symbol',
         line: reference.token.line + 1, column: reference.token.col + 1,

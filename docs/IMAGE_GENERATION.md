@@ -2,6 +2,8 @@
 
 Sesi provides a native, language-level primitive for image generation and manipulation, including image-to-image tasks like style transfer, upscaling, and editing. This primitive is designed to interoperate seamlessly with Sesi's file system builtins, allowing you to generate and persist images with minimal boilerplate.
 
+For editable images constructed with Sesi's drawing APIs, use [drawing source generation](#drawing-source-generation). `drawing()` supplies a hosted model with Sesi, `std/draw`, and `std/math` references and returns a source program you can save and execute.
+
 ## The `image` Primitive
 
 To generate or manipulate an image, use the `image` keyword followed by the model name, an optional configuration block, and a prompt block.
@@ -208,6 +210,62 @@ Base64 audio is supported too:
 let wav = read_file("voice-note.wav", "base64")
 let cover = image("gpt-image-2.6-sunburst") {audio: {data: wav, mimeType: "audio/wav"}} {"Turn this recording into a cinematic poster."}
 ```
+
+## Drawing Source Generation
+
+Use `drawing(modelName) {options} {brief}` to generate an editable Sesi drawing program. The model name can be a string, a variable, or an alias registered with `set_alias`. The options block is optional. Keep the contents of the options and brief blocks on their respective lines, following `model()` block syntax.
+
+```sesi
+let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "observatory.png", thinkingLevel: "medium"} {"A moonlit observatory with mountain silhouettes."}
+let usage = model_usage()
+show usage.total_tokens
+show usage.total_cost_usd
+write_file("observatory.sesi", source)
+```
+
+The returned string contains Sesi code. The generated program imports both `std/draw` and `std/math` and ends with one `Draw.save_png(...)` or `Draw.save_svg(...)` call. To render the saved program, execute it with Sesi:
+
+```sesi
+sesi("observatory.sesi")
+```
+
+<img src="observatory.png" alt="A moonlit observatory with mountain silhouettes." style="width:100%;">
+
+This writes the image to the specified path, relative to the working directory if it is not absolute, subject to the usual filesystem permissions. Parent directories must already exist. The `.sesi` file remains available for editing and rendering again. The Node bytecode VM and tree-walking interpreter support drawing calls.
+
+### Drawing Options
+
+| Option | Value | Behavior |
+| --- | --- | --- |
+| `width`, `height` | Positive integers | Set the canvas dimensions in pixels. |
+| `format` | `"png"` or `"svg"` | Select raster or vector output. |
+| `filename` | A path ending in `.png` or `.svg` | Set the generated program's output path. Its extension must match the format. |
+| `thinkingLevel` | A provider-supported level string or the legacy thinking object | Set the code-generation model's reasoning effort. |
+| `max_tokens` | Positive integer | Set the response token budget. The default is 32,768. |
+| `cache` | Boolean | Enable cached generation, which is on by default, or use `false` for a fresh request. |
+| `images` | String or array of strings | Supply reference images to the code-generation model. Local paths are subject to filesystem restrictions; GPT models also accept HTTP(S) and image data URLs. |
+| `search` | Boolean | Enable web search grounding when supported by the model. Defaults to off. |
+
+Explicit canvas options take precedence over the brief. The brief supplies omitted values. When both leave a value unspecified, the fallback is a 1024 × 1024 PNG named `drawing.png`. SVG output uses `drawing.svg` when no filename is specified. A filename option can supply the format through its extension and can include directories, such as `path/to/scene.png`. Paths outside permitted directories require the usual local filesystem access.
+
+For reference-guided drawing, pass a local image (or an array of image paths) and optionally enable search:
+
+```sesi
+let source = drawing("gemini-4-hydrogen") {images: "references/garden.png", search: true, cache: false} {"Draw a garden in the reference image's style, informed by current planting ideas."}
+write_file("garden.sesi", source)
+```
+
+The images and search results inform the model that writes the source; they are not automatically embedded in or loaded by the generated program. Use a vision-capable model, and check its support for web search. Gemini references are local files; GPT text models also accept image data URLs and HTTP(S) URLs.
+
+To generate vector source, select `format: "svg"` and a matching filename:
+
+```sesi
+let source = drawing("gpt-6.2-sol") {width: 960, height: 640, format: "svg", filename: "garden.svg"} {"A botanical garden map with labeled paths and planting beds."}
+write_file("garden.sesi", source)
+sesi("garden.sesi")
+```
+
+`drawing()` checks the source's syntax, symbols, types, library usage, required imports, and final export. Validation errors include source locations when available and raise a catchable error. `model_usage()` records provider usage before source validation. Cached responses report their cache status and zero new generation tokens. See [Thinking Levels](REASONING.md#thinking-levels) for provider-specific settings and [Drawing in Sesi](../getting-started/SVG-AND-PIXELS.md) for the drawing APIs.
 
 ## File I/O Integration: `write_image`/`write_file`
 

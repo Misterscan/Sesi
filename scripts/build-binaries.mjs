@@ -177,17 +177,6 @@ if (process.platform === 'win32') {
 
     console.log(`Preparing custom base binary: ${builtBin}`);
     fs.copyFileSync(fetchedBin, builtBin);
-
-    try {
-      console.log('Applying icon to custom base binary via rcedit...');
-      const { rcedit } = await import('rcedit');
-      await rcedit(builtBin, { icon: path.join(repoRoot, 'favicon.ico') });
-      console.log('Successfully applied favicon.ico to custom base binary!');
-    } catch (e) {
-      console.warn('rcedit warning on base binary (non-fatal):', e.message);
-    }
-  } else {
-    console.warn('Warning: Could not locate fetched base binary to apply icon.');
   }
 }
 

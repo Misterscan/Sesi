@@ -394,6 +394,7 @@ export class Lexer {
       literal,
       line: this.line,
       column: this.column - lexeme.length,
+      offset: this.position - lexeme.length,
     });
   }
 }

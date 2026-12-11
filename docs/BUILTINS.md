@@ -1938,6 +1938,22 @@ seq.render_midi("beat.mid")
 
 ## Drawing Functions (std/draw)
 
+### Generate a drawing script with `drawing()`
+
+Pass a model name or an alias, followed by an optional options block and a drawing brief.
+
+```sesi
+let scene_model = "gpt-6.2-sol"
+let file = "observatory.sesi"
+let source = drawing(scene_model) {width: 1280, height: 720, format: "png", filename: "observatory.png"} {"A moonlit observatory with mountain silhouettes and a restrained blue palette."}
+write_file(file, source)
+sesi(file, source)
+```
+
+`drawing()` returns checked Sesi source. Every script imports `std/draw` and `std/math`. Run the returned script separately to save the image at the requested path. The Node bytecode VM and tree-walking interpreter support `drawing()`.
+
+The options block accepts `width`, `height`, `format` (`"png"` or `"svg"`), `filename`, `cache`, `max_tokens`, `thinkingLevel`, `images` (reference image path or paths), and `search` (boolean). Canvas options take precedence over the brief. The default is a 1024 × 1024 PNG saved as `drawing.png`. A filename may include a path and must have an extension matching its format. Parent directories must exist, and normal filesystem restrictions apply.
+
 ### Color and procedural helpers
 
 | Function | Behavior |

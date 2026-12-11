@@ -35,6 +35,7 @@ import {
   type ObjectLiteral,
   type PromptExpression,
   type ModelCallExpression,
+  type DrawingCallExpression,
   type StructuredOutputExpression,
   type ToolCallExpression,
   type AIRequest,
@@ -65,6 +66,7 @@ import { createMpcModule } from './mpc';
 import type { Chunk } from './chunk';
 import { documentationSummary, normalizeDocumentation } from './documentation';
 import { desugarMakeStatement } from './make';
+import { drawingRequest, validateDrawing } from './drawing';
 
 function getSharp(): typeof import('sharp') {
   // Core Text can fail to load fallback fonts in headless macOS processes.
@@ -1237,6 +1239,8 @@ export class Interpreter {
 
         case 'ModelCallExpression':
           return await this.evaluateModelCall(expr);
+        case 'DrawingCallExpression':
+          return await this.evaluateDrawingCall(expr);
 
         case 'StructuredOutputExpression':
           return await this.evaluateStructuredOutput(expr);
@@ -1595,6 +1599,41 @@ export class Interpreter {
       task: typeof pick('task') === 'string' ? pick('task') as string : undefined,
       onUsage: (usage) => this.recordMediaUsage(model, 'video', usage),
     });
+  }
+
+  private async evaluateDrawingCall(expr: DrawingCallExpression): Promise<string> {
+    const model = await this.evaluateExpression(expr.modelName);
+    const brief = await this.evaluateExpression(expr.prompt);
+    const config: Record<string, RuntimeValue> = Object.create(null);
+    for (const [key, value] of Object.entries(expr.config ?? {})) {
+      config[key] = await this.evaluateExpression(value);
+    }
+    return this.callDrawing(model, brief, config);
+  }
+
+  public async callDrawing(model: RuntimeValue, brief: RuntimeValue, config: Record<string, RuntimeValue> | null): Promise<string> {
+    if (typeof model !== 'string' || model.trim() === '') {
+      throw new Error('drawing() expects a hosted model name string or alias.');
+    }
+    const resolvedModel = this.resolveModelName(model.trim()).trim();
+    const libraries = new Map([
+      ['Draw', this.loadStdModule('std/draw')!],
+      ['Math', this.loadStdModule('std/math')!],
+    ]);
+    const { request, canvas } = drawingRequest(resolvedModel, brief, config, libraries);
+    if (request.images) {
+      request.images = request.images.map(image => {
+        const source = image.trim();
+        return /^(?:https?:\/\/|data:image\/[a-z0-9.+-]+;base64,)/i.test(source)
+          ? source : ensureSafePath(image, this);
+      });
+    }
+    const response = await aiRuntime.callModel(request);
+    this.recordModelUsage(resolvedModel, response.usage, response.cached === true);
+    if (response.finishReason && !['STOP', 'COMPLETED'].includes(response.finishReason.toUpperCase())) {
+      throw new Error(`drawing() generation did not complete (finish reason: ${response.finishReason}).`);
+    }
+    return validateDrawing(response.text, canvas, libraries);
   }
 
   private async evaluateModelCall(

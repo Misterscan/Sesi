@@ -149,6 +149,8 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 **normal_call**: function_name(argument1, argument2)
 **note**: Piping passes the value on the left as the first function argument. Normal calls are generally recommended for readability.
 **pipe_call**: value | function_name(other_arguments)
+**bindings**: Use `let`; `const` is not supported.
+**conditionals**: Use `if`/`else`; the parser does not support a ternary operator.
 
 ### sesi_language
 
@@ -320,6 +322,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 **syntax**: **ai_primitives**: - model
     - image
     - video
+    - drawing
     - structured_output
     - tool_call
   **control_flow**: - if_else
@@ -331,7 +334,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - try_catch_finally
     - return
   **declarations**: - let
-    - const
     - fn
     - async
     - make
@@ -346,7 +348,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - arithmetic
     - comparisons
     - logical_short_circuiting
-    - conditional_expressions
     - await
   **modules**: - import
     - allow
@@ -466,7 +467,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - comparisons
       - logical_operations
       - assignments
-      - conditional_expressions
       - arrays
       - objects
       - indexing
@@ -737,12 +737,12 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - audio
       - web search
   **openai**: **APIs**: **image**: **condition**: GPT model name contains 'image'
-        **endpoint**: images.generate
+        **endpoints**: images.generate and images.edit
         **supports**: - prompt-based image generation
           - ratio-to-size mapping
-        **unsupported**: - audio input
-          - reference images
-          - tools
+          - reference image editing
+          - audio input via a separate audio analysis step
+        **unsupported**: - tools
           - web search
           - streaming
       **text**: **endpoint**: responses.create
@@ -763,15 +763,15 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     **sdk**: openai
 **request_features**: **audio**: **supported_by**: - Gemini text
       - Gemini transcription
+      - OpenAI GPT text and image via audio analysis
     **unsupported_by**: - local
-      - OpenAI GPT text
-      - OpenAI GPT image
   **context_injection**: **enabled_for**: - OpenAI text
       - Gemini text
     **format**: [System context: Current date and time is <UTC date>]
   **images**: **encoding**: Base64
-    **source**: Local filesystem paths
+    **source**: Local filesystem paths; GPT also accepts data URLs and HTTP(S) URLs
     **supported_by**: - OpenAI text
+      - OpenAI image editing
       - Gemini text
       - Gemini image generation
   **search**: **gemini**: **tool**: googleSearch
@@ -788,19 +788,20 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
         - fenced JSON
       **response_format**: JSON string with TOOL_CALL finish reason
     **openai**: **response_format**: JSON string containing name, args, and optional call_id
-**speech**: **synthesis**: **default_model**: gemini-2.5-flash-preview-tts
+**speech**: **synthesis**: **default_model**: gemini-3.8-flash-lite-tts
     **default_voice**: Vindemiatrix
+    **speech_builtin_default_voice**: Kore when a Gemini model is supplied
     **method**: synthesizeSpeech
     **output**: Base64 encoded WAV
     **processing**: - Receives PCM audio from Gemini
       - Extracts sample rate from MIME type
       - Constructs a 44-byte WAV header
     **provider**: Gemini
-  **transcription**: **default_model**: gemini-3.5-flash-lite
+  **transcription**: **default_model**: gpt-transcribe
     **method**: transcribeSpeech
     **optional_language_instruction**: true
     **output**: Plain transcript text
-    **provider**: Gemini
+    **provider**: OpenAI by default; Gemini when a Gemini model is selected
 **state**: **_client**: **purpose**: Lazy-initialized Google Gemini client
   **_openAIClient**: **purpose**: Lazy-initialized OpenAI client
   **conversationHistory**: **purpose**: Stores memory entries by memory ID
@@ -831,16 +832,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
         - multiple reference images
         - aspect ratio
         - task configuration
-    **standard**: **endpoint**: models.generateVideos
-      **polling**: **default_interval_ms**: 10000
-        **minimum_interval_ms**: 100
-      **supports**: - prompt
-        - first reference image
-        - aspect ratio
-        - duration
-        - resolution
-        - negative prompt
-        - audio generation
+  **unsupported**: Veo generation and polling options
   **output**: Base64 encoded MP4 video
   **provider**: Gemini
 
@@ -984,15 +976,15 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       **supported_sizes**: - 1024x1024
         - 1536x1024
         - 1024x1536
-  **speech_synthesis**: **default_model**: gemini-2.5-flash-preview-tts
+  **speech_synthesis**: **default_model**: gemini-3.8-flash-lite-tts
     **default_voice**: Vindemiatrix
+    **speech_builtin_default_voice**: Kore when a Gemini model is supplied
     **output**: base64_encoded_wav
     **provider**: gemini
-  **transcription**: **default_model**: gemini-3.5-flash-lite
+  **transcription**: **default_model**: gpt-transcribe
     **output**: plain_transcript
-    **provider**: gemini
+    **provider**: OpenAI by default; Gemini when selected
   **video_generation**: **modes**: - omni_interactions
-      - generateVideos_operation_polling
     **outputs**: base64_encoded_video
     **provider**: gemini
 **memory**: **automatic_summarization**: true
@@ -1076,20 +1068,16 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 **multimedia**: **image_generation**: **providers**: - OpenAI GPT image models
       - Gemini image models
   **speech**: **synthesis**: **default_voice**: Vindemiatrix
+      **speech_builtin_default_voice**: Kore when a Gemini model is supplied
       **output**: Base64-encoded WAV
       **provider**: Gemini
-    **transcription**: **default_model**: gemini-3.5-flash-lite
-      **provider**: Gemini
+    **transcription**: **default_model**: gpt-transcribe
+      **provider**: OpenAI by default; Gemini when selected
   **video_generation**: **features**: - reference images
       - aspect ratio
-      - duration
-      - resolution
-      - negative prompt
-      - audio generation
-      - polling interval
+      - task configuration
     **provider**: Gemini
     **supported_modes**: - Omni interaction video generation
-      - asynchronous generateVideos polling
 **persistent_response_cache**: **algorithm**: SHA-256
   **cache_key_includes**: - model
     - local_model_configuration
@@ -1105,7 +1093,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - models.generateContentStream
       - models.countTokens
       - models.embedContent
-      - models.generateVideos
       - interactions.create
     **authentication**: GEMINI_API_KEY
     **capabilities**: - text_generation
@@ -1145,8 +1132,8 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - memory_summarization
     **credential**: GEMINI_API_KEY
     **default_provider**: true
-    **default_transcription_model**: gemini-3.5-flash-lite
-    **default_tts_model**: gemini-2.5-flash-preview-tts
+    **transcription**: Select a Gemini model explicitly; the overall default is OpenAI gpt-transcribe.
+    **default_tts_model**: gemini-3.8-flash-lite-tts
     **embedding_models**: - gemini-embedding-001
       - gemini-embedding-2
     **features**: - text_generation
@@ -1301,12 +1288,14 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   **openai**: **APIs**: - responses.create
       - responses.inputTokens.count
       - images.generate
+      - images.edit
       - Responses API
       - Images API
       - Input token counting API
     **api**: - responses.create
       - responses.inputTokens.count
       - images.generate
+      - images.edit
     **authentication**: OPENAI_API_KEY
     **capabilities**: - text_generation
       - image_input
@@ -1417,13 +1406,14 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - automated_tool_limit
 **singleton**: aiRuntime
 **singleton_export**: aiRuntime
-**speech**: **synthesis**: **default_model**: gemini-2.5-flash-preview-tts
+**speech**: **synthesis**: **default_model**: gemini-3.8-flash-lite-tts
     **default_voice**: Vindemiatrix
+    **speech_builtin_default_voice**: Kore when a Gemini model is supplied
     **output**: base64_encoded_wav
     **provider**: Gemini
-  **transcription**: **default_model**: gemini-3.5-flash-lite
+  **transcription**: **default_model**: gpt-transcribe
     **output**: transcript_text
-    **provider**: Gemini
+    **provider**: OpenAI by default; Gemini when selected
 **supported_providers**: **gemini**: **authentication**: GEMINI_API_KEY
     **capabilities**: - text_generation
       - image_input
@@ -1461,6 +1451,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   **openai**: **APIs**: - responses.create
       - responses.inputTokens.count
       - images.generate
+      - images.edit
     **authentication**: OPENAI_API_KEY
     **capabilities**: - text_generation
       - image_input
@@ -1479,15 +1470,10 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - image_to_base64_conversion
   - audio_pcm_to_wav_conversion
 **video_generation**: **output**: base64_encoded_video
-  **supports**: - Gemini video generation operations
-    - Omni interaction-based video generation
+  **supports**: - Gemini Omni interaction-based video generation
     - reference images
     - aspect ratios
-    - durations
-    - resolutions
-    - negative prompts
-    - generated audio
-    - operation polling
+    - task configuration
 
 ### ai_usage
 
@@ -1513,779 +1499,37 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - cached
   **signature**: model_usage() -> object|null
 
+### drawing_source_generation
+
+**signature**: drawing(modelName) {options} {brief} -> string
+**behavior**: A hosted model generates validated, editable Sesi source; drawing() returns source without executing it or writing an image. Model aliases are supported; local models are rejected.
+**options**: width and height are positive integers; format is "png" or "svg"; filename is a path with a matching extension; cache and search are booleans; max_tokens is a positive integer; thinkingLevel is a provider-supported level or legacy object; images is a reference-image path or array of paths (GPT text models also accept HTTP(S) and image data URLs). Local references obey filesystem restrictions; images and search inform source generation, not rendering.
+**defaults**: If the options and brief omit canvas values, the model is instructed to use a 1024 by 1024 PNG named drawing.png, or drawing.svg for SVG. These canvas fallbacks are not enforced by validation. max_tokens defaults to 32768, caching is enabled by default, and an omitted thinkingLevel uses provider defaults. Filename extension can infer format. Explicit options override the brief.
+**validation**: Generated code imports std/draw as Draw and std/math as Math, uses the permitted drawing language and helpers, and ends with one direct Draw.save_png or Draw.save_svg call with a literal path and positive integer dimensions. Syntax, symbols, types, API use, and requested canvas options are checked.
+**rendering**: Save the returned source and execute it separately. Relative output paths resolve from the working directory; parent directories must exist and normal filesystem restrictions apply. VM and tree-walker support drawing(); browser JavaScript emission does not.
+**usage**: model_usage() records generation usage, including when source validation fails.
+
 ---
 
 ## Builtins & Modules
 
 ### builtins
 
-**AI**: - speech
-  - from_speech
-  - count_tokens
-  - estimate_tokens
-  - estimate_cost
-  - model_usage
-  - memory_search
-  - memory_trim
-  - memory_config
-  - workflow
-  - set_alias
-  - define_tool
-  - list_tools
-**ai**: - speech
-  - from_speech
-  - count_tokens
-  - estimate_tokens
-  - estimate_cost
-  - model_usage
-  - memory_search
-  - memory_trim
-  - memory_config
-  - set_alias
-  - workflow
-  - define_tool
-  - list_tools
-**archive_support**: **external_archives**: - 7z
-    - rar
-    - tar
-    - tar.gz
-    - tgz
-    - tar.bz2
-    - tbz2
-    - tar.xz
-    - txz
-  **protections**: - validates all archive entry paths
-    - rejects absolute archive paths
-    - rejects traversal entries
-    - disables non-ZIP archives in safe mode
-  **zip_containers**: - zip
-    - jar
-    - apk
-    - docx
-    - xlsx
-    - pptx
-    - epub
-**categories**: **AI**: - count_tokens
-    - estimate_tokens
-    - estimate_cost
-    - model_usage
-    - memory_search
-    - memory_trim
-    - memory_config
-    - define_tool
-    - list_tools
-    - set_alias
-    - workflow
-  **AI_and_memory**: - workflow
-    - memory_search
-    - memory_trim
-    - memory_config
-    - set_alias
-    - define_tool
-    - list_tools
-    - retry
-    - lazy
-    - force
-    - timeout
-  **ai**: - speech
-    - from_speech
-    - count_tokens
-    - estimate_tokens
-    - estimate_cost
-    - model_usage
-    - memory_search
-    - memory_trim
-    - memory_config
-    - workflow
-    - define_tool
-    - list_tools
-    - tokenize
-    - set_alias
-  **ai_and_memory**: - workflow
-    - memory_search
-    - memory_trim
-    - memory_config
-    - set_alias
-    - define_tool
-    - list_tools
-  **basic**: - show
-    - debug
-    - input
-    - len
-    - type
-    - str
-    - num
-    - float
-    - bool
-    - time
-    - random
-    - env
-  **collections**: - range
-    - push
-    - append
-    - pop
-    - keys
-    - values
-    - join
-    - split
-    - map
-    - filter
-    - reduce
-    - find
-    - reverse
-    - sort
-    - unique
-    - flatten
-  **control_flow**: - retry
-    - lazy
-    - force
-    - timeout
-    - multi_req
-  **core**: - show
-    - debug
-    - input
-    - len
-    - type
-    - str
-    - num
-    - float
-    - bool
-    - range
-    - env
-    - time
-    - random
-  **cryptography**: - encrypt
-    - decrypt
-  **data**: - len
-    - type
-    - str
-    - num
-    - float
-    - bool
-    - to_json
-    - from_json
-    - keys
-    - values
-    - range
-    - push
-    - append
-    - pop
-    - join
-    - split
-    - slice
-    - reverse
-    - sort
-    - unique
-    - flatten
-  **errors**: - error_type
-    - raise_error
-  **external_execution**: - exec
-    - run
-    - spawn
-    - python
-    - js
-    - sesi
-  **files**: - read_file
-    - write_file
-    - append_file
-    - write_image
-    - list_dir
-    - get_ext
-    - exists
-    - make_dir
-    - rename
-    - archive
-    - trash
-    - zip
-  **filesystem**: - read_file
-    - write_file
-    - append_file
-    - write_image
-    - open_file
-    - open
-    - list_dir
-    - get_ext
-    - exists
-    - make_dir
-    - rename
-    - archive
-    - trash
-    - zip
-  **functional**: - map
-    - filter
-    - reduce
-    - find
-    - multi_req
-    - lazy
-    - force
-    - timeout
-    - retry
-    - workflow
-  **general**: - show
-    - debug
-    - input
-    - len
-    - type
-    - str
-    - num
-    - float
-    - bool
-    - time
-    - random
-    - env
-    - range
-  **json_and_crypto**: - to_json
-    - from_json
-    - encrypt
-    - decrypt
-  **matrices**: - matrix_dot
-    - matrix_transpose
-    - matrix_add
-    - matrix_sub
-    - matrix_mul_elements
-    - matrix_scale
-    - matrix_sigmoid
-    - matrix_dsigmoid
-    - matrix_sum_rows
-    - matrix_mse
-  **matrix**: - matrix_dot
-    - matrix_transpose
-    - matrix_add
-    - matrix_sub
-    - matrix_mul_elements
-    - matrix_scale
-    - matrix_sigmoid
-    - matrix_dsigmoid
-    - matrix_sum_rows
-    - matrix_mse
-  **media**: - speech
-    - from_speech
-    - ffmpeg
-    - gif
-    - video
-  **network**: - web_get
-    - web_send
-    - listen
-    - api
-    - live
-  **networking**: - web_get
-    - web_send
-    - listen
-    - api
-    - live
-  **process**: - exec
-    - run
-    - spawn
-    - python
-    - js
-    - sesi
-  **processes**: - spawn
-    - exec
-    - run
-    - python
-    - js
-    - sesi
-  **profiling**: - profile
-    - profile_start
-    - profile_end
-    - profile_report
-  **runtime_control**: - retry
-    - lazy
-    - force
-    - timeout
-    - profile
-    - profile_start
-    - profile_end
-    - profile_report
-    - multi_req
-    - live
-  **serialization_and_crypto**: - to_json
-    - from_json
-    - encrypt
-    - decrypt
-  **strings**: - to_upper
-    - to_lower
-    - trim
-    - slice
-    - swap
-    - contains
-    - locate
-    - starts_with
-    - ends_with
-    - index_of
-    - repeat
-    - includes
-    - regex
-    - tokenize
-    - split
-    - join
-  **strings_and_collections**: - range
-    - push
-    - append
-    - pop
-    - keys
-    - values
-    - join
-    - split
-    - regex
-    - to_upper
-    - to_lower
-    - trim
-    - slice
-    - swap
-    - contains
-    - locate
-    - starts_with
-    - ends_with
-    - index_of
-    - repeat
-    - includes
-    - reverse
-    - sort
-    - unique
-    - flatten
-  **system**: - open
-    - open_file
-    - spawn
-    - exec
-    - run
-    - python
-    - js
-    - ffmpeg
-    - gif
-    - video
-  **tokenization**: **GPT_5_compatibility_encoding**: o200k_base
-    **default_model**: gpt-5.6-sol
-    **library**: js-tiktoken
-  **tokenization_and_costs**: - tokenize
-    - count_tokens
-    - estimate_tokens
-    - estimate_cost
-    - model_usage
-  **tokens_and_cost**: - tokenize
-    - count_tokens
-    - estimate_tokens
-    - estimate_cost
-    - model_usage
-  **type_checks**: - is_function
-    - is_array
-    - is_object
-    - is_string
-    - is_number
-    - is_bool
-    - is_null
-    - name
-    - arity
-  **web**: - web_get
-    - web_send
-    - listen
-    - api
-    - open
-    - open_file
-    - live
-**collections**: - range
-  - push
-  - append
-  - pop
-  - keys
-  - values
-  - join
-  - split
-  - map
-  - filter
-  - reduce
-  - find
-  - reverse
-  - sort
-  - unique
-  - flatten
-**conversion**: - num
-  - float
-  - bool
-  - trunc
-  - to_upper
-  - to_lower
-  - trim
-**core**: - show
-  - debug
-  - input
-  - len
-  - type
-  - str
-  - num
-  - float
-  - bool
-  - range
-  - push
-  - append
-  - pop
-  - keys
-  - values
-  - join
-  - split
-  - map
-  - filter
-  - reduce
-  - find
-  - sort
-  - unique
-  - flatten
-**crypto**: - encrypt
-  - decrypt
-**cryptography**: - encrypt
-  - decrypt
-  - **algorithm**: aes-256-cbc
-  - **key_derivation**: sha256_password_hash
-**data_and_collections**: - len
-  - type
-  - str
-  - num
-  - float
-  - bool
-  - range
-  - push
-  - append
-  - pop
-  - keys
-  - values
-  - join
-  - split
-  - slice
-  - reverse
-  - sort
-  - unique
-  - flatten
-  - map
-  - filter
-  - reduce
-  - find
-**errors**: - error_type
-  - raise_error
-**external_processes**: - exec
-  - run
-  - spawn
-  - python
-  - js
-**file_system_security**: **behavior**: - Resolves paths against a base directory.
-    - Restricts access to configured allowed paths in safe mode.
-    - Includes script directory in permitted paths.
-    - Rejects path traversal outside permitted directories.
-  **function**: ensureSafePath
-**files**: - read_file
-  - write_file
-  - append_file
-  - write_image
-  - list_dir
-  - exists
-  - get_ext
-  - make_dir
-  - rename
-  - archive
-  - trash
-  - zip
-**filesystem**: - read_file
-  - write_file
-  - append_file
-  - write_image
-  - list_dir
-  - make_dir
-  - rename
-  - archive
-  - trash
-  - zip
-  - exists
-  - get_ext
-**functional**: - lazy
-  - force
-  - timeout
-  - retry
-  - multi_req
-  - map
-  - filter
-  - reduce
-  - find
-  - workflow
-  - profile
-  - profile_start
-  - profile_end
-  - profile_report
-**general**: - show
-  - debug
-  - input
-  - len
-  - type
-  - str
-  - to_json
-  - from_json
-  - env
-  - time
-  - random
-  - num
-  - float
-  - bool
-**introspection**: - name
-  - arity
-  - is_function
-  - is_array
-  - is_object
-  - is_string
-  - is_number
-  - is_bool
-  - is_null
-**json_and_crypto**: - to_json
-  - from_json
-  - encrypt
-  - decrypt
-**math_matrices**: - matrix_dot
-  - matrix_transpose
-  - matrix_add
-  - matrix_sub
-  - matrix_mul_elements
-  - matrix_scale
-  - matrix_sigmoid
-  - matrix_dsigmoid
-  - matrix_sum_rows
-  - matrix_mse
-**matrices**: - matrix_dot
-  - matrix_transpose
-  - matrix_add
-  - matrix_sub
-  - matrix_mul_elements
-  - matrix_scale
-  - matrix_sigmoid
-  - matrix_dsigmoid
-  - matrix_sum_rows
-  - matrix_mse
-**matrix**: - matrix_dot
-  - matrix_transpose
-  - matrix_add
-  - matrix_sub
-  - matrix_mul_elements
-  - matrix_scale
-  - matrix_sigmoid
-  - matrix_dsigmoid
-  - matrix_sum_rows
-  - matrix_mse
-**media**: - ffmpeg
-  - gif
-  - video
-  - speech
-  - from_speech
-**networking**: - web_get
-  - web_send
-  - listen
-  - api
-**process**: - exec
-  - run
-  - spawn
-  - python
-  - js
-  - sesi
-**process_and_scripting**: - exec
-  - run
-  - spawn
-  - python
-  - js
-  - sesi
-**profiling**: - profile
-  - profile_start
-  - profile_end
-  - profile_report
-**security**: **local_filesystem_override**: SESI_LOCAL_FS=true
-  **protected_operations**: - exec
-    - run
-    - spawn
-    - python
-    - js
-    - open
-    - open_file
-    - ffmpeg
-    - gif
-    - video
-    - native_http_server
-    - websocket_server
-    - external_archive_access
-  **safe_mode_default**: true
-  **safe_mode_override**: SESI_SAFE_MODE=false
-**source_module**: builtins.ts
-**string_and_collection**: - split
-  - join
-  - slice
-  - swap
-  - contains
-  - locate
-  - starts_with
-  - ends_with
-  - index_of
-  - repeat
-  - includes
-  - reverse
-  - sort
-  - unique
-  - flatten
-  - keys
-  - values
-  - push
-  - pop
-  - append
-  - range
-**string_and_regex**: - to_upper
-  - to_lower
-  - trim
-  - swap
-  - contains
-  - locate
-  - starts_with
-  - ends_with
-  - index_of
-  - repeat
-  - includes
-  - regex
-**strings**: - to_upper
-  - to_lower
-  - trim
-  - slice
-  - swap
-  - contains
-  - locate
-  - starts_with
-  - ends_with
-  - index_of
-  - repeat
-  - includes
-  - regex
-**text**: - to_upper
-  - to_lower
-  - trim
-  - slice
-  - swap
-  - contains
-  - locate
-  - regex
-  - tokenize
-**web**: - web_get
-  - web_send
-  - listen
-  - api
+- **Core and conversion:** `show`, `debug`, `input`, `len`, `length`, `type`, `str`, `num`, `float`, `bool`, `time`, `random`, `env`, `to_json`, `to_json_str`, `from_json`
+- **Collections and functional:** `range`, `push`, `append`, `pop`, `keys`, `values`, `join`, `split`, `map`, `filter`, `reduce`, `find`, `reverse`, `sort`, `unique`, `flatten`
+- **Strings:** `to_upper`, `to_lower`, `trim`, `trunc`, `slice`, `swap`, `contains`, `locate`, `starts_with`, `ends_with`, `index_of`, `repeat`, `includes`, `regex`, `url_encode`
+- **Math:** `exp`, `floor`, `matrix_dot`, `matrix_transpose`, `matrix_add`, `matrix_sub`, `matrix_mul_elements`, `matrix_scale`, `matrix_sigmoid`, `matrix_dsigmoid`, `matrix_sum_rows`, `matrix_mse`
+- **Files and archives:** `read_file`, `write_file`, `append_file`, `write_image`, `open`, `open_file`, `list_dir`, `get_ext`, `exists`, `make_dir`, `rename`, `archive`, `trash`, `zip`
+- **AI and memory:** `speech`, `from_speech`, `tokenize`, `count_tokens`, `estimate_tokens`, `estimate_cost`, `model_usage`, `memory_search`, `memory_trim`, `memory_config`, `workflow`, `set_alias`, `define_tool`, `list_tools`
+- **Network:** `web_get`, `web_send`, `listen`, `api`
+- **Process and media:** `spawn`, `exec`, `run`, `python`, `js`, `sesi`, `ffmpeg`, `gif`, `video`
+- **Control and profiling:** `retry`, `lazy`, `force`, `timeout`, `multi_req`, `live`, `profile`, `profile_start`, `profile_end`, `profile_report`
+- **Introspection and errors:** `name`, `arity`, `is_function`, `is_array`, `is_object`, `is_string`, `is_number`, `is_bool`, `is_null`, `error_type`, `raise_error`
+- **Other:** `encrypt`, `decrypt`, `html`
 
-### runtime_builtins
+The builtins are defined in `src/builtins.ts`. Detailed references throughout this pack provide signatures and restrictions.
 
-**ai_and_tokens**: - speech
-  - from_speech
-  - count_tokens
-  - estimate_tokens
-  - estimate_cost
-  - model_usage
-  - workflow
-  - memory_search
-  - memory_trim
-  - memory_config
-  - set_alias
-  - define_tool
-  - list_tools
-**collections**: - range
-  - push
-  - append
-  - pop
-  - keys
-  - values
-  - join
-  - split
-  - map
-  - filter
-  - reduce
-  - find
-  - reverse
-  - sort
-  - unique
-  - flatten
-**conversion_and_types**: - num
-  - float
-  - bool
-  - is_array
-  - is_object
-  - is_string
-  - is_number
-  - is_bool
-  - is_null
-  - is_function
-  - name
-  - arity
-**files_and_directories**: - read_file
-  - write_file
-  - append_file
-  - write_image
-  - open
-  - open_file
-  - list_dir
-  - get_ext
-  - exists
-  - make_dir
-  - rename
-  - archive
-  - trash
-  - zip
-**general**: - show
-  - debug
-  - input
-  - len
-  - type
-  - str
-  - to_json
-  - from_json
-  - env
-  - time
-  - random
-**math**: - exp
-  - floor
-  - matrix_dot
-  - matrix_transpose
-  - matrix_add
-  - matrix_sub
-  - matrix_mul_elements
-  - matrix_scale
-  - matrix_sigmoid
-  - matrix_dsigmoid
-  - matrix_sum_rows
-  - matrix_mse
-**processes_and_scripting**: - exec
-  - run
-  - spawn
-  - python
-  - js
-  - sesi
-  - ffmpeg
-  - gif
-  - video
-**runtime_control**: - retry
-  - lazy
-  - force
-  - timeout
-  - profile
-  - profile_start
-  - profile_end
-  - profile_report
-  - error_type
-  - raise_error
-**strings**: - to_upper
-  - to_lower
-  - trim
-  - trunc
-  - slice
-  - swap
-  - contains
-  - locate
-  - starts_with
-  - ends_with
-  - index_of
-  - repeat
-  - regex
-  - tokenize
-**web_and_servers**: - web_get
-  - web_send
-  - listen
-  - api
-  - live
+Tokenization uses js-tiktoken, with `gpt-5.6-sol` as the default model and `o200k_base` for GPT-5 compatibility. File access is checked through `ensureSafePath`; safe mode rejects traversal outside permitted directories and disables non-ZIP archives. ZIP-compatible containers and external archive formats are listed under filesystem. Encryption uses AES-256-CBC with a SHA-256 password-derived key.
 
 ### modules
 
@@ -2369,6 +1613,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     **openai**: **APIs**: - responses.create
         - responses.inputTokens.count
         - images.generate
+        - images.edit
       **api_key_environment_variable**: OPENAI_API_KEY
       **model_detection**: Models beginning with gpt-
       **sdk_package**: openai
@@ -2379,112 +1624,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
         - image_input
         - reasoning_effort
         - image_generation
-**builtins**: **categories**: **filesystem**: - read_file
-      - write_file
-      - append_file
-      - write_image
-      - list_dir
-      - exists
-      - get_ext
-      - make_dir
-      - rename
-      - archive
-      - trash
-      - zip
-    **general**: - show
-      - debug
-      - input
-      - len
-      - type
-      - str
-      - num
-      - float
-      - bool
-      - time
-      - random
-      - env
-    **matrix**: - matrix_dot
-      - matrix_transpose
-      - matrix_add
-      - matrix_sub
-      - matrix_mul_elements
-      - matrix_scale
-      - matrix_sigmoid
-      - matrix_dsigmoid
-      - matrix_sum_rows
-      - matrix_mse
-    **media**: - speech
-      - from_speech
-      - ffmpeg
-      - gif
-      - video
-    **memory_and_tools**: - memory_search
-      - memory_trim
-      - memory_config
-      - set_alias
-      - define_tool
-      - list_tools
-      - error_type
-      - raise_error
-    **networking**: - web_get
-      - web_send
-      - listen
-      - api
-    **process_and_scripting**: - exec
-      - run
-      - spawn
-      - sesi
-      - python
-      - js
-    **runtime_control**: - retry
-      - lazy
-      - force
-      - timeout
-      - profile
-      - profile_start
-      - profile_end
-      - profile_report
-      - map
-      - filter
-      - reduce
-      - find
-      - multi_req
-    **serialization_and_crypto**: - to_json
-      - from_json
-      - encrypt
-      - decrypt
-    **string_and_collection**: - range
-      - push
-      - append
-      - pop
-      - keys
-      - values
-      - join
-      - split
-      - regex
-      - slice
-      - swap
-      - contains
-      - locate
-      - to_upper
-      - to_lower
-      - trim
-      - starts_with
-      - ends_with
-      - index_of
-      - repeat
-      - includes
-      - reverse
-      - sort
-      - unique
-      - flatten
-    **tokenization_and_costs**: - tokenize
-      - count_tokens
-      - estimate_tokens
-      - estimate_cost
-      - model_usage
-    **workflow**: - workflow
-      - live
+**builtins**: **categories**: See the builtins catalog above.
   **exports**: - getBuiltins
     - ensureSafePath
     - isTruthy
@@ -2593,7 +1733,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - structured_output
       - tool_calls
       - conversion
-      - conditional_expressions
       - await_expressions
     **optimizations**: - Known builtin calls compile to CALL_BUILTIN.
       - show "..." compiles to PRINT.
@@ -2777,9 +1916,48 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - Draw.render(width, height) -> string
     - Draw.save_svg(path, width, height) -> bool
     - Draw.pixel(x, y, color)
+    - Draw.pixel_rect(x, y, width, height, color, filled = true)
+    - Draw.pixel_circle(cx, cy, radius, color, filled = true)
+    - Draw.pixel_line(x1, y1, x2, y2, color)
+    - Draw.pixel_ellipse(cx, cy, rx, ry, color, filled = true)
+    - Draw.pixel_polygon(points, color, filled = true)
+    - Draw.pixel_path(d, color, filled = true)
+    - Draw.pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled = true)
+    - Draw.pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled = true)
+    - Draw.pixel_ring(cx, cy, radius, thickness, color)
+    - Draw.pixel_arc(cx, cy, radius, startAngle, endAngle, color)
+    - Draw.pixel_bezier(x1, y1, cx, cy, x2, y2, color)
+    - Draw.pixel_text(x, y, text, color, scale = 1, font = "classic")
     - Draw.pixel_grid(grid, palette, scale = 1, x = 0, y = 0)
     - Draw.save_png(path, width, height, background = "transparent") -> bool
+  **procedural_helpers**: - rgb
+    - rgba
+    - channel
+    - blend
+    - palette_ramp
+    - rgba_over
+    - noise
+    - fractal
+    - warped_noise
+    - distance_haze
+    - rounded_box_distance
+    - capsule_distance
+    - edge_coverage
+    - project_camera
+    - supersample_rgb
   **import**: allow "std/draw" in as Draw
+**std_web**: **import**: allow "std/web" in as UI
+  **runtime**: Browser builds; compile with `sesi build`.
+  **functions**: - UI.mount(selector, component, props)
+    - UI.element(tag, props, children)
+    - UI.child(component, props, key)
+    - UI.app(selector, options)
+    - UI.link(to, props, children)
+  **component_context**: - state
+    - provide
+    - context
+    - effect
+    - navigate
 **std_game**: **constants**: - Game.VERSION
   **functions**: - Game.create(config) -> game
     - Game.vec2(x = 0, y = 0) -> native vec2
@@ -3085,6 +2263,18 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - circle
     - rect
     - pixel
+    - pixel_rect
+    - pixel_circle
+    - pixel_line
+    - pixel_ellipse
+    - pixel_polygon
+    - pixel_path
+    - pixel_triangle
+    - pixel_star
+    - pixel_ring
+    - pixel_arc
+    - pixel_bezier
+    - pixel_text
     - pixel_grid
     - line
     - text
@@ -3097,6 +2287,21 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - render
     - save_svg
     - save_png
+    - rgb
+    - rgba
+    - channel
+    - blend
+    - palette_ramp
+    - rgba_over
+    - noise
+    - fractal
+    - warped_noise
+    - distance_haze
+    - rounded_box_distance
+    - capsule_distance
+    - edge_coverage
+    - project_camera
+    - supersample_rgb
   **features**: - SVG_generation
     - PNG_pixel_rendering
     - gradients
@@ -3141,6 +2346,16 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - PI
     - SQRT1_2
     - SQRT2
+    - clamp
+    - lerp
+    - smooth
+    - hash
+    - sq
+    - frac
+    - rnd
+    - clamp255
+    - gauss
+    - mix
     - abs
     - acos
     - acosh
@@ -3307,7 +2522,8 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - array
     **name**: reduce
     **pipe_supported**: true
-    **signature**: reduce(array, callback, initialValue = null) -> any
+    **signature**: reduce(array, callback, initialValue = omitted) -> any
+    **default**: When omitted, the first array element is the initial accumulator; an empty array without an initial value raises an error. Explicit null is an initial value.
   - **callback_arguments**: - item
       - index
       - array
@@ -3446,6 +2662,16 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - SQRT1_2
     - SQRT2
   **functions**: - abs
+    - clamp
+    - lerp
+    - smooth
+    - hash
+    - sq
+    - frac
+    - rnd
+    - clamp255
+    - gauss
+    - mix
     - acos
     - acosh
     - asin
@@ -3543,7 +2769,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 
 - **description**: Prints values to standard output, separated by spaces.
   **name**: show
-  **pipe_supported**: true
+  **pipe_supported**: false
   **returns**: null
   **signature**: show "..."
 - **description**: Displays an optional terminal prompt and waits for user input.
@@ -3651,7 +2877,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 - **description**: Parses, compiles, and runs another Sesi file synchronously.
   **name**: sesi
   **pipe_supported**: true
-  **signature**: sesi(filePath, local = false, checkOnly = false) -> string
+  **signature**: sesi(filePath, local = false, checkOnly = false, args = []) -> string
 - **description**: Runs Python source with the host Python runtime.
   **name**: python
   **pipe_supported**: true
@@ -3818,10 +3044,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - image
     - ratio
     - aspectRatio
-    - duration
-    - resolution
-    - negative_prompt
-    - audio
     - task
   **forms**: **ai_generation**: Returns base64 MP4 data.
     **local_ffmpeg**: Creates or transcodes a local video and returns output path.
@@ -3855,7 +3077,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 
 **audio**: **capabilities**: - Gemini_TTS
     - Gemini_transcription
-    - local_whisper_transcription
+    - OpenAI_transcription
     - local_system_speech
 **conversion**: **document**: **fallback**: Gemini
     **local**: - markdown_to_html
@@ -3872,8 +3094,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
       - pandoc
 **image_generation**: **providers**: - Gemini
     - OpenAI
-**video_generation**: **modes**: - Veo_generateVideos
-    - Omni_interactions_create
+**video_generation**: **modes**: - Omni_interactions_create
   **output**: base64_video_data
   **provider**: Gemini
 
@@ -3887,15 +3108,15 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   **pipe_supported**: true
   **returns**: true after playback, or base64 audio when using a Gemini TTS model.
   **signature**: speech(text, voice = null, gemini_model = null) -> bool|string
-- **description**: Transcribes an audio file using nodejs-whisper or Gemini.
+- **description**: Transcribes an audio file using OpenAI by default or a selected Gemini model.
   **name**: from_speech
   **parameters**: **audio_path**: Path to the audio file.
-    **gemini_model**: Optional Gemini transcription model.
+    **model**: Optional OpenAI or Gemini transcription model; defaults to gpt-transcribe.
     **language**: Optional language code, such as en or fr.
   **pipe_supported**: true
-  **requirements**: **whisper**: nodejs-whisper and a downloaded Whisper model are required for local transcription.
+  **requirements**: OPENAI_API_KEY by default, or GEMINI_API_KEY when using Gemini.
   **returns**: Transcript text.
-  **signature**: from_speech(audio_path, language = null, gemini_model = null) -> string
+  **signature**: from_speech(audio_path, language = null, model = "gpt-transcribe") -> string
 ---
 
 ## Compiler & VM
@@ -4112,7 +3333,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - structured_output
   - tool_calls
   - conversion
-  - conditional_expressions
   - await_expressions
 **supported_statements**: - let
   - function
@@ -4171,7 +3391,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     - structured output
     - tool calls
     - conversion expressions
-    - conditional expressions
     - await expressions
 **specialized_opcodes**: - CALL_MODEL
   - CALL_IMAGE
@@ -4353,6 +3572,8 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 
 **entry_functions**: - runSesi
   - runSesiFile
+**browser_build**: `sesi build <file.sesi>` compiles the entry and imports to minified browser JavaScript; `compileSesiForBrowser` is also exported from the package.
+**desktop_build**: `sesi build <file.sesi> --desktop` packages a browser app for the current OS, using optional Electron and Electron Packager dependencies.
 **options**: - safeMode
   - allowLocalFs
   - allowedPaths
@@ -4549,7 +3770,7 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
 ### pricing
 
 **currency**: USD
-**pricing_as_of**: 2026-07-27
+**pricing_as_of**: 2026-11-17 by default; individual rules can override this date
 **pricing_sources**: **gemini**: https://ai.google.dev/gemini-api/docs/pricing
   **openai**: https://developers.openai.com/api/docs/pricing
 **source**: token-pricing.ts
@@ -4557,7 +3778,12 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - gemini-3.1
   - gemini-3.5
   - gemini-3.6
+  - gemini-3.8
+  - gemini-4
+  - gemini-nano-banana
   - gpt-5.6
+  - gpt-6
+  - gpt-image
 **unit**: per_million_tokens
 
 ### token_pricing
@@ -4567,19 +3793,32 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - long_context_rate_thresholds
   - input_output_cost_estimation
   - custom_rate_overrides
-**pricing_as_of**: 2026-07-27
+**pricing_as_of**: 2026-11-17 by default; the Nano Banana 3 and 2.1 rule is dated 2026-12-08
 **pricing_sources**: **gemini**: https://ai.google.dev/gemini-api/docs/pricing
   **openai**: https://developers.openai.com/api/docs/pricing
-**providers**: **gemini**: **configured_models**: - gemini-3.6-flash
+**providers**: **gemini**: **configured_models_include**: - gemini-4-neon
+      - gemini-4-hydrogen
+      - gemini-4-carbon
+      - gemini-3.8-flash
+      - gemini-3.6-flash
       - gemini-3.5-flash-lite
-      - gemini-3.5-flash
       - gemini-3.1-flash-lite
       - gemini-3.1-pro-preview
       - gemini-2.5-flash-lite
       - gemini-2.5-flash
       - gemini-2.5-pro
+      - gemini-nano-banana-3
+      - gemini-nano-banana-2.1
     **source**: https://ai.google.dev/gemini-api/docs/pricing
-  **openai**: **configured_models**: - gpt-5.6-sol
+  **openai**: **configured_models_include**: - gpt-6.2-astra
+      - gpt-6-astra
+      - gpt-6-sol
+      - gpt-6.1-sol
+      - gpt-6.2-sol
+      - gpt-6.1-terra
+      - gpt-6-luna
+      - gpt-image-2
+      - gpt-5.6-sol
       - gpt-5.6-terra
       - gpt-5.6-luna
     **source**: https://developers.openai.com/api/docs/pricing
@@ -4587,11 +3826,18 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   **openai**: https://developers.openai.com/api/docs/pricing
 **supported_families**: - gemini
   - gpt-5.6
+  - gpt-6
+  - gpt-image
 **supported_model_families**: - gemini-2.5
   - gemini-3.1
   - gemini-3.5
   - gemini-3.6
+  - gemini-3.8
+  - gemini-4
+  - gemini-nano-banana
   - gpt-5.6
+  - gpt-6
+  - gpt-image
 **unit**: per 1,000,000 tokens
 
 ### introspection
@@ -4925,9 +4171,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - vm
 **optional_or_feature_specific**: - @misterscan/sesi-game
   - playwright
-  - nodejs-whisper
-  - smart-whisper
-  - node-wav
   - ffmpeg
   - ImageMagick
   - pandoc
@@ -4938,9 +4181,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - 7zip
   - unrar
   - rar
-  - nodejs-whisper
-  - smart-whisper
-  - node-wav
   - espeak-ng
   - cmake
 **parsing_and_conversion**: - js-yaml
@@ -4960,9 +4200,6 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - adm-zip
   - ws
   - html-to-text
-  - nodejs-whisper
-  - smart-whisper
-  - node-wav
 **required_or_primary**: - @google/genai
   - @huggingface/transformers
   - openai
@@ -4981,19 +4218,10 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - js-tiktoken
   - adm-zip
   - ws
-  - nodejs-whisper
-  - smart-whisper
-  - node-wav
 **tokenization**: - js-tiktoken
-**transcription_optional**: - nodejs-whisper
-  - smart-whisper
-  - node-wav
 **utilities**: - js-tiktoken
   - adm-zip
   - ws
-  - smart-whisper
-  - nodejs-whisper
-  - node-wav
 
 ### key_dependencies
 
@@ -5010,9 +4238,8 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - adm-zip
   - ws
   - playwright
-**speech**: - nodejs-whisper
-  - smart-whisper
-  - node-wav
+**speech**: - openai
+  - @google/genai
 
 ### external_dependencies
 
@@ -5042,9 +4269,8 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
   - fluidsynth
   - cmake
   - espeak-ng
-**transcription**: - nodejs-whisper
-  - smart-whisper
-  - node-wav
+**transcription**: - openai
+  - @google/genai
 **websocket**: - ws
 
 ### entry_points
@@ -5106,16 +4332,12 @@ Reference for Sesi built-in functions, standard-library modules, normal invocati
     **tokensAfter**: number
     **tokensBefore**: number
     **usage**: AIResponse.usage?
-**VideoGenerationRequest**: **fields**: **audio**: boolean?
-    **duration**: number?
+**VideoGenerationRequest**: **fields**: **model**: string
     **images**: string[]?
-    **model**: string
-    **negativePrompt**: string?
-    **pollInterval**: number?
     **prompt**: string
     **ratio**: string?
-    **resolution**: string?
     **task**: string?
+    **onUsage**: callback?
 
 ### module
 

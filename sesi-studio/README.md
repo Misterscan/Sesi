@@ -33,6 +33,7 @@ Sesi Studio is a premium, high-density development environment built specificall
 
 - **Autonomous SesiDo Agent**: Sesira uses a full SesiDo loop to solve complex multi-step tasks like reading, writing, and listing files in the workspace.
 - **Real-Time Streaming**: Watch the agent's step-by-step thoughts, tool invocations, and responses stream and render in real-time.
+- **Inline Chat Images**: Markdown images display in messages, including image paths relative to the workspace root.
 - **Conversation Memory**: Maintains deep, context-aware history across multi-turn sessions even during tool execution.
 - **Image Generation Subagent**: A dedicated subagent handles prompt-refinement and leverages Sesi's native `image()` engine to write physical image assets directly to the workspace.
 - **Code Execution & Validation**: Safely evaluates inline Sesi scripts and executes native helper scripts for automated refactoring.

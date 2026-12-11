@@ -30,6 +30,7 @@ test-*
 *.zip
 *.jsonl
 ./*build
+!sesi-studio/build/index.min.html
 scaffold-*
 *.gif
 temp
@@ -49,8 +50,10 @@ coded-by-sesi
 retro*
 weather*
 main/weather_check.sesi
-build*
-create*
+build-*
+build_*
+create-*
+create_*
 fix.sesi
 logo-to-favicon.sesi
 orchestrator_demo.sesi
@@ -91,7 +94,6 @@ img/
 !sesi-studio/img/
 !sesi-studio/img/screenshot.png
 !sesi-studio/img/alt-screenshot.png
-!sesi-studio/build/index.min.html
 index.html
 pics/
 sesi-studio/extensions/themes/assets/
@@ -180,7 +182,8 @@ autonomous*
 avatar*
 baking.md
 ./cli.sesi
-draw*
+draw-*
+draw_*
 eval*
 fans*
 boxing*

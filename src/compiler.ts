@@ -26,6 +26,7 @@ import {
   type ObjectLiteral,
   type PromptExpression,
   type ModelCallExpression,
+  type DrawingCallExpression,
   type StructuredOutputExpression,
   type ToolCallExpression,
   type BreakStatement,
@@ -589,6 +590,7 @@ export class Compiler {
       case 'ObjectLiteral':          return this.compileObject(expr as ObjectLiteral);
       case 'PromptExpression':       return this.compilePrompt(expr as PromptExpression);
       case 'ModelCallExpression':    return this.compileModelCall(expr as ModelCallExpression);
+      case 'DrawingCallExpression':  return this.compileModelCall(expr);
       case 'ImageCallExpression':    return this.compileImageCall(expr as ImageCallExpression);
       case 'VideoCallExpression':    return this.compileVideoCall(expr as VideoCallExpression);
       case 'StructuredOutputExpression': return this.compileStructuredOutput(expr as StructuredOutputExpression);
@@ -827,7 +829,7 @@ export class Compiler {
     emitBytes(this.chunk, OpCode.GET_GLOBAL, promptNameIdx, expr.line);
   }
 
-  private compileModelCall(expr: ModelCallExpression, responseSchema?: Record<string, any>, emitSchema?: () => void): void {
+  private compileModelCall(expr: ModelCallExpression | DrawingCallExpression, responseSchema?: Record<string, any>, emitSchema?: () => void): void {
     // Push model name, then prompt, then arg count → CALL_MODEL
     const line = expr.line;
     this.compileExpression(expr.modelName);
@@ -861,6 +863,10 @@ export class Compiler {
       emitBytes(this.chunk, OpCode.BUILD_OBJECT, props.length + (responseSchema || emitSchema ? 1 : 0), line);
     } else {
       this.emitOp(OpCode.NIL, line);
+    }
+    if (expr.type === 'DrawingCallExpression') {
+      this.emitOp(OpCode.CALL_DRAWING, line);
+      return;
     }
     emitByte(this.chunk, OpCode.CALL_MODEL, line);
     emitByte(this.chunk, 0, line);

@@ -36,6 +36,7 @@ import {
   type ObjectLiteral,
   type PromptExpression,
   type ModelCallExpression,
+  type DrawingCallExpression,
   type StructuredOutputExpression,
   type ToolCallExpression,
   type ConditionalExpression,
@@ -71,8 +72,10 @@ export class Parser {
   private current: number = 0;
   public errors: string[] = [];
   private pendingComments: string[] = [];
+  private beforeStatementBlock = false;
+  public readonly drawingCallOffsets = new Set<number>();
 
-  constructor(tokens: Token[]) {
+  constructor(tokens: Token[], private readonly reportErrors = true) {
     this.tokens = tokens;
   }
 
@@ -123,7 +126,7 @@ export class Parser {
       return this.expressionStatement();
     } catch (error: any) {
       this.errors.push(error.message);
-      console.error(error.message);
+      if (this.reportErrors) console.error(error.message);
       this.synchronize();
       return null;
     }
@@ -248,7 +251,7 @@ export class Parser {
 
   private ifStatement(): IfStatement {
     const line = this.previous().line;
-    const condition = this.expression();
+    const condition = this.expressionBeforeBlock();
     this.skipNewlines();
     const thenBranch = this.blockStatement();
     let elseBranch: Statement | undefined;
@@ -278,7 +281,7 @@ export class Parser {
 
   private whileStatement(): WhileStatement {
     const line = this.previous().line;
-    const condition = this.expression();
+    const condition = this.expressionBeforeBlock();
     this.skipNewlines();
     const body = this.blockStatement();
 
@@ -299,11 +302,11 @@ export class Parser {
     let end: Expression | undefined;
 
     if (this.match('IN')) {
-      iterable = this.expression();
+      iterable = this.expressionBeforeBlock();
     } else if (this.match('EQUAL')) {
       start = this.expression();
       this.consume('TO', 'Expected "to" in for loop (use: for i = 0 to 10)');
-      end = this.expression();
+      end = this.expressionBeforeBlock();
     }
 
     this.skipNewlines();
@@ -565,6 +568,15 @@ export class Parser {
 
   private expression(): Expression {
     return this.assignment();
+  }
+
+  private expressionBeforeBlock(): Expression {
+    this.beforeStatementBlock = true;
+    try {
+      return this.expression();
+    } finally {
+      this.beforeStatementBlock = false;
+    }
   }
 
   private assignment(): Expression {
@@ -1000,6 +1012,13 @@ export class Parser {
       return this.modelCall();
     }
 
+    if (this.check('IDENTIFIER') && this.peek().lexeme === 'drawing' && this.hasDrawingBlock()) {
+      const token = this.advance();
+      if (token.offset !== undefined) this.drawingCallOffsets.add(token.offset);
+      const { modelName, config, prompt, line } = this.modelCall('drawing');
+      return { type: 'DrawingCallExpression', modelName, config, prompt, line } satisfies DrawingCallExpression;
+    }
+
     if (this.match('IMAGE')) {
       return this.imageCall();
     }
@@ -1041,7 +1060,14 @@ export class Parser {
     }
 
     if (this.match('LEFT_PAREN')) {
-      const expr = this.expression();
+      const beforeStatementBlock = this.beforeStatementBlock;
+      this.beforeStatementBlock = false;
+      let expr: Expression;
+      try {
+        expr = this.expression();
+      } finally {
+        this.beforeStatementBlock = beforeStatementBlock;
+      }
       this.consume('RIGHT_PAREN', 'Expected ) after expression');
       return expr;
     }
@@ -1131,6 +1157,20 @@ export class Parser {
       content,
       line,
     };
+  }
+
+  private hasDrawingBlock(): boolean {
+    if (this.beforeStatementBlock || !this.checkNext('LEFT_PAREN')) return false;
+    let depth = 0;
+    for (let index = this.current + 1; index < this.tokens.length; index++) {
+      const type = this.tokens[index].type;
+      if (type === 'LEFT_PAREN') depth++;
+      if (type === 'RIGHT_PAREN' && --depth === 0) {
+        do { index++; } while (['NEWLINE', 'COMMENT'].includes(this.tokens[index]?.type));
+        return this.tokens[index]?.type === 'LEFT_BRACE';
+      }
+    }
+    return false;
   }
 
   private hasSecondBlock(): boolean {
@@ -1264,9 +1304,9 @@ export class Parser {
     };
   }
 
-  private modelCall(): import('./types').ModelCallExpression {
+  private modelCall(caller: 'model' | 'drawing' = 'model'): ModelCallExpression {
     const line = this.previous().line;
-    this.consume('LEFT_PAREN', 'Expected ( after model');
+    this.consume('LEFT_PAREN', `Expected ( after ${caller}`);
     const modelName = this.assignment();
     this.consume('RIGHT_PAREN', 'Expected ) after model name');
 
@@ -1280,7 +1320,7 @@ export class Parser {
 
     if (hasConfig) {
       this.advance(); // consume LEFT_BRACE
-      config = {};
+      config = Object.create(null) as Record<string, Expression>;
       if (!this.check('RIGHT_BRACE')) {
         do {
           let key: string;
@@ -1336,6 +1376,10 @@ export class Parser {
       }
       this.consume('RIGHT_BRACE', 'Expected }');
 
+      if (caller === 'drawing' && content.length === 0) {
+        throw new Error(`Expected a drawing brief ${this.formatLocation(this.previous())}`);
+      }
+
       if (content.length === 1) {
         prompt = content[0];
       } else {
@@ -1352,7 +1396,7 @@ export class Parser {
         prompt = result;
       }
     } else {
-      throw new Error(`Expected prompt block after model call ${this.formatLocation(this.peek())}`);
+      throw new Error(`Expected prompt block after ${caller} call ${this.formatLocation(this.peek())}`);
     }
 
     return {

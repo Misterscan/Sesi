@@ -932,7 +932,7 @@ export class AIRuntime {
 
   private resolveOpenAIImageSize(size?: string, ratio?: string): string {
     const normalizedSize = String(size || '').trim().toLowerCase();
-    const supportedSizes = new Set(['1024x1024', '1536x1024', '1024x1536']);
+    const supportedSizes = new Set(['1024x1024', '1536x1024', '1024x1536', '960x1280', '1280x960']);
     if (supportedSizes.has(normalizedSize)) {
       return normalizedSize;
     }
@@ -940,9 +940,9 @@ export class AIRuntime {
     const normalizedRatio = String(ratio || '').trim();
     const ratioMap: Record<string, string> = {
       '1:1': '1024x1024',
-      '4:3': '1536x1024',
+      '4:3': '1280x960',
       '16:9': '1536x1024',
-      '3:4': '1024x1536',
+      '3:4': '960x1280',
       '9:16': '1024x1536',
     };
 
@@ -1586,11 +1586,16 @@ export class AIRuntime {
     }) ?? [];
   }
 
-  async synthesizeSpeech(text: string, voice: string = 'Vindemiatrix', model: string = 'gemini-2.5-flash-preview-tts'): Promise<string> {
+  async synthesizeSpeech(text: string, voice: string = 'Vindemiatrix', model: string = 'gemini-3.8-flash-lite-tts'): Promise<string> {
+    const requestedModel = this.normalizeModelName(model);
+    const speechModel = requestedModel === 'models/gemini-2.5-flash-preview-tts'
+      ? 'models/gemini-3.8-flash-lite-tts'
+      : requestedModel;
     const response = await this.client.models.generateContent({
-      model: this.normalizeModelName(model),
+      model: speechModel,
       contents: [{ role: 'user', parts: [{ text }] }],
       config: {
+        httpOptions: { apiVersion: 'v1beta' },
         responseModalities: ['AUDIO'],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
       },
@@ -1598,6 +1603,9 @@ export class AIRuntime {
     for (const part of response.candidates?.[0]?.content?.parts || []) {
       if (typeof part.inlineData?.data === 'string' && part.inlineData.data !== '') {
         const mimeType = part.inlineData.mimeType || 'audio/L16;rate=24000';
+        if (/^audio\/(?:wav|x-wav|wave)(?:\s*;|$)/i.test(mimeType)) {
+          return part.inlineData.data;
+        }
         const pcmBuffer = Buffer.from(part.inlineData.data, 'base64');
 
         // Extract sample rate from mime type (e.g. "audio/L16;rate=24000")
@@ -1698,7 +1706,7 @@ export class AIRuntime {
       cacheHash = this.computeCacheHash(request);
       const cache = this.readCache();
       if (cache[cacheHash]) {
-        console.log('⚡ [Sesi Logic Cache] Served from local cache');
+        console.log('⚡ [Sesi Local Cache] Served from local cache');
         const cachedRes = cache[cacheHash];
         if (request.stream) {
           if (typeof request.stream === 'function') {

@@ -300,6 +300,12 @@ export let BUILTINS = {
     description: 'Reasoning model evaluation primitive. Calls a specified LLM configuration block to generate a reasoning response.',
     example: 'show model("gemini-4-hydrogen") {"Outline the systems architecture for a compiler pipeline."}\nshow model("gpt-6.2-sol") {"Explain coding to a new developer."}'
   },
+  'drawing': {
+    signature: 'drawing(modelName) {options} {brief} -> string',
+    source: 'Sesi AI',
+    description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Accepts a hosted model name or alias. Options include width, height, format, filename, cache, max_tokens, and thinkingLevel. Execute the returned source separately to render the image.',
+    example: 'let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "scene.png"} {"A moonlit observatory."}\nshow source'
+  },
   'image': {
     signature: 'image("prompt")',
     source: 'Sesi AI',

@@ -1071,6 +1071,12 @@ function inferSimpleType(tokens, startIndex) {
     if (token.lexeme === '{') return 'object<any>';
     if (token.type === 'PROMPT' || token.lexeme === 'input') return 'string';
     if (token.type === 'IMAGE') return 'string';
+    if (token.lexeme === 'drawing' && tokens[startIndex + 1]?.lexeme === '(') {
+        const close = findMatchingToken(tokens, startIndex + 1, '(', ')');
+        let next = close + 1;
+        while (tokens[next]?.type === 'NEWLINE' || tokens[next]?.type === 'COMMENT') next++;
+        if (close >= 0 && tokens[next]?.lexeme === '{') return 'string';
+    }
 
     return 'any';
 }
@@ -1646,7 +1652,7 @@ function shouldPushScope(idx, tokens) {
             }
             if (funcTokIdx >= 0) {
                 const funcTok = tokens[funcTokIdx];
-                if (funcTok.type === 'IDENTIFIER' && (funcTok.lexeme === 'model' || funcTok.lexeme === 'structured_output' || funcTok.lexeme === 'image_model')) {
+                if (funcTok.type === 'IDENTIFIER' && (funcTok.lexeme === 'model' || funcTok.lexeme === 'drawing' || funcTok.lexeme === 'structured_output' || funcTok.lexeme === 'image_model')) {
                     return false;
                 }
             }
@@ -1695,7 +1701,7 @@ function shouldPushScope(idx, tokens) {
                     }
                     if (funcTokIdx >= 0) {
                         const funcTok = tokens[funcTokIdx];
-                        if (funcTok.type === 'IDENTIFIER' && (funcTok.lexeme === 'model' || funcTok.lexeme === 'image_model')) {
+                        if (funcTok.type === 'IDENTIFIER' && (funcTok.lexeme === 'model' || funcTok.lexeme === 'drawing' || funcTok.lexeme === 'image_model')) {
                             return false;
                         }
                     }
@@ -1852,7 +1858,7 @@ function analyzeScope(tokens, decls, refs) {
         'show', 'str', 'type', 'num', 'float', 'bool', 'from_json', 'to_json', 'to_json_str', 'encrypt', 'decrypt',
   'speech', 'from_speech', 'len', 'read_file', 'write_file', 'append_file', 'write_image',
   'open', 'open_file', 'list_dir', 'make_dir', 'rename', 'archive', 'zip', 'exists', 'get_ext', 'trash', 'exp', 'trunc',
-  'random', 'sleep', 'now', 'model', 'image', 'js', 'html', 'structured_output', 'tool_call',
+  'random', 'sleep', 'now', 'model', 'drawing', 'image', 'js', 'html', 'structured_output', 'tool_call',
   'spawn', 'exec', 'run', 'sesi', 'python', 'time', 'env', 'range', 'push', 'append', 'pop', 'join', 'split',
   'keys', 'values', 'array', ...SESI_MATH_CONSTANTS, ...SESI_MATH_FUNCTIONS,
   'workflow', 'set_alias', 'define_tool', 'list_tools', 'error_type', 'raise_error', 'multi_req',
@@ -2266,6 +2272,12 @@ function activate(context) {
             source: 'Sesi AI',
             description: 'Reasoning model evaluation primitive. Calls a specified LLM configuration block to generate a reasoning response.',
             example: 'show model("gemini-4-hydrogen") {"Outline the systems architecture for a compiler pipeline."}\nshow model("gpt-6.2-sol") {"Explain coding to a new developer."}'
+        },
+        'drawing': {
+            signature: 'drawing(modelName) {options} {brief} -> string',
+            source: 'Sesi AI',
+            description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Accepts a hosted model name or alias. Options include width, height, format, filename, cache, max_tokens, and thinkingLevel. Execute the returned source separately to render the image.',
+            example: 'let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "scene.png"} {"A moonlit observatory."}\nshow source'
         },
         'image': {
             signature: 'image("prompt")',
@@ -4068,6 +4080,14 @@ function activate(context) {
                     item.detail = 'std/game scene member';
                     return item;
                 });
+            }
+            const word = /\b(d\w*)$/.exec(prefix)?.[1];
+            if (word && 'drawing'.startsWith(word)) {
+                const item = new vscode.CompletionItem('drawing', vscode.CompletionItemKind.Function);
+                item.detail = docs.drawing.signature;
+                item.documentation = docs.drawing.description;
+                item.insertText = new vscode.SnippetString('drawing(${1:modelName}) {${2:cache: false}} {"${3:Image description}"}');
+                return [item];
             }
             return undefined;
         }

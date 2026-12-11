@@ -514,6 +514,14 @@ export class VM {
             break;
           }
 
+          case OpCode.CALL_DRAWING: {
+            const config = this.pop() as Record<string, RuntimeValue> | null;
+            const brief = this.pop();
+            const model = this.pop();
+            this.push(await this.interpreter.callDrawing(model, brief, config));
+            break;
+          }
+
           // ---- Model call ----
           case OpCode.CALL_MODEL: {
             this.readByte(frame);

@@ -69,6 +69,7 @@ function inferType(expr: Expression, env: TypeEnv): TypeAnnotation {
     case 'EnvLookupExpression':
       return { type: 'PrimitiveType', name: 'string' };
     case 'PromptExpression':
+    case 'DrawingCallExpression':
       return { type: 'PrimitiveType', name: 'string' };
     case 'UnaryOp':
       if (expr.operator === '-') return inferType(expr.operand, env);
@@ -311,6 +312,12 @@ class TypeChecker {
       }
       case 'CallExpression': {
         for (const arg of expr.arguments) this.checkExpression(arg, env);
+        break;
+      }
+      case 'DrawingCallExpression': {
+        this.checkExpression(expr.modelName, env);
+        this.checkExpression(expr.prompt, env);
+        for (const option of Object.values(expr.config ?? {})) this.checkExpression(option, env);
         break;
       }
       case 'BinaryOp': {

@@ -337,7 +337,7 @@ fn ai_blocks(tokens, closes) {
     let tok = tokens[i]
     if tok.type == "PROMPT" && i + 2 < len(tokens) && tokens[i + 2].type == "LEFT_BRACE" {
       prompts[str(i + 2)] = true
-    } else if (tok.type == "MODEL" || tok.type == "IMAGE") && tokens[i + 1].type == "LEFT_PAREN" && closes[i + 1] != -1 {
+    } else if (tok.type == "MODEL" || tok.type == "IMAGE" || (tok.lexeme == "drawing" && (i == 0 || tokens[i - 1].type != "FN"))) && tokens[i + 1].type == "LEFT_PAREN" && closes[i + 1] != -1 {
       let block = skip_newlines(tokens, closes[i + 1] + 1)
       if tokens[block].type == "LEFT_BRACE" {
         let close = closes[block]
@@ -572,7 +572,7 @@ fn audit_scope(tokens, closes, configKeys) {
   let builtins = [
     "show", "str", "type", "num", "float", "bool", "from_json", "to_json", "to_json_str", "encrypt", "decrypt", "speech", "from_speech", "translate", "len",
     "read_file", "write_file", "append_file", "write_image", "open", "open_file", "list_dir", "make_dir", "rename", "archive", "zip", "exists", "get_ext", "trash",
-    "exp", "trunc", "random", "sleep", "now", "model", "image", "js", "html", "structured_output", "tool_call", "spawn", "exec", "run", "sesi",
+    "exp", "trunc", "random", "sleep", "now", "model", "drawing", "image", "js", "html", "structured_output", "tool_call", "spawn", "exec", "run", "sesi",
     "python", "time", "env", "range", "push", "append", "pop", "join", "split", "keys", "values", "array", "PI", "E", "sin", "cos",
     "tan", "sqrt", "floor", "ceil", "abs", "pow", "log", "workflow", "set_alias", "define_tool", "list_tools", "memory_config",
     "error_type", "raise_error", "multi_req", "url_encode", "web_get", "web_send", "listen", "live", "convert", "api", "prompt", "debug", "to_upper",

@@ -7,7 +7,7 @@
 
 allow "lib/ai" in with {cleanAIResponse, patchSesi}
 allow "lib/refs" in as DOCS
-allow "lib/usage" in with {track_model}
+allow "lib/usage" in with {track_image, track_drawing}
 allow "ai_agent" in as Agent
 allow "std/browser" in with {launch}
 allow "helpers/safe" in as Safe
@@ -353,8 +353,8 @@ export fn generateImage(args) {
       refined_prompt = user_prompt
     }
 
-    let imageData = image("image") {ratio: ratio, size: "1K", background: "auto"} {refined_prompt}
-    let success = Safe.writeImage(path, imageData)
+    let imageData = track_image(refined_prompt, {model_name: "image", ratio: ratio, size: "1K", background: "auto"})
+    let success = Safe.writeImage(path, imageData.image_data)
     if success {
       return "Subagent successfully generated and saved image. Refined prompt used: '" + refined_prompt + "'. Saved path: '" + path + "'"
     } else {
@@ -371,7 +371,8 @@ export fn generateImage(args) {
  Parameters:
  - `args`: A dictionary containing the picture drawing parameters.
    - `prompt`: The user-provided prompt for the picture.
-   - `aspect_ratio`: The desired aspect ratio of the picture (optional, defaults to "1:1").
+   - `width`: The width of the picture in pixels (optional, defaults to 1024).
+   - `height`: The height of the picture in pixels (optional, defaults to 1024).
    - `output_path`: The path to save the drawn picture (optional, defaults to "agent_picture.png").
 
  Returns:
@@ -380,27 +381,24 @@ export fn generateImage(args) {
 export fn drawPicture(args) {
   let user_prompt = args["prompt"]
   let path = args["output_path"]
-  let ratio = args["aspect_ratio"]
-  let refs = []
-  let example = Safe.readFile("sesi-studio/agent/ref/The_Solar_System.sesi")
-  let docs = DOCS.getVARIABLES()
-  let builtins = DOCS.BUILTINS
-  for builtin in builtins | keys { if builtin | starts_with("matrix_") { refs | push({neural_network_helper: builtins[builtin]}) } }
-  docs = docs + "\n" + DOCS.getFUNCTIONS()
-  docs = docs + "\n" + DOCS.getSVG_PIXELS()
-  push(refs, example)
-  push(refs, docs)
-  refs = to_json_str(refs)
+  let w = args["width"]
+  let h = args["height"]
+  if w == null || w == 0 {
+    w = 1024
+  }
+  if h == null || h == 0 {
+    h = 1024
+  }
 
   if user_prompt == null {
     return "Error: missing 'prompt' argument"
   }
   if path == null || path == "" {
     path = "agent_picture_" + formattedTime() + ".png"
-  } else { path = path | swap(".png", formattedTime() + ".png")}
+  } else { path = path | swap(".png", "-" + formattedTime() + ".png")}
 
   try {
-    let subagent_system = "You are an experienced visual prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent. Do not mention photorealism, raster, or any similar terms, this isn't a conventional image generator. Those definitions are already handled by the model. Respond only with the refined prompt."
+    let subagent_system = "You are an experienced visual prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent. Enhance the following prompt for an image raster. Do not mention photorealism, raster, or any similar terms, this isn't a conventional image generator. If the user mentions UI or site-like elements, they want a UX layout. Do not reinterpret the prompt to show a drawing of a UI on a monitor unless that's what the user explicitly asked for. Those definitions are already handled by the model. Respond only with the refined prompt."
 
     let subagent = Agent.create({
       "model": "copilot",
@@ -410,7 +408,7 @@ export fn drawPicture(args) {
       "max_tokens": 2048
     })
 
-    let refined_prompt = Agent.chat(subagent, "Enhance the following prompt for an image raster: " + user_prompt,)
+    let refined_prompt = Agent.chat(subagent, user_prompt)
     if refined_prompt == null || refined_prompt == "" {
       refined_prompt = user_prompt
     } else {
@@ -418,80 +416,92 @@ export fn drawPicture(args) {
     }
     path = swap(path, ".png", "")
     path = path + "-drawing.png"
-    prompt sys {"Role: You have a high degree of expertise in understanding how to craft detailed images that align with specific visual aesthetics, over 20 years of experience working with various art styles, and an in-depth knowledge of the unique characteristics of different hardware generations.
-You generate executable Sesi code for raster PNG artwork.
-Use only Sesi syntax and the std/draw API demonstrated in the references. Never output Python, JavaScript, invented imports, prose, analysis, or pseudocode.
-The supplied example below is an ideal format for drawing images in Sesi code format. Use this as a reference for how certain elements and techniques are implemented in Sesi for generating raster PNG artwork:
-  
-# Example Script:
-"example"
-  
-# IMPORTANT
-To prevent unintentional hang, always ensure that loops have proper termination conditions and avoid infinite loops. Make sure to increment loop counters and include exit conditions where necessary.
-You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata.
-`prompt`, `image`, `model`, `from`, `to`, `in`, `as`, and `make` are reserved keywords, use alternate names if needed for variables.
-YOU ARE NOT TO USE INCOMPLETE DECIMALS. IF UNDER 1, ALWAYS USE A LEADING ZERO. NO EXCEPTIONS.
-There is NO ternary operator in Sesi; use if-else statements instead.
-There is no `step` function in Sesi; use a while loop with a counter variable or for loop.
-THERE IS NO TERNARY. NO EXCEPTIONS. THIS WILL NOT WORK. `brown == \"\" ? 1 : 1`
-Variables CANNOT be placed next to each other without a semicolon separating them. Otherwise, use a literal newline to separate them.
-This is no explict `and` or `or`, use the `&&` and `||` operators instead. THESE CANNOT BE SEPARATED BY NEWLINES OR COMMENTS AND MUST BE PLACED ON THE SAME LINE AS THE OPERANDS.
-The script must begin with allow \"std/draw\" in as Draw, may use normal multiline Sesi statements, and must end by calling Draw.save_png with the exact output path supplied.
-If no aspect ratio is provided, use a canvas size best suited for the user request. Do not simply default to the size in the example.
-For complex shapes, import \"std/math\" in as Math and utilize the math functions. Sesi exposes the full JS-math library, including Math.atan, Math.cos, Math.floor, etc.
-
-References:
-"refs}
 
     let imageData = ""
     if GPT {
       try {
-        imageData = track_model(user_prompt + "
-Aspect Ratio: " + ratio + "
-Save it to: " + path, {model_name: "gpt-6.2-sol", system: sys, thinking: "medium", cache: true, max_tokens: 20000})
+        imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", cache: true, width: w, height: h, format: "png", filename: path})
       } catch (e) {
-        imageData = track_model(user_prompt + "
-Aspect Ratio: " + ratio + "
-Save it to: " + path, {model_name: "gemini-4-hydrogen", system: sys, thinking: "medium", cache: true, max_tokens: 15000})
+        imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
       }
     } else {
-      imageData = track_model(user_prompt + "
-Aspect Ratio: " + ratio + "
-Save it to: " + path, {model_name: "gemini-4-hydrogen", system: sys, thinking: "medium", cache: true, max_tokens: 15000})
+      imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
     }
-
     show "Time taken:" imageData.duration
-    imageData = imageData.response | cleanAIResponse
-    path = swap(path, ".png", ".sesi")
-    Safe.writeFile(path, imageData)
-    let success = false
-    let png = swap(path, ".sesi", ".png")
-    while !success {
-      let sesi_result = sesi(path, false, true)
-      sesi_result = split(sesi_result, "\n")[0]
-      if sesi_result == null || sesi_result == "" || (contains(sesi_result, "Expected") || contains(sesi_result, "EOF") || contains(sesi_result, "Unexpected")) || contains(sesi_result, "Error") || contains(sesi_result, "null") || contains(sesi_result, "not found") || contains(sesi_result, "Unsupported") {
-        sesi_result = patchSesi(path)
-      }
-      if sesi_result == "No issues found!" { 
-        let png = swap(path, ".sesi", ".png")
-        if exists(path) {
-          show "Successfully generated and saved image. Saved path: '" + png + "'"
-          success = true
-        }
-      } else {
-        let start = time()
-        sesi(path)
-        let end = time()
-        let duration = format_time(end - start)
-        show "Rendering duration:" duration
-        if exists(path) {
-          show "Successfully generated and saved image. Saved path: '" + png + "'"
-          success = true
-        }
-      }
+    write_file(path | swap(".png", ".json"), imageData | to_json)
+    if !exists(path) { return "Failed to save image to " + path }
+    return "Successfully saved image to: " + path
+  } catch(e) {
+    return "Image generation error: " + str(e)
+  }
+}
+
+/**
+  Draw an SVG using a subagent with user permission.
+
+ Parameters:
+ - `args`: A dictionary containing the SVG drawing parameters.
+   - `prompt`: The user-provided prompt for the SVG.
+   - `width`: The width of the SVG in pixels (optional, defaults to 800).
+   - `height`: The height of the SVG in pixels (optional, defaults to 600).
+   - `output_path`: The path to save the drawn SVG (optional, defaults to "agent_picture.svg").
+
+ Returns:
+ The result of the SVG drawing, including success or error messages.
+*/
+export fn drawSVG(args) {
+  let user_prompt = args["prompt"]
+  let path = args["output_path"]
+  let w = args["width"]
+  let h = args["height"]
+  if w == null || w == 0 {
+    w = 800
+  }
+  if h == null || h == 0 {
+    h = 600
+  }
+
+  if user_prompt == null {
+    return "Error: missing 'prompt' argument"
+  }
+  if path == null || path == "" {
+    path = "agent_picture_" + formattedTime() + ".svg"
+  } else { path = path | swap(".svg", "-" + formattedTime() + ".svg")}
+
+  try {
+    let subagent_system = "You are an experienced visual prompt engineer. You are well versed in creating effective and detailed prompts while preserving the exact intent. Enhance the following prompt for an SVG drawing. Respond only with the refined prompt."
+
+    let subagent = Agent.create({
+      "model": "copilot",
+      "system": subagent_system,
+      "thinkingLevel": "medium",
+      "cache": true,
+      "max_tokens": 2048
+    })
+
+    let refined_prompt = Agent.chat(subagent, user_prompt)
+    if refined_prompt == null || refined_prompt == "" {
+      refined_prompt = user_prompt
+    } else {
+      show "Refined prompt:" refined_prompt
     }
-    if !success { return "Failed to save image to " + path }
-    return "Successfully saved image to: " + png
+    path = swap(path, ".svg", "")
+    path = path + "-drawing.svg"
+
+    let imageData = ""
+    if GPT {
+      try {
+        imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", cache: true, width: w, height: h, format: "svg", filename: path})
+      } catch (e) {
+        imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
+      }
+    } else {
+      imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
+    }
+    show "Time taken:" imageData.duration
+    write_file(path | swap(".svg", ".json"), imageData | to_json)
+    if !exists(path) { return "Failed to save SVG to " + path }
+    return "Successfully saved SVG to: " + path
   } catch(e) {
     return "Image generation error: " + str(e)
   }

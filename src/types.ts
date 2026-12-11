@@ -85,6 +85,7 @@ export interface Token {
   literal: string | number | boolean | null;
   line: number;
   column: number;
+  offset?: number;
 }
 
 // AST Node types
@@ -256,6 +257,7 @@ export type Expression =
   | ObjectLiteral
   | PromptExpression
   | ModelCallExpression
+  | DrawingCallExpression
   | ImageCallExpression
   | VideoCallExpression
   | StructuredOutputExpression
@@ -363,6 +365,10 @@ export interface ModelCallExpression {
   prompt: Expression;
   images?: Expression; // string path or array of string paths
   line: number;
+}
+
+export interface DrawingCallExpression extends Omit<ModelCallExpression, 'type' | 'images'> {
+  type: 'DrawingCallExpression';
 }
 
 export interface ImageCallExpression {

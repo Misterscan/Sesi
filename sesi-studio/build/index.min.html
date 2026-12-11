@@ -1,9 +1,10 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Sesi Studio</title><link rel="icon" type="image/png" href="/img/favicon.png"><!-- Monaco Editor CSS & Loader --><link rel="stylesheet" data-name="vs/editor/editor.main"
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Sesi Studio</title><link rel="icon" type="image/png" href="/img/favicon.png?v=2"><!-- Monaco Editor CSS & Loader --><link rel="stylesheet" data-name="vs/editor/editor.main"
 href="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/editor/editor.main.css"><script src="node_modules/@xterm/xterm/lib/xterm.js"></script><script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script><!-- xterm.css for terminal styling --><link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css"><style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
 :root{--bg-base:#0f1012;--bg-panel:#161719;--accent-cyan:#8b5cf6;--accent-blue:#f59e0b;--accent-green:#10b981;--silver-light:#f3f4f6;--silver-mid:#9ca3af;--silver-dark:#6b7280;--glass-bg:#161719;--glass-border:rgba(255,255,255,0.08);--glass-highlight:rgba(255,255,255,0.12)}*{box-sizing:border-box;margin:0;padding:0}body{background-color:var(--bg-base);color:var(--silver-light);font-family:'Space Grotesk',sans-serif;font-size:13px;height:100vh;overflow:hidden;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}header{background:rgba(15,23,42,0.8);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--glass-border);height:48px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;z-index:100}.brand{display:flex;align-items:center;gap:10px}.brand img{width:24px;height:24px}.brand h1{font-size:15px;font-weight:600;letter-spacing:-0.2px;color:var(--silver-light)}.glow-text{color:var(--silver-mid);font-weight:400}.controls{display:flex;gap:12px;align-items:center}.btn{background:var(--bg-panel);border:1px solid var(--glass-border);color:var(--silver-light);font-family:'Space Grotesk',sans-serif;font-weight:500;font-size:12px;padding:6px 14px;border-radius:6px;cursor:pointer;transition:all 0.15s ease}.btn:hover{background:#1e1f22;border-color:var(--silver-mid)}.btn:active{transform:translateY(1px)}.studio-container{display:grid;grid-template-columns:240px 1fr 340px;height:calc(100vh - 48px);width:100vw;overflow:hidden}.panel{background:var(--glass-bg);border-right:1px solid var(--glass-border);display:flex;flex-direction:column;overflow:hidden;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.panel-header{height:36px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--glass-border);background:rgba(0,0,0,0.2)}.panel-title{font-size:11px;font-weight:bold;text-transform:uppercase;color:var(--accent-cyan);letter-spacing:0.5px}#fileTree{flex:1;overflow-y:auto;padding:8px 0;list-style:none;font-family:'JetBrains Mono',monospace;font-size:11.5px}#fileTree ul{list-style:none;padding:0;margin:0}.file-item{padding:6px 16px;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--silver-mid);transition:all 0.15s ease}.file-item:hover{background:rgba(0,229,255,0.05);color:#fff}.file-item.active{background:rgba(0,229,255,0.1);border-left:2px solid var(--accent-cyan);color:var(--accent-cyan);font-weight:500}.file-icon{font-size:14px}.editor-section{display:grid;grid-template-rows:1fr 200px;overflow:hidden}.editor-container-wrapper{display:flex;flex-direction:column;overflow:hidden;position:relative}.tab-bar{height:36px;background:rgba(0,0,0,0.3);border-bottom:1px solid var(--glass-border);display:flex;overflow-x:auto}.tab{height:100%;padding:0 16px;display:flex;align-items:center;gap:8px;border-right:1px solid var(--glass-border);font-size:12px;color:var(--silver-mid);cursor:pointer;background:rgba(0,0,0,0.1);transition:background 0.15s ease}.tab.active{background:var(--bg-panel);color:#fff;border-bottom:2px solid var(--accent-cyan)}.tab-close{font-size:10px;color:var(--silver-dark);cursor:pointer}.tab-close:hover{color:#ff5f56}#editorContainer{flex:1;width:100%;height:100%}.terminal-container-wrapper{border-top:1px solid var(--glass-border);display:flex;flex-direction:column;overflow:hidden;background:#000}#terminalContainer{flex:1;padding:8px;overflow:hidden}.copilot-panel{border-left:1px solid var(--glass-border);border-right:none}.chat-messages{flex:1;padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;background:rgba(0,0,0,0.15)}.chat-tabs{height:32px;background:rgba(0,0,0,0.4);display:flex;border-bottom:1px solid var(--glass-border);overflow-x:auto}.chat-tab{padding:0 12px;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--silver-mid);cursor:pointer;border-right:1px solid var(--glass-border);white-space:nowrap}.chat-tab.active{background:rgba(0,229,255,0.1);color:var(--accent-cyan)}.chat-tab-add{padding:0 10px;color:var(--accent-green);cursor:pointer}.chat-tab-close{font-size:8px}.chat-tab-close:hover{color:#ff5f56}.message{max-width:90%;padding:10px 14px;border-radius:6px;font-size:12.5px;line-height:1.5}.message.system{background:rgba(255,255,255,0.03);border:1px solid var(--glass-border);align-self:flex-start;color:var(--silver-light)}.message.user{background:#1e1f22;border:1px solid var(--glass-border);align-self:flex-end;color:var(--silver-light);border-top-right-radius:2px}.message pre{background:var(--bg-base);padding:12px;border:1px solid var(--glass-border);border-radius:6px;margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--silver-light);overflow-x:auto;position:relative}.code-actions-header{background:rgba(15,23,42,0.85);border-bottom:1px solid var(--glass-border);display:flex;justify-content:flex-end;gap:6px;padding:4px 8px;margin:-8px -8px 8px -8px}.code-action-btn{background:none;border:1px solid var(--accent-cyan);color:var(--accent-cyan);font-size:9px;font-weight:bold;text-transform:uppercase;padding:2px 6px;border-radius:3px;cursor:pointer;transition:all 0.15s ease}.code-action-btn:hover{background:var(--accent-cyan);color:#000}.message code{color:var(--accent-cyan);font-family:Monaco,monospace}.chat-input-area{padding:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px;background:rgba(0,0,0,0.2)}.chat-input{flex:1;background:#000;border:1px solid var(--silver-dark);border-radius:4px;padding:8px 12px;color:var(--accent-cyan);font-family:inherit;font-size:12px;outline:none}.chat-input:focus{border-color:var(--accent-cyan);box-shadow:0 0 8px rgba(0,229,255,0.15)}.chat-btn{padding:8px 14px}.settings-tab:hover{background:rgba(139,92,246,0.1);color:#fff !important}.settings-tab.active{background:rgba(139,92,246,0.15);color:var(--accent-cyan) !important;border-left:3px solid var(--accent-cyan);padding-left:21px !important}.settings-section{margin-bottom:32px}.settings-section h3{font-size:14px;color:var(--accent-cyan);margin-top:0;margin-bottom:16px;text-transform:uppercase;letter-spacing:1px}.setting-item{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.05)}.setting-label{display:flex;flex-direction:column;gap:4px}.setting-title{font-size:13px;color:var(--silver-light)}.setting-desc{font-size:11px;color:var(--silver-dark)}.command-palette-item{padding:10px 20px;font-size:13px;color:var(--silver-light);cursor:pointer;display:flex;justify-content:space-between;align-items:center;border-left:3px solid transparent;transition:all 0.15s ease}.command-palette-item:hover{background:rgba(255,255,255,0.04);color:#fff}.command-palette-item.selected{background:rgba(139,92,246,0.15);color:var(--accent-cyan);border-left:3px solid var(--accent-cyan);padding-left:17px}.command-palette-shortcut{font-size:10px;color:var(--silver-dark);font-family:monospace;background:rgba(255,255,255,0.05);padding:2px 6px;border-radius:4px;transition:all 0.15s ease}.command-palette-item.selected .command-palette-shortcut{color:var(--accent-cyan);background:rgba(0,229,255,0.1)}
 </style><style>
 .sesi-embedded-comment{color:#6a9955!important;font-style:italic}.sesi-embedded-string{color:#ce9178!important}.sesi-embedded-keyword{color:#c586c0!important;font-weight:600}.sesi-embedded-number{color:#b5cea8!important}.sesi-embedded-regexp{color:#d16969!important}.sesi-embedded-operator{color:#d4d4d4!important}.sesi-embedded-type{color:#4ec9b0!important}.sesi-embedded-function{color:#dcdcaa!important}.sesi-embedded-variable{color:#9cdcfe!important}.sesi-embedded-class{color:#4ec9b0!important}
+.message img.chat-image{max-width:100%;height:auto;vertical-align:middle}
 </style></head><body><!-- Header --><header><div class="brand"><img src="img/favicon.png" alt="Sesi Logo" width="48"><h1>Sesi <span class="glow-text">Studio</span></h1></div><div class="controls"><button class="btn" id="newBtn" onclick="createNewBuffer()">+ New File</button><button class="btn" id="saveBtn" onclick="saveActiveFile()">Save (Ctrl+S)</button><button class="btn" id="searchReplaceBtn" onclick="openEditorSearch(true)" title="Search and replace in the active file">Search / Replace</button><button class="btn" id="runBtn" onclick="runActiveFile()">Run active script</button><button class="btn" id="paletteBtn" onclick="toggleCommandPalette()" title="Command Palette (Ctrl+P)">⌨️
 Commands</button><button class="btn" id="settingsBtn" onclick="toggleSettingsModal()" title="Settings Hub">⚙️ Settings</button></div></header><!-- Studio Workspace --><div class="studio-container"><!-- File tree sidebar --><div class="panel" style="display: flex; flex-direction: column; border-right: 1px solid var(--glass-border);"><div
 style="flex: 1; display: flex; flex-direction: column; overflow: hidden; border-bottom: 1px solid var(--glass-border);"><div class="panel-header"><span class="panel-title">Workspace</span><button onclick="loadWorkspaceFiles(currentDirectoryPath)"
@@ -140,6 +141,17 @@ request.onerror = () => resolve([]);
 console.error('IndexedDB load failed:', err);
 return [];
 }
+}
+function sesiNormalizePath(value) {
+const absolute = String(value || '').startsWith('/');
+const parts = String(value || '').replace(/\\/g, '/').split('/');
+const normalized = [];
+for (const part of parts) {
+if (!part || part === '.') continue;
+if (part === '..') normalized.pop();
+else normalized.push(part);
+}
+return (absolute ? '/' : '') + normalized.join('/');
 }
 // Load Monaco Editor
 require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs' } });
@@ -406,17 +418,6 @@ range: new monaco.Range(position.lineNumber, start + 2, position.lineNumber, end
 };
 }
 return null;
-}
-function sesiNormalizePath(value) {
-const absolute = String(value || '').startsWith('/');
-const parts = String(value || '').replace(/\\/g, '/').split('/');
-const normalized = [];
-for (const part of parts) {
-if (!part || part === '.') continue;
-if (part === '..') normalized.pop();
-else normalized.push(part);
-}
-return (absolute ? '/' : '') + normalized.join('/');
 }
 function sesiDirname(value) {
 const parts = sesiNormalizePath(value).split('/');
@@ -1874,7 +1875,7 @@ async function saveChatHistory() {
 const chat = window.chats.find(c => c.id === window.activeChatId);
 const chatMessages = document.getElementById('chatMessages');
 const messages = Array.from(chatMessages.querySelectorAll('.message')).map(el => ({
-text: el.innerText,
+text: typeof el.chatSource === 'string' ? el.chatSource : el.innerText,
 isUser: el.classList.contains('user')
 }));
 chat.messages = messages;
@@ -2477,10 +2478,81 @@ terminal.write(`\r\n\x1b[32m[IDE] Inserted code block at cursor.\x1b[0m\r\n`);
 window.activeStreamingMessageEl = null;
 window.activeStreamingText = '';
 window.activeStreamingCodeBlocks = [];
+const chatImageRequests = new WeakMap();
+function renderChatImages(msgDiv) {
+const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon' };
+let requests = chatImageRequests.get(msgDiv);
+if (!requests) {
+requests = new Map();
+chatImageRequests.set(msgDiv, requests);
+}
+const walker = document.createTreeWalker(msgDiv, NodeFilter.SHOW_TEXT, {
+acceptNode: node => node.parentElement.closest('pre, code, script, style, a') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+});
+const nodes = [];
+while (walker.nextNode()) nodes.push(walker.currentNode);
+for (const node of nodes) {
+const pattern = /!\[([^\]\n]*)\]\((<[^>\n]+>|(?:[^()\s]|\([^()\n]*\))+)(?:\s+"([^"\n]*)")?\)/g;
+let match, last = 0;
+const fragment = document.createDocumentFragment();
+while ((match = pattern.exec(node.data)) !== null) {
+if (match.index > 0 && node.data[match.index - 1] === '\\') continue;
+const destination = match[2].replace(/^<|>$/g, '');
+const isRemote = /^https?:\/\//i.test(destination);
+const isData = /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|svg\+xml|x-icon);base64,/i.test(destination);
+if (!isRemote && !isData && (/^[a-z][a-z0-9+.-]*:/i.test(destination) && !/^[a-z]:[\\/]/i.test(destination) || destination.startsWith('//'))) continue;
+let localPath = destination;
+if (!isRemote && !isData) {
+try { localPath = decodeURIComponent(destination); }
+catch (error) { console.error('Invalid chat image path:', destination, error); continue; }
+}
+const ext = localPath.split('.').pop().toLowerCase();
+if (!isRemote && !isData && !types[ext]) continue;
+fragment.appendChild(document.createTextNode(node.data.slice(last, match.index)));
+const img = document.createElement('img');
+img.className = 'chat-image';
+img.alt = match[1];
+if (match[3]) img.title = match[3];
+const original = match[0];
+const showImageError = error => {
+console.error('Failed to load chat image:', destination, error);
+img.replaceWith(document.createTextNode(`${original} (image could not be loaded)`));
+};
+img.addEventListener('error', showImageError);
+if (isRemote || isData) {
+img.src = destination;
+} else {
+const root = window.workspaceRoot && window.workspaceRoot !== '.' ? window.workspaceRoot : '';
+const absolute = /^(?:[a-z]:[\\/]|[\\/])/i.test(localPath);
+const path = sesiNormalizePath(absolute ? localPath : (root ? root + '/' : '') + localPath);
+if (!requests.has(path)) {
+const request = fetch(`/api/file?path=${encodeURIComponent(path)}&encoding=base64`)
+.then(async response => {
+const result = await response.json();
+if (!response.ok || result.exists === false || result.error || !result.isBinary || typeof result.content !== 'string' || !result.content) {
+throw new Error(result.error || 'Could not read image file');
+}
+return `data:${types[ext]};base64,${result.content}`;
+});
+requests.set(path, request);
+request.catch(() => requests.delete(path));
+}
+requests.get(path).then(src => { img.src = src; }).catch(showImageError);
+}
+fragment.appendChild(img);
+last = pattern.lastIndex;
+}
+if (last) {
+fragment.appendChild(document.createTextNode(node.data.slice(last)));
+node.replaceWith(fragment);
+}
+}
+}
 function updateStreamingMessage(msgDiv, text) {
 if (text === null || text === undefined) {
 text = '';
 }
+msgDiv.chatSource = String(text);
 let formattedText = String(text);
 // Extract complete code blocks
 const codeBlockRegex = /```(?:sesi|javascript|json|markdown|python)?([\s\S]+?)```/g;
@@ -2509,6 +2581,7 @@ formattedText = formattedText
 .replace(/`([^`]+)`/g, '<code>$1</code>')
 .replace(/\n/g, '<br>');
 msgDiv.innerHTML = formattedText;
+renderChatImages(msgDiv);
 const chatMessages = document.getElementById('chatMessages');
 chatMessages.scrollTop = chatMessages.scrollHeight;
 return tempCodeBlocks;
@@ -2566,6 +2639,7 @@ text = '';
 }
 const msgDiv = document.createElement('div');
 msgDiv.className = `message ${isUser ? 'user' : 'system'}`;
+msgDiv.chatSource = String(text);
 let formattedText = String(text);
 if (!isUser && !isPlaceholder) {
 // Parse code blocks, extract them, and replace with decorated containers
@@ -2593,6 +2667,7 @@ formattedText = formattedText
 .replace(/\n/g, '<br>');
 // Fix pre newline tags caused by global formatting
 msgDiv.innerHTML = formattedText;
+renderChatImages(msgDiv);
 const chatMessages = document.getElementById('chatMessages');
 chatMessages.appendChild(msgDiv);
 chatMessages.scrollTop = chatMessages.scrollHeight;

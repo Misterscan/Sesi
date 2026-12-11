@@ -9,7 +9,7 @@ allow "helpers/safe" in as Safe
 allow "shell-automation" in with {run_command}
 
 // Determines whether OpenAI key is present
-export fn hasGPT() { return $OPENAI_API_KEY != ""}
+export fn hasGPT() { return $OPENAI_API_KEY != "" && $OPENAI_API_KEY != null }
 
 // Sesi Studio Root Path
 export let SESI_ROOT = ""

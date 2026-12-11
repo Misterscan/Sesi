@@ -233,6 +233,7 @@ export class SesiJavaScriptEmitter {
         return `(${symbol(expression.name)} = __sesi.prompt([${pieces.join(', ')}]))`;
       }
       case 'AwaitExpression': return this.expression(expression.expression);
+      case 'DrawingCallExpression': throw new Error('drawing() is only supported by the Node Sesi runtimes.');
       case 'EnvLookupExpression': return `(await __sesi.host("env", [${quote(expression.variableName)}]))`;
       case 'ModelCallExpression': case 'ImageCallExpression': case 'VideoCallExpression': {
         const operation = expression.type === 'ModelCallExpression' ? 'model'

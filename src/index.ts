@@ -195,7 +195,7 @@ export async function runSesi(source: string, scriptDir?: string, options?: Sesi
 
     const dryRunDiagnostics = options?.dry
       ? [
-          ...runDryRunSemanticChecks(source, scriptDir),
+          ...runDryRunSemanticChecks(source, scriptDir, { drawingCalls: parser.drawingCallOffsets }),
           ...runTypeChecks(program).map(d => ({ ...d, column: 1 })),
         ]
       : [];

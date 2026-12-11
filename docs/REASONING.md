@@ -2,7 +2,7 @@
 
 ## Overview
 
-In Sesi, Reasoning is used to evaluate state, make logical decisions, and handle complex patterns. This guide covers how to leverage Sesi's built-in Reasoning functions (`model`, `image`, `workflow`) to build scripts for your designated needs.
+In Sesi, Reasoning is used to evaluate state, make logical decisions, and handle complex patterns. This guide covers how to leverage Sesi's built-in Reasoning functions (`model`, `drawing`, `image`, `workflow`) to build scripts for your designated needs.
 
 ## 1. Prompting
 
@@ -124,6 +124,22 @@ Gemini 3 and 4 use `thinkingConfig.thinkingLevel`. Gemini 2.x retains the
 token-budget mapping: `minimal` = 128, `low` = 1,024, `medium` = 2,048,
 `high` = 4,096, and `none`/`no` = 0. Model-specific budget restrictions apply.
 Node execution and compiled browser JavaScript both forward these settings.
+
+### Drawing Source with Models
+
+`drawing()` configures a model with drawing instructions, the Sesi language references, and the complete `std/draw` and `std/math` APIs. It returns validated Sesi source. Each generated program imports both modules and saves one PNG or SVG when executed.
+
+```sesi
+set_alias("constructor", "gpt-6.2-sol")
+let source = drawing("constructor") {width: 1280, height: 720, format: "png", filename: "scene.png", thinkingLevel: "medium"} {"A moonlit observatory with mountain silhouettes."}
+let usage = model_usage()
+show usage.total_tokens
+write_file("scene.sesi", source)
+```
+
+The options block is optional. `thinkingLevel` uses the provider rules described above. `max_tokens` sets the output budget, and `cache: false` requests fresh generation. Drawing calls record their resolved model, token usage, cache status, and estimated cost through `model_usage()`, including when the returned source fails validation.
+
+The Node bytecode VM and tree-walking interpreter support `drawing()`. See [Drawing source generation](IMAGE_GENERATION.md#drawing-source-generation) for canvas options, validation, and executing the returned program.
 
 ### Streaming Responses
 
