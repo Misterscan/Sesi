@@ -3,13 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const releasesDir = path.join(repoRoot, 'releases');
 const packagedNodeRange = 'node22';
-const pkgVersion = '6.21.0';
+const require = createRequire(import.meta.url);
+const pkgBin = require.resolve('@yao-pkg/pkg/lib-es5/bin.js');
 const pkgFetchVersion = '3.6.4';
 
 function stageNativeRuntime(targets) {
@@ -123,7 +125,7 @@ try {
 }
 
 console.log('\n=== Step 2: Packaging Sesi with pkg ===');
-// pkg 6.21 matches noDictionary entries against filenames (e.g. sharp.js).
+// pkg matches noDictionary entries against filenames (e.g. sharp.js).
 // Modern Sharp uses @img assets; Electron is project-installed; open falls
 // back to the system xdg-open when its private launcher is absent.
 // Determine targets based on current host platform to avoid spawn UNKNOWN fabricator failures
@@ -181,8 +183,9 @@ if (process.platform === 'win32') {
 }
 
 try {
-  execSync(
-    `npx --yes --prefer-offline @yao-pkg/pkg@${pkgVersion} dist/sesi.bundled.js --config pkg.json --targets ${targets} --out-path releases`,
+  execFileSync(
+    process.execPath,
+    [pkgBin, 'dist/sesi.bundled.js', '--config', 'pkg.json', '--targets', targets, '--out-path', 'releases'],
     { stdio: 'inherit', cwd: repoRoot }
   );
 } catch (e) {

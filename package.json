@@ -100,20 +100,21 @@
     "@dotenvx/dotenvx": "2.38.2",
     "@dotenvx/dotenvx-armor": "0.56.1",
     "@dotenvx/dotenvx-ops": "0.56.1",
-    "@google/genai": "3.8.0",
+    "@google/genai": "3.9.0",
     "@huggingface/transformers": "4.3.2",
     "@vscode/vsce": "4.1.1",
+    "@yao-pkg/pkg": "^6.26.3",
     "adm-zip": "0.6.1",
     "esbuild": "0.28.2",
     "html-to-text": "10.0.1",
     "image-size": "2.3.0",
     "js-tiktoken": "^1.0.21",
-    "js-yaml": "5.5.1",
+    "js-yaml": "5.6.0",
     "marked": "18.4.1",
-    "openai": "7.71.0",
-    "playwright": "1.65.2",
+    "openai": "7.73.0",
+    "playwright": "1.66.0",
     "turndown": "7.2.5",
-    "ws": "8.23.1"
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
@@ -148,14 +149,15 @@
     "glob": "15.0.0",
     "tar": "8.1.2",
     "minimatch": "11.0.10",
-    "cross-spawn": "8.0.0"
+    "cross-spawn": "8.0.0",
+    "protobufjs": "^8.8.1"
   },
   "allowScripts": {
     "fsevents@2.3.3": true,
-    "@google/genai@3.7.0": true,
+    "@google/genai@3.9.0": true,
     "esbuild@0.28.2": true,
     "onnxruntime-node@1.31.1": true,
-    "protobufjs@7.6.5": true,
+    "protobufjs@8.8.1": true,
     "sharp@0.35.5": true,
     "@vscode/vsce-sign@2.1.1": true,
     "keytar@7.9.0": true

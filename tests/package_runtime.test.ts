@@ -39,8 +39,8 @@ assert(
   'packaged executables include Playwright runtime metadata and assets'
 );
 assert(
-  buildScript.includes('@yao-pkg/pkg@'),
-  'binary build uses the maintained pkg fork'
+  buildScript.includes("require.resolve('@yao-pkg/pkg/lib-es5/bin.js')"),
+  'binary build uses the installed maintained pkg fork'
 );
 assert(
   aiRuntimeSource.includes("import('@huggingface/transformers')"),
