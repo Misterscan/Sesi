@@ -28,6 +28,9 @@
       "include": "#builtinCalls"
     },
     {
+      "include": "#drawMembers"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -348,6 +351,18 @@
         {
           "name": "support.function.builtin.general.sesi",
           "match": "\\b(clamp|lerp|hash|sq|frac|rnd|clamp255|gauss|channel|smooth|rgba|noise|fractal|blend|palette_ramp|rounded_box_distance|capsule_distance|edge_coverage|rgba_over|warped_noise|project_camera|distance_haze|supersample_rgb|clap|create|project|drum_kit|program|pad|sixteen_levels|note_repeat|swing|chop|sample|vintage|effect|fx|song|render_wav|render_midi|element|child|mount|app|link|unmount|collection|insert|update|close|openapi|routes)(?=\\s*\\()"
+        }
+      ]
+    },
+    "drawMembers": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.general.sesi",
+          "match": "(?<=\\.)\\b(?:measure_text|layout_text|text_box|canvas|surface|load_image|begin_path|rounded_rect_path|polyline_path|fit_rect|inset_rect|parse_color|linear_gradient|supersample_rgba|with_state|draw_path|draw_text_layout|img|save_png|save_svg|encode_png|write_pixels|read_pixels|get_pixel|blit|move_to|line_to|cubic_to|close)\\b(?=\\s*\\()"
+        },
+        {
+          "name": "constant.other.sesi",
+          "match": "(?<=\\.)\\b(?:TRANSPARENT|NO_PAINT|SOURCE_OVER|REPLACE|FILL_EVEN_ODD|FILL_NONZERO|FILTER_NEAREST|FILTER_BILINEAR|FIT_CONTAIN|FIT_COVER|TEXT_ANCHOR_TOP|TEXT_ANCHOR_BASELINE)\\b"
         }
       ]
     },

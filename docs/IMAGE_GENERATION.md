@@ -223,7 +223,7 @@ show usage.total_cost_usd
 write_file("observatory.sesi", source)
 ```
 
-The returned string contains Sesi code. The generated program imports both `std/draw` and `std/math` and ends with one `Draw.save_png(...)` or `Draw.save_svg(...)` call. To render the saved program, execute it with Sesi:
+The returned string contains Sesi code. The generated program imports both `std/draw` and `std/math` and ends with one PNG or SVG export. An independent canvas puts the literal dimensions in `Draw.canvas(width, height)` and the output path in `canvas.save_png(path)` or `canvas.save_svg(path)`. Module-level drawing passes both the path and dimensions to `Draw.save_png` or `Draw.save_svg`. To render the saved program, execute it with Sesi:
 
 ```sesi
 sesi("observatory.sesi")

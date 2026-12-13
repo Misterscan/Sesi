@@ -16,7 +16,7 @@ All variables are declared with `let`. There is no `const`, `var`, or any other 
 let name = "Sesi"
 let retries: number = 3
 let title: string = "Welcome"
-let version = 1.9.3-beta
+let version = "1.9.3-beta"
 let active = true
 let status = any   // can hold any type of value
 let missing        // declared but uninitialized — value is null

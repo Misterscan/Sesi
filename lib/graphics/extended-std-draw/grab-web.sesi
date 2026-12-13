@@ -6,9 +6,10 @@ let textureList = [
   "Each named function samples a local pixel (x, y) and returns a Draw.rgb color.",
   "Optional a/b arguments are RGB arrays; null selects the original palette.",
   "Coordinates use the original pixel scale (reference swatches: 224 x 196).",
-  "Patterns are deterministic, but are not guaranteed to tile seamlessly."
+  "Patterns are deterministic, but are not guaranteed to tile seamlessly.",
+  "Web.texture_surface(id, width = 224, height = 196, a = null, b = null) returns a packed RGBA surface for canvas.img or surface.blit."
 ]
-for texture in Web | keys { if texture != "draw_texture" && texture != "sample_texture" { textureList | push({function_name: texture}) } }
+for texture in Web | keys { if texture != "draw_texture" && texture != "sample_texture" && texture != "texture_surface" { textureList | push({function_name: texture}) } }
 export let webTextures:string = textureList | to_json_str
 
 export let uiComponents = {
@@ -21,6 +22,7 @@ export let uiComponents = {
     returns: "A color or null at local pixel coordinates. Use draw_* functions to paint complete components."
   },
   components: [
+    {signature: "UI.draw_canvas_label(Draw, target, bounds, content, options = {})", options: "Draws a clipped, measured canvas label and returns the layout. bounds uses x, y, w, h. Options include font_px, font, padding, fill, wrap, align_x, and line_height."},
     {signature: "UI.inset(x, y, width, height, horizontal, vertical = null)", options: "Returns a padded rectangle. vertical defaults to horizontal."},
     {signature: "UI.grid(x, y, width, height, columns, rows, column_gap = 0, row_gap = 0)", options: "Returns equal-sized cells in row-major order."},
     {signature: "UI.columns(x, y, width, height, weights, gap = 0)", options: "Returns adjacent rectangles of equal height and proportional widths. Example weights: [2, 1]."},

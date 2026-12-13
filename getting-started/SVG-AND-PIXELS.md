@@ -24,11 +24,13 @@ The examples below use `Draw` as a readable convention.
 
 ## Before Drawing an Interface: Choose the Output and Text Units
 
-For UI mockups, dashboards, editors, and terminals, establish the text units before placing labels and code. `Draw.text` accepts a font size in pixels; `Draw.pixel_text` accepts a scale. Keep those units explicit in helpers and use the actual font when checking spacing.
+For labels, dashboards, editors, and terminals, use `Draw.measure_text` to check advances and `Draw.layout_text` to wrap, style, and draw the same glyphs. Both take a font size in pixels. Use `Draw.text_box` for pixel-sized text in the module's raster buffer.
 
 | Output | Shapes and text | Text size argument | Text Y coordinate | Save with |
 | --- | --- | --- | --- | --- |
+| PNG or SVG from a canvas | `canvas.draw_path`, `canvas.draw_text_layout`, `canvas.img` | Pixels in `Draw.layout_text` | Layout top or first baseline | `canvas.save_png`, `canvas.save_svg` |
 | SVG | `Draw.rect`, `Draw.text`, etc. | Font size in pixels, e.g. `14` | Baseline | `Draw.save_svg` |
+| Raster PNG | `Draw.text_box` | `options.font_px` | Top of the text box | `Draw.save_png` |
 | Raster PNG | `Draw.pixel_rect`, `Draw.pixel_text`, etc. | Scale, e.g. `2`; smooth faces preserve fractional values | Font origin at the top of a line; baseline is `y + font_size` for smooth faces | `Draw.save_png` |
 
 The SVG and raster buffers are separate. `save_png` does not rasterize `Draw.text` or other SVG shapes. Match the shapes, text, and save function to the selected output.
@@ -36,6 +38,60 @@ The SVG and raster buffers are separate. `save_png` does not rasterize `Draw.tex
 **For smooth `Draw.pixel_text` faces, nominal font size is `max(8, 7 * max(1, scale))` pixels.** Fractional scales are preserved: `1.8` gives a 12.6px nominal font. To request a 16px font, pass `16 / 7` as the scale. Passing `16` directly means 112px. The `classic` bitmap face still floors its scale to whole pixels.
 
 Read [Raster text sizing and layout](#raster-text-sizing-and-layout) for sizing, indentation, and baseline rules. Render a small typography specimen before repeating text across an interface, then inspect the saved output at its intended display size.
+
+---
+
+## Measured Text, Independent Canvases, and Images
+
+`Draw.measure_text` returns the maximum line advance, ink bounds, ascent, and descent. Use the advance to place adjacent text and the ink bounds to check which part of a label actually has ink. For repeated drawing, keep a `Draw.layout_text` result. It also exposes individual lines and baselines and accepts a string or `[{text, fill}]` spans. Choose the bundled `"sans"` or `"mono"` font, or pass a local TTF or OTF path.
+
+Each canvas records its own scene. Scope transforms, clipping, and group opacity with `with_state`, drawing through the canvas passed to the callback. Create paths with `Draw.begin_path`, `Draw.rounded_rect_path`, or `Draw.polyline_path`. Reuse them for filling, stroking, and clipping. Pass a `Draw.linear_gradient` directly as a fill or stroke and use `Draw.NO_PAINT` for a stroke-only path.
+
+```sesi
+allow "std/draw" in as Draw
+
+let scene = Draw.canvas(320, 96, {background: "#112135"})
+let panel = Draw.rounded_rect_path(8, 8, 304, 80, 10)
+let label = Draw.layout_text([{text: "queued  ", fill: "#acc4df"}, {text: "42", fill: "#ffffff"}], 20, {font: "mono"})
+let ramp = Draw.linear_gradient(8, 0, 312, 0, [{offset: 0, color: "#263d5d"}, {offset: 1, color: "#183248"}])
+scene.draw_path(panel, {fill: ramp})
+
+fn draw_status(scoped) {
+  scoped.draw_text_layout(label, 24, 48, {anchor: Draw.TEXT_ANCHOR_BASELINE})
+}
+
+scene.with_state({clip: panel}, draw_status)
+scene.save_png("status.png")
+scene.save_svg("status.svg")
+```
+
+Use `Draw.load_image(path)` and `canvas.img(loaded, x, y, options)` for a local PNG. Read `loaded.width` and `loaded.height` to calculate a destination with `Draw.fit_rect`. `Draw.FIT_CONTAIN` fits the entire image. `Draw.FIT_COVER` fills the viewport and is usually paired with a clip. `Draw.inset_rect` applies padding to the destination. Set `source: {x, y, w, h}` for a source crop, `width` and `height` for the destination, and `Draw.FILTER_NEAREST` for pixel art or `Draw.FILTER_BILINEAR` for smooth scaling. SVG exports embed the pixels.
+
+## Packed Raster Surfaces
+
+Use `Draw.surface` and `write_pixels` for procedural textures, sprites, and overlays. Bytes are packed row by row as red, green, blue, and alpha, each from 0 to 255. Use `read_pixels` to copy a rectangle and `get_pixel` to inspect a single pixel. `blit` defaults to `Draw.SOURCE_OVER`. Use `Draw.REPLACE` when transparent bytes should overwrite the destination. Place a surface on a canvas with `canvas.img` and call `canvas.encode_png` for in-memory PNG bytes.
+
+```sesi
+allow "std/draw" in as Draw
+
+let tile = Draw.surface(2, 2)
+tile.write_pixels(0, 0, 2, 2, [255, 80, 80, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 80, 80, 255])
+let scene = Draw.canvas(32, 32, {background: Draw.TRANSPARENT})
+scene.img(tile, 0, 0, {width: 32, filter: Draw.FILTER_NEAREST})
+scene.save_png("tile.png")
+```
+
+`Draw.parse_color` and `Draw.supersample_rgba` use straight-alpha arrays with RGB in 0–255 and alpha in 0–1. Supersampling averages premultiplied samples to preserve the color of translucent edges. Multiply alpha by 255 and round it before writing it into a surface byte array.
+
+## Generating Draw Code
+
+`drawing()` returns editable Sesi source. For reusable paths, measured labels, PNG placements, or procedural surfaces, ask for a canvas scene. The generated script declares a top-level canvas with literal dimensions and ends with a single PNG or SVG export. Local PNG paths supplied as references can also be placed in the scene.
+
+```sesi
+let source = drawing("gpt-6.2-sol") {width: 640, height: 360, format: "svg", filename: "status.svg"} {"A status dashboard with a measured monospace label and a gradient chart line on a canvas."}
+```
+
+The optional `lib/graphics/extended-std-draw/ui` and `lib/graphics/extended-std-draw/web-textures` modules expose `UI.draw_canvas_label` for measured labels and `Web.texture_surface` for reusable procedural surfaces. Their raster helpers also work with the module-level drawing buffer. See the [Draw API reference](../docs/BUILTINS.md#drawing-functions-stddraw) for options and constants.
 
 ---
 

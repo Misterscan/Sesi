@@ -106,6 +106,7 @@
     "@yao-pkg/pkg": "^6.26.3",
     "adm-zip": "0.6.1",
     "esbuild": "0.28.2",
+    "fontkit": "2.0.4",
     "html-to-text": "10.0.1",
     "image-size": "2.3.0",
     "js-tiktoken": "^1.0.21",

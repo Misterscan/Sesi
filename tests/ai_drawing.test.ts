@@ -85,9 +85,41 @@ async function main() {
   const signature = drawingEntry.value.properties.find(property => property.key === 'signature');
   assert.ok(signature?.value.type === 'Literal');
   assert.equal(signature.value.value, editorDocs.drawing.signature);
+  for (const name of ['layout_text', 'canvas.img', 'surface.write_pixels', 'path.cubic_to', 'FILTER_NEAREST']) {
+    assert.ok(editorDocs[name], `Missing editor documentation for ${name}`);
+    const entry = builtinExport.statement.value.properties.find(property => property.key === name);
+    assert.ok(entry?.value.type === 'ObjectLiteral');
+    const signature = entry.value.properties.find(property => property.key === 'signature')?.value;
+    assert.ok(signature?.type === 'Literal');
+    assert.equal(signature.value, editorDocs[name].signature);
+    parse(editorDocs[name].example);
+  }
   const grammar = JSON.parse(readFileSync(join(root, 'editors/vscode/syntaxes/sesi.tmLanguage.json'), 'utf8'));
   const highlight = grammar.repository.builtins.patterns.find((rule: any) => rule.name === 'support.function.builtin.reasoning.sesi');
   assert.ok(new RegExp(highlight.match).test('drawing("sketch")'));
+  const [drawMembers, drawConstants] = grammar.repository.drawMembers.patterns.map((rule: any) => new RegExp(rule.match));
+  assert.ok(drawMembers.test('scene.draw_text_layout(layout, 0, 0)'));
+  assert.ok(drawConstants.test('Draw.FILTER_NEAREST'));
+  const completionLines = [
+    'allow "std/draw" in as Art',
+    'let scene = Art.canvas(10, 10)',
+    'let pixels = Art.surface(10, 10)',
+    'let curve = Art.begin_path()',
+    'Art.',
+    'scene.',
+    'pixels.',
+    'curve.',
+  ];
+  const document = {
+    uri: { fsPath: join(root, 'completion.sesi'), toString: () => 'draw-completion-test' },
+    version: 1,
+    getText: () => completionLines.join('\n'),
+    lineAt: (line: number) => ({ text: completionLines[line] }),
+  };
+  for (const [line, expected] of [[4, 'FILTER_NEAREST'], [5, 'img'], [6, 'write_pixels'], [7, 'cubic_to']] as const) {
+    const exports = editor.getNamespaceExports(document, { line, character: completionLines[line].length }, root, editorDocs);
+    assert.ok(exports?.has(expected), `Missing ${expected} from editor completion`);
+  }
   const toolingSource = `fn sketch(brief) {
   let source = drawing("gemini-4-hydrogen") {width: 320, cache: false} {brief}
   return source
@@ -133,6 +165,11 @@ show sketch("A forest")`;
   assert.ok(reference.includes('without intervening newlines or comments'));
   assert.ok(reference.includes('This includes string concatenation with +'));
   assert.ok(reference.includes('Parentheses and function calls do not enable expression continuation'));
+  assert.ok(reference.includes('Inline anonymous fn(...) { ... } expressions are invalid'));
+  assert.ok(reference.includes('Use scene.draw_path(path, options) for a drawing action'));
+  const callbackExample = reference.match(/fn paint_layer\(scoped\) \{[\s\S]*?scene\.with_state\(\{opacity: 0\.5\}, paint_layer\)/)?.[0];
+  assert.ok(callbackExample);
+  parse(imports + 'let scene = Draw.canvas(32, 32)\n' + callbackExample);
   const formattingExample = reference.match(/let fragment = "<defs>"\n[\s\S]*?Draw\.raw\(fragment\)/)?.[0];
   assert.ok(formattingExample);
   parse(imports + formattingExample);
@@ -204,6 +241,8 @@ show sketch("A forest")`;
           assert.ok(systemPrompt?.includes(`- ${namespace}.${name}(`) || systemPrompt?.includes(`- ${namespace}.${name} =`), `${namespace}.${name} is missing from the reference`);
         }
       }
+      assert.ok(systemPrompt?.includes('scene.draw_text_layout('));
+      assert.ok(systemPrompt?.includes('scene.img('));
 
       for (const [badSource, expectedError] of [
         [png.replace('allow "std/math" in as Math\n', ''), /std\/math/],
@@ -278,6 +317,52 @@ show sketch("A forest")`;
       assert.match(readFileSync('scene.svg', 'utf8'), /<svg width="32" height="20"/);
       unlinkSync('drawing.png');
       unlinkSync('scene.svg');
+
+      await execute(png.replace('drawing.png', 'sprite.png'), engine);
+      const canvasScene = `${imports}let scene = Draw.canvas(32, 20)
+let label = Draw.layout_text([{text: "42", fill: "white"}], 8)
+let pixels = Draw.surface(1, 1, {background: "red"})
+scene.img(pixels, 0, 0, {width: 8, filter: Draw.FILTER_NEAREST})
+let sprite = Draw.load_image("sprite.png")
+scene.img(sprite, 10, 0, {width: 10, height: 10})
+let path = Draw.rounded_rect_path(0, 12, 32, 8, 2)
+fn layer(scoped) {
+  scoped.draw_path(path, {fill: "blue"})
+  scoped.draw_text_layout(label, 4, 12)
+}
+scene.with_state({clip: path}, layer)
+`;
+      for (const format of ['png', 'svg']) {
+        const filename = `canvas.${format}`;
+        const request = `let source = drawing("gemini-4-hydrogen") {width: 32, height: 20, filename: "${filename}", images: ["sprite.png"]} {"Place the sprite and paint a measured label."}`;
+        const valid = canvasScene + `scene.save_${format}("${filename}")`;
+        responseText = valid;
+        assert.equal((await execute(request, engine))('source'), valid);
+        assert.match(requests.at(-1)?.systemPrompt ?? '', /Local PNG assets available to Draw\.load_image: \["sprite\.png"\]/);
+        for (const [generated, error] of [
+          [valid.replace('Draw.canvas(32, 20)', 'Draw.canvas(31, 20)'), /export width must match/],
+          [valid.replace('Draw.canvas(32, 20)', 'Draw.canvas(16 * 2, 20)'), /positive integer width and height literals/],
+          [valid.replace('scene.with_state', 'scene = Draw.canvas(2, 2)\nscene.with_state'), /cannot be reassigned/],
+          [canvasScene + 'scene.save_png("extra.png")\n' + `scene.save_${format}("${filename}")`, /only the final drawing export/],
+          [canvasScene + 'scene["save_png"]("extra.png")\n' + `scene.save_${format}("${filename}")`, /only the final drawing export/],
+          [canvasScene + 'let alias = scene\n' + `alias.save_${format}("${filename}")`, /initialize the exported canvas/],
+          [canvasScene + `scene.save_${format}("${filename}", 32, 20)`, /exactly one filename/],
+        ] as const) {
+          responseText = generated;
+          await assert.rejects(execute(request, engine), error);
+        }
+        await execute(valid, engine);
+        const output = readFileSync(filename);
+        if (format === 'png') {
+          assert.equal(output.readUInt32BE(16), 32);
+          assert.equal(output.readUInt32BE(20), 20);
+        } else {
+          assert.match(output.toString(), /width="32" height="20"/);
+          assert.match(output.toString(), /data:image\/png;base64,/);
+        }
+        unlinkSync(filename);
+      }
+      unlinkSync('sprite.png');
 
       responseText = 'original model path';
       const existing = await execute(`

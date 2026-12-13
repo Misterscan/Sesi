@@ -1950,7 +1950,7 @@ write_file(file, source)
 sesi(file, source)
 ```
 
-`drawing()` returns checked Sesi source. Every script imports `std/draw` and `std/math`. Run the returned script separately to save the image at the requested path. The Node bytecode VM and tree-walking interpreter support `drawing()`.
+`drawing()` returns checked Sesi source. It supports independent canvases, measured text, PNG placement, reusable paths and paints, and raster surfaces. Generated scripts can export a canvas declared with literal dimensions or export the module-level buffers. Run the returned script separately to save its single PNG or SVG to the requested path. Both runtimes support `drawing()`.
 
 The options block accepts `width`, `height`, `format` (`"png"` or `"svg"`), `filename`, `cache`, `max_tokens`, `thinkingLevel`, `images` (reference image path or paths), and `search` (boolean). Canvas options take precedence over the brief. The default is a 1024 × 1024 PNG saved as `drawing.png`. A filename may include a path and must have an extension matching its format. Parent directories must exist, and normal filesystem restrictions apply.
 
@@ -2153,6 +2153,84 @@ grid | Draw.pixel_grid(palatte, 32)
 ### save_png(path, width, height, background = "transparent") -> bool
 
 Encodes the raster buffer as a true-color RGBA PNG and saves it to `path`. Pixels outside the requested dimensions are omitted. The optional background accepts the same color formats as `pixel`.
+
+### Pixel-sized text
+
+`Draw.measure_text(content, font_px, options = {})` returns `advance`, `ascent`, `descent`, and `ink_bounds`. Advance is the widest line's pen advance, including spaces. Ascent and descent are positive distances from the baseline. Ink bounds describe the glyph outlines in pixels from the top-left of the layout, as `{x, y, w, h}` or `null` for blank ink.
+
+`Draw.layout_text(content, font_px, options = {})` returns a reusable layout with the same metrics plus `width`, `height`, and `lines`. Each line reports `x`, `baseline`, `advance`, and `ink_bounds` in layout coordinates. Width is the supplied layout width or the widest line's advance. Content can be a string or an array of `{text, fill}` spans. Contiguous spans with the same style shape together and share the line's baseline. Spaces and blank lines are preserved. Tabs expand to four spaces.
+
+| Option | Behavior |
+| --- | --- |
+| `font` | `"sans"` (default), `"mono"`, or a local `.ttf` or `.otf` file. The defaults use bundled DejaVu Sans and DejaVu Sans Mono. |
+| `width` | Optional line width in pixels for wrapping and alignment. |
+| `wrap` | `"none"` (default), `"word"` with grapheme fallback for oversized words, or `"grapheme"`. |
+| `align_x` | `"left"` (default), `"center"`, or `"right"`. |
+| `line_height` | Positive baseline spacing in pixels. Defaults to the font's line height. |
+| `fill` | Default paint for unstyled text. Defaults to black. |
+
+`Draw.text_box(x, y, w, h, content, options = {})` paints into the raster buffer with the same layout engine. It uses the box width, defaults to `font_px: 16` and `wrap: "word"`, and adds `align_y: "top" | "middle" | "bottom"` and `overflow: "clip" | "visible"`. The defaults are top alignment and clipping to the box.
+
+### Independent canvases and PNG images
+
+`Draw.canvas(width, height, options = {})` creates a vector scene with its own positive integer dimensions. Its optional `background` defaults to `Draw.TRANSPARENT`. `canvas.save_svg(path)` and `canvas.save_png(path)` return `true` on success. `canvas.encode_png(options = {})` returns PNG bytes as an array of numbers. The optional `compression_level` is an integer from 0 to 9 and defaults to 6, the level used by `save_png`.
+
+`canvas.draw_text_layout(layout, x, y, options = {})` uses the stored glyph positions. The default `anchor` is `Draw.TEXT_ANCHOR_TOP`. Use `Draw.TEXT_ANCHOR_BASELINE` to place the first baseline at `y`. Set `fill` to change the paint for unstyled text.
+
+`canvas.with_state(options, draw)` calls `draw(scoped)` with a drawing handle for that group and returns the callback's result. Draw through the scoped handle to apply a transform `[a, b, c, d, e, f]` in SVG matrix order, a local `clip` rectangle `{x, y, w, h}` or Draw path, and group `opacity` from 0 to 1. Nested transforms compose and clips intersect. For path clips, set `fill_rule` on the state options. The group is discarded if the callback throws, and the scoped handle expires when the callback ends. Export from the original canvas.
+
+`Draw.load_image(path)` loads a PNG into a reusable image with intrinsic `width` and `height`. Use `canvas.img(source, x, y, options = {})` to place a loaded image or snapshot a `Draw.surface` at a top-left origin. Options include an in-bounds integer `source: {x, y, w, h}` crop and destination `width` and `height`. The crop defaults to the whole image. Destination dimensions default to the crop size. Supplying one dimension preserves aspect ratio. `filter` selects `Draw.FILTER_NEAREST` or `Draw.FILTER_BILINEAR` (default) when resampling the crop for its destination size. SVG exports embed the resulting PNG data.
+
+```sesi
+allow "std/draw" in as Draw
+
+let card = Draw.canvas(320, 100, {background: "#182235"})
+let label = Draw.layout_text([{text: "Total  ", fill: "#b8c8de"}, {text: "2048", fill: "#ffffff"}], 22, {font: "mono"})
+
+fn draw_label(scoped) {
+  scoped.draw_text_layout(label, 0, 0)
+}
+
+card.with_state({transform: [1, 0, 0, 1, 16, 24]}, draw_label)
+card.save_png("card.png")
+card.save_svg("card.svg")
+```
+
+### Bulk RGBA surfaces
+
+`Draw.surface(width, height, options = {})` creates a raster surface with positive integer dimensions and an optional `background` color (transparent by default). Coordinates and sizes used by the surface methods are integers.
+
+| Method | Behavior |
+| --- | --- |
+| `surface.write_pixels(x, y, w, h, rgba_bytes)` | Replaces an in-bounds rectangle. Pass exactly `w * h * 4` bytes, packed in row-major RGBA order, with each channel from 0 to 255 and straight alpha. |
+| `surface.read_pixels(x, y, w, h)` | Returns an independent copy of an in-bounds rectangle in the same format. |
+| `surface.get_pixel(x, y)` | Returns four RGBA bytes for an in-bounds pixel. |
+| `surface.blit(source, x, y, options = {})` | Copies from a surface or loaded PNG. Supply an optional in-bounds `source_rect: {x, y, w, h}`. Placement clips to the receiving surface. The default `mode` is `Draw.SOURCE_OVER`. Use `Draw.REPLACE` to copy bytes including zero-alpha pixels. Overlapping self-blits read from a snapshot. |
+
+### Paths, paints, and geometry
+
+`Draw.begin_path()` creates a reusable path. The chainable methods are `move_to(x, y)`, `line_to(x, y)`, `cubic_to(cx1, cy1, cx2, cy2, x, y)`, and `close()`. Start each subpath with `move_to`. `Draw.rounded_rect_path(x, y, w, h, radius)` clamps the radius between zero and half the smaller dimension. `Draw.polyline_path(points, closed = false)` accepts `[[x, y], ...]`. Drawing or clipping takes a snapshot of the path.
+
+`canvas.draw_path(path, options = {})` accepts `fill` (default black), `stroke` (default `Draw.NO_PAINT`), `stroke_width` (default 1), `line_cap` (`"butt"`, `"round"`, `"square"`), `line_join` (`"miter"`, `"round"`, `"bevel"`), `dash` (array of segment lengths in pixels), `dash_offset` (default zero), and `fill_rule` (`Draw.FILL_NONZERO` by default or `Draw.FILL_EVEN_ODD`). A stroke is solid without dash lengths.
+
+`Draw.linear_gradient(x1, y1, x2, y2, stops)` creates a paint for canvas fills and strokes. Endpoints are in the drawing's user coordinates. Supply at least two `{offset, color}` stops with offsets in ascending order from 0 to 1. `Draw.parse_color(color)` accepts the raster color formats used by `Draw.pixel` and returns `[r, g, b, a]` with RGB in 0–255 and alpha in 0–1. `Draw.supersample_rgba(x, y, sample)` calls a synchronous function at the four quarter-pixel offsets. It takes and returns straight-alpha arrays in the same ranges, averaging the samples in premultiplied form.
+
+`Draw.fit_rect(source_w, source_h, x, y, w, h, options = {})` returns `{x, y, w, h}`. Use `fit: Draw.FIT_CONTAIN` (default) to fit the whole source, or `Draw.FIT_COVER` to fill the destination. Cover can extend past the box, so clip to it when needed. By default the fitted rectangle is centered. Use `align_x: "left" | "center" | "right"` and `align_y: "top" | "middle" | "bottom"` to place it. `Draw.inset_rect(rect, insets)` accepts a single inset or an object with `top`, `right`, `bottom`, and `left`. Omitted sides use zero and resulting dimensions are clamped to zero.
+
+| Constant | Value |
+| --- | --- |
+| `TRANSPARENT` | `"transparent"` |
+| `NO_PAINT` | `"none"` |
+| `SOURCE_OVER` | `"source-over"` |
+| `REPLACE` | `"replace"` |
+| `FILL_EVEN_ODD` | `"evenodd"` |
+| `FILL_NONZERO` | `"nonzero"` |
+| `FILTER_NEAREST` | `"nearest"` |
+| `FILTER_BILINEAR` | `"bilinear"` |
+| `FIT_CONTAIN` | `"contain"` |
+| `FIT_COVER` | `"cover"` |
+| `TEXT_ANCHOR_TOP` | `"top"` |
+| `TEXT_ANCHOR_BASELINE` | `"baseline"` |
 
 ---
 

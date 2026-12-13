@@ -11,6 +11,7 @@
   Layout: `grid`, `columns`, `inset`, and `split_layout`. Page drawing:
   `draw_header`, `draw_navigation`, `draw_hero`, `draw_text`, and `draw_footer`.
   Compose their content with cards, tables, forms, dialogs, notices, and controls.
+  Use `draw_canvas_label` for pixel-sized, measured text on a Draw canvas.
 
   Example:
   ```sesi
@@ -22,6 +23,23 @@
   ```
 */
 allow "std/math" in as Math
+
+/**
+  Lays out and draws a clipped canvas label. Content accepts a string or
+  styled spans. Options include font_px, font, padding, fill, wrap, align_x,
+  and line_height. Returns the reusable text layout.
+*/
+export fn draw_canvas_label(Draw, target, bounds, content, options = {}) {
+  let area = Draw.inset_rect(bounds, options.padding || 0)
+  let config = {width: area.w, font: options.font || "sans", wrap: options.wrap || "word", align_x: options.align_x || "left", fill: options.fill || "black"}
+  if options.line_height != null { config.line_height = options.line_height }
+  let layout = Draw.layout_text(content, options.font_px || 16, config)
+  fn paint_label(scoped) {
+    scoped.draw_text_layout(layout, area.x, area.y)
+  }
+  target.with_state({clip: area}, paint_label)
+  return layout
+}
 
 fn value_or(value, fallback) {
   if value == null { return fallback }

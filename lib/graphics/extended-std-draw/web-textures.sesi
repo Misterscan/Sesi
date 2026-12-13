@@ -4,6 +4,7 @@
   Optional a/b arguments are RGB arrays; null selects the original palette.
   Coordinates use the original pixel scale (reference swatches: 224 x 196).
   Patterns are deterministic, but are not guaranteed to tile seamlessly.
+  Use texture_surface to build a reusable RGBA surface for canvas.img or blit.
   Importing this module does not clear, draw, or save anything.
   
   ```
@@ -29,9 +30,12 @@ let palettes = [
 fn hash(x,y,s) { return Math.hash(x+4099*y,s) }
 fn wrap(v,p) { return v-p*floor(v/p) }
 fn line(v,p,w) { return Math.clamp(w+0.5-Math.abs(wrap(v+p/2,p)-p/2)) }
+fn rgb_bytes(r,g,b) {
+  return [Math.round(Math.clamp(r,0,255)), Math.round(Math.clamp(g,0,255)), Math.round(Math.clamp(b,0,255))]
+}
 fn lum(a,b,t,g) {
   let v = Math.clamp(t)
-  return Draw.rgb(Math.lerp(a[0],b[0],v)+g,Math.lerp(a[1],b[1],v)+g,Math.lerp(a[2],b[2],v)+g)
+  return rgb_bytes(Math.lerp(a[0],b[0],v)+g,Math.lerp(a[1],b[1],v)+g,Math.lerp(a[2],b[2],v)+g)
 }
 
 fn mineral(id,x,y,g) {
@@ -263,7 +267,7 @@ fn organic(id,x,y,g,a,b) {
     let curtain = Draw.noise((x+y*0.15)/8,y/79,325)
     let t = 0.09+0.65*ribbon*(0.47+0.66*curtain)
     let violet = 0.42*Math.exp(-Math.pow((bend-34)/35,2))
-    return Draw.rgb(Math.lerp(a[0],b[0],t)+93*violet+7*g,Math.lerp(a[1],b[1],t)+16*violet+7*g,Math.lerp(a[2],b[2],t)+135*violet+7*g)
+    return rgb_bytes(Math.lerp(a[0],b[0],t)+93*violet+7*g,Math.lerp(a[1],b[1],t)+16*violet+7*g,Math.lerp(a[2],b[2],t)+135*violet+7*g)
   }
   if id == 36 {
     let t = 0.13+0.54*x/223+0.27*y/195+0.21*n
@@ -275,7 +279,7 @@ fn organic(id,x,y,g,a,b) {
     let k = 0.5+0.5*Math.sin(phase*2.4+2.1)
     let l = 0.5+0.5*Math.sin(phase*2.4+4.2)
     let spec = 37*Math.pow(r,12)
-    return Draw.rgb(61+158*r+spec+5*g,68+153*k+spec+5*g,113+116*l+spec+5*g)
+    return rgb_bytes(61+158*r+spec+5*g,68+153*k+spec+5*g,113+116*l+spec+5*g)
   }
   if id == 38 {
     let cloud = Draw.fractal(x/49+n*6,y/49+n*4,4,0.59,2,42)
@@ -301,7 +305,7 @@ fn texture(id,x,y,a,b) {
 
 // Texture IDs follow the original swatch order, from 0 (Cotton Paper)
 // through 39 (Sand Dunes). Invalid IDs raise a ValueError.
-export fn sample_texture(id, x, y, a = null, b = null) {
+fn texture_palette(id, a, b) {
   if !is_number(id) { raise_error("ValueError", "Texture ID must be an integer from 0 to 39") }
   if id < 0 || id > 39 || id != Math.floor(id) {
     raise_error("ValueError", "Texture ID must be an integer from 0 to 39")
@@ -309,7 +313,34 @@ export fn sample_texture(id, x, y, a = null, b = null) {
   let p = palettes[id]
   if a == null { a = p[0] }
   if b == null { b = p[1] }
-  return texture(id, x, y, a, b)
+  return [a, b]
+}
+
+export fn sample_texture(id, x, y, a = null, b = null) {
+  let colors = texture_palette(id, a, b)
+  let rgb = texture(id, x, y, colors[0], colors[1])
+  return Draw.rgb(rgb[0], rgb[1], rgb[2])
+}
+
+/**
+  Renders a texture to a reusable DrawSurface using packed RGBA bytes.
+  Pass the returned surface to canvas.img or surface.blit.
+*/
+export fn texture_surface(id, width = 224, height = 196, a = null, b = null) {
+  let colors = texture_palette(id, a, b)
+  let surface = Draw.surface(width, height)
+  for y = 0 to height {
+    let row = []
+    for x = 0 to width {
+      let rgb = texture(id, x, y, colors[0], colors[1])
+      push(row, rgb[0])
+      push(row, rgb[1])
+      push(row, rgb[2])
+      push(row, 255)
+    }
+    surface.write_pixels(0, y, width, 1, row)
+  }
+  return surface
 }
 
 // Paint into the current Draw canvas using local texture coordinates.
@@ -317,15 +348,13 @@ export fn sample_texture(id, x, y, a = null, b = null) {
 // its pattern. The caller controls canvas clearing and saving.
 export fn draw_texture(id, ox = 0, oy = 0, width = 224, height = 196, a = null, b = null) {
   // Validate the ID even for an empty rectangle and resolve colors once.
-  sample_texture(id, 0, 0, a, b)
-  let p = palettes[id]
-  if a == null { a = p[0] }
-  if b == null { b = p[1] }
+  let colors = texture_palette(id, a, b)
   let y = 0
   while y < height {
     let x = 0
     while x < width {
-      Draw.pixel(ox+x, oy+y, texture(id, x, y, a, b))
+      let rgb = texture(id, x, y, colors[0], colors[1])
+      Draw.pixel(ox+x, oy+y, Draw.rgb(rgb[0], rgb[1], rgb[2]))
       x = x+1
     }
     y = y+1
