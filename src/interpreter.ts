@@ -1529,6 +1529,7 @@ export class Interpreter {
     const backgroundRaw = getConfig('background');
     const systemPromptRaw = getConfig('system', 'system_prompt', 'systemPrompt');
     const model = this.resolveModelName(rawModelName);
+    if (/^claude-/i.test(model)) throw new Error('Claude does not support image() generation. Use drawing() for Sesi drawing source.');
     const response = await aiRuntime.callModel({
       model,
       prompt: promptText,

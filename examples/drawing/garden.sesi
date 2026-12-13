@@ -1,0 +1,616 @@
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+fn rnd_range(seed, lo, hi) {
+  let u = Math.hash(seed, 913)
+  return lo + u * (hi - lo)
+}
+
+fn cblend(c1, c2, t) {
+  return Draw.blend(c1, c2, Math.clamp(t, 0, 1))
+}
+
+fn draw_rot_ellipse(cx, cy, rx, ry, ang, col) {
+  let pts = []
+  let steps = 10
+  let ca = Math.cos(ang)
+  let sa = Math.sin(ang)
+  for i = 0 to steps {
+    let th = i * 2 * Math.PI / steps
+    let lx = rx * Math.cos(th)
+    let ly = ry * Math.sin(th)
+    let px = cx + lx * ca - ly * sa
+    let py = cy + lx * sa + ly * ca
+    push(pts, [px, py])
+  }
+  Draw.pixel_polygon(pts, col, true)
+}
+
+fn leaf_mound(cx, cy, count, sx, sy, rx, ry, c_dark, c_mid, c_light, seed) {
+  for i = 0 to count {
+    let s1 = seed * 131 + i * 17
+    let a = rnd_range(s1 + 1, 0, 2 * Math.PI)
+    let rad = Math.sqrt(rnd_range(s1 + 2, 0, 1))
+    let lx = cx + Math.cos(a) * rad * sx
+    let ly = cy + Math.sin(a) * rad * sy
+    let shade = 0.5 - (ly - cy) / (sy * 2.2) - (lx - cx) / (sx * 4.0) + rnd_range(s1 + 3, -0.18, 0.18)
+    let col = c_mid
+    if shade < 0.36 {
+      col = cblend(c_dark, c_mid, shade / 0.36)
+    } else {
+      col = cblend(c_mid, c_light, (shade - 0.36) / 0.64)
+    }
+    let ang = rnd_range(s1 + 4, -1.2, 1.2)
+    let sc = rnd_range(s1 + 5, 0.72, 1.28)
+    draw_rot_ellipse(lx, ly, rx * sc, ry * sc, ang, col)
+  }
+}
+
+fn draw_sky_and_mist() {
+  for row = 0 to 145 {
+    let y = row * 2
+    let t = y / 290
+    let col = cblend("#f7f4dc", "#cfe0bf", t)
+    Draw.pixel_rect(0, y, 1280, 2, col, true)
+  }
+  let sun_rings = [
+    [220, 45, 290, "#f9f6dd"],
+    [220, 45, 210, "#fbf8e4"],
+    [220, 45, 130, "#fdfbeb"],
+    [480, 120, 240, "#eef1d4"]
+  ]
+  for i = 0 to len(sun_rings) {
+    let sr = sun_rings[i]
+    Draw.pixel_circle(sr[0], sr[1], sr[2], sr[3], true)
+  }
+  for i = 0 to 36 {
+    let x = i * 38 - 20
+    let h = rnd_range(i + 400, 35, 85)
+    let col = cblend("#d9e3c6", "#c2d2b0", rnd_range(i + 450, 0, 1))
+    Draw.pixel_ellipse(x, 225, 65, h, col, true)
+  }
+}
+
+fn draw_distant_trees_and_vista() {
+  for i = 0 to 14 {
+    let tx = 610 + i * 32 + rnd_range(i + 50, -10, 10)
+    let th = rnd_range(i + 60, 130, 230)
+    let tw = rnd_range(i + 70, 28, 50)
+    let col = cblend("#5a7152", "#8ba078", rnd_range(i + 80, 0.15, 0.85))
+    Draw.pixel_triangle(tx - tw, 245, tx, 245 - th, tx + tw, 245, col, true)
+    Draw.pixel_ellipse(tx, 210 - th * 0.35, tw * 0.9, th * 0.4, cblend(col, "#9eb388", 0.35), true)
+  }
+  Draw.pixel_rect(415, 245, 195, 135, "#9cb870", true)
+  for i = 0 to 30 {
+    let gy = 255 + i * 4
+    let col = cblend("#b6cb85", "#7ea154", i / 30)
+    Draw.pixel_rect(420, gy, 185, 4, col, true)
+  }
+  leaf_mound(495, 272, 22, 28, 16, 8, 6, "#46633c", "#6a8853", "#8aa96d", 99)
+  leaf_mound(455, 298, 18, 35, 14, 7, 5, "#5c7a49", "#7c9b60", "#a3be78", 105)
+  for i = 0 to 26 {
+    let fx = rnd_range(i + 800, 430, 585)
+    let fy = rnd_range(i + 830, 275, 345)
+    let fcol = "#d8c4e8"
+    if i % 3 == 0 {
+      fcol = "#f2cdd6"
+    }
+    Draw.pixel_circle(fx, fy, 2, fcol, true)
+  }
+}
+
+fn draw_willow_canopy() {
+  leaf_mound(240, 35, 95, 270, 105, 28, 18, "#6f8a3d", "#94ad50", "#c2d46e", 11)
+  leaf_mound(435, 55, 70, 175, 85, 24, 16, "#627d37", "#87a148", "#b4c964", 22)
+  let strands = 88
+  for i = 0 to strands {
+    let sx = 15 + i * 6.8 + rnd_range(i + 300, -3, 3)
+    let top_y = rnd_range(i + 310, 0, 55)
+    let bot_y = rnd_range(i + 320, 125, 245)
+    if sx > 440 {
+      bot_y = bot_y - (sx - 440) * 0.45
+    }
+    let bend = rnd_range(i + 330, -14, 10)
+    let base_col = cblend("#6b873b", "#bfd16b", rnd_range(i + 340, 0.1, 0.95))
+    Draw.pixel_bezier(sx, top_y, sx + bend, (top_y + bot_y) * 0.5, sx + bend * 0.5, bot_y, base_col)
+    let segs = 9
+    for s = 0 to segs {
+      let t = s / segs
+      let py = top_y + (bot_y - top_y) * t
+      let px = sx + bend * Math.sin(t * Math.PI) * 0.6 + rnd_range(i * 19 + s, -4, 4)
+      let lcol = cblend("#799441", "#cadb75", rnd_range(i * 23 + s, 0.15, 0.95))
+      if t > 0.7 {
+        lcol = cblend(lcol, "#e2ebb2", 0.3)
+      }
+      draw_rot_ellipse(px, py, 3, 9, rnd_range(i * 31 + s, -0.35, 0.35), lcol)
+    }
+  }
+  Draw.pixel_polygon([[295, 115], [312, 115], [304, 210], [288, 210]], "#595443", true)
+  Draw.pixel_polygon([[305, 130], [345, 75], [352, 82], [312, 140]], "#635c49", true)
+  Draw.pixel_polygon([[298, 120], [250, 60], [258, 54], [306, 115]], "#635c49", true)
+}
+
+fn draw_hedge_and_shrubs() {
+  Draw.pixel_rect(0, 218, 435, 108, "#253b1e", true)
+  Draw.pixel_rect(590, 208, 690, 122, "#22381c", true)
+  Draw.pixel_rect(0, 278, 435, 55, "#172713", true)
+  Draw.pixel_rect(590, 275, 690, 60, "#162612", true)
+  for i = 0 to 190 {
+    let hx = rnd_range(i + 1000, 0, 1280)
+    if hx < 435 || hx > 588 {
+      let hy = rnd_range(i + 1050, 212, 310)
+      let t = 1 - (hy - 212) / 100
+      let col = cblend("#1b2e16", "#4f7235", t * 0.8 + rnd_range(i + 1100, 0, 0.25))
+      draw_rot_ellipse(hx, hy, rnd_range(i + 1150, 10, 22), rnd_range(i + 1160, 7, 14), rnd_range(i + 1170, -0.5, 0.5), col)
+    }
+  }
+  leaf_mound(688, 196, 38, 48, 34, 12, 9, "#3a1e26", "#582b34", "#783f49", 301)
+  leaf_mound(865, 192, 65, 72, 48, 13, 10, "#2f4a24", "#557b37", "#8cb04c", 312)
+  leaf_mound(778, 208, 40, 48, 34, 11, 8, "#2a4220", "#4b6d31", "#789b44", 318)
+  leaf_mound(195, 185, 45, 78, 38, 14, 10, "#4f6d34", "#7a9a48", "#a8c45e", 325)
+}
+
+fn draw_right_tree() {
+  let trunk = [[1115, 295], [1148, 295], [1142, 165], [1118, 165]]
+  Draw.pixel_polygon(trunk, "#4e463b", true)
+  Draw.pixel_polygon([[1116, 295], [1127, 295], [1125, 165], [1118, 165]], "#7a705f", true)
+  let branches = [
+    [[1122, 175], [1135, 170], [1035, 85], [1024, 92]],
+    [[1030, 90], [1038, 84], [915, 35], [908, 42]],
+    [[1126, 172], [1140, 172], [1185, 72], [1172, 68]],
+    [[1134, 168], [1146, 174], [1255, 105], [1248, 95]],
+    [[1070, 125], [1078, 118], [980, 115], [975, 122]],
+    [[1158, 120], [1166, 126], [1225, 148], [1218, 155]]
+  ]
+  for i = 0 to len(branches) {
+    Draw.pixel_polygon(branches[i], "#574e42", true)
+  }
+  leaf_mound(1025, 48, 115, 240, 82, 18, 11, "#365423", "#648a34", "#a8c74e", 410)
+  leaf_mound(1195, 58, 95, 165, 85, 17, 11, "#2f4b1f", "#5b802f", "#9dbb48", 420)
+  leaf_mound(890, 42, 65, 130, 58, 15, 9, "#486a2b", "#7ba13d", "#b8d25a", 430)
+  leaf_mound(1120, 122, 60, 175, 48, 14, 9, "#355122", "#628633", "#98ba47", 440)
+}
+
+fn draw_rose(cx, cy, r, c_outer, c_mid, c_inner, c_center, seed) {
+  Draw.pixel_circle(cx, cy, r, c_outer, true)
+  for i = 0 to 6 {
+    let a = i * Math.PI / 3 + rnd_range(seed + i, -0.2, 0.2)
+    let px = cx + Math.cos(a) * r * 0.45
+    let py = cy + Math.sin(a) * r * 0.45
+    draw_rot_ellipse(px, py, r * 0.56, r * 0.42, a + 1.57, cblend(c_outer, c_mid, 0.45))
+  }
+  for i = 0 to 5 {
+    let a = i * 2 * Math.PI / 5 + 0.4
+    let px = cx + Math.cos(a) * r * 0.25
+    let py = cy + Math.sin(a) * r * 0.25
+    draw_rot_ellipse(px, py, r * 0.42, r * 0.3, a + 1.57, c_mid)
+  }
+  Draw.pixel_circle(cx, cy, r * 0.46, c_inner, true)
+  Draw.pixel_circle(cx - r * 0.08, cy - r * 0.08, r * 0.24, c_center, true)
+}
+
+fn draw_arbor() {
+  Draw.pixel_rect(575, 168, 12, 240, "#4c4338", true)
+  Draw.pixel_rect(575, 168, 4, 240, "#756958", true)
+  Draw.pixel_rect(605, 170, 9, 225, "#3f372e", true)
+  for y = 0 to 7 {
+    let ly = 245 + y * 20
+    Draw.pixel_line(582, ly, 608, ly + 8, "#6a5f50")
+    Draw.pixel_line(582, ly + 1, 608, ly + 9, "#4d4439")
+  }
+  Draw.pixel_rect(448, 155, 14, 232, "#544a3d", true)
+  Draw.pixel_rect(448, 155, 5, 232, "#807361", true)
+  Draw.pixel_polygon([[462, 185], [492, 162], [492, 175], [462, 205]], "#4b4237", true)
+  Draw.pixel_polygon([[575, 185], [545, 162], [545, 175], [575, 205]], "#4b4237", true)
+  Draw.pixel_polygon([[400, 145], [635, 150], [635, 164], [400, 159]], "#5a5042", true)
+  Draw.pixel_polygon([[400, 145], [635, 150], [635, 154], [400, 149]], "#8a7d6a", true)
+  Draw.pixel_polygon([[392, 134], [642, 139], [642, 148], [392, 143]], "#4a4136", true)
+  for k = 0 to 6 {
+    let kx = 415 + k * 40
+    Draw.pixel_rect(kx, 132, 9, 13, "#6d6152", true)
+  }
+  leaf_mound(450, 135, 68, 95, 42, 11, 7, "#27411c", "#4b712d", "#7fa344", 501)
+  leaf_mound(575, 138, 72, 92, 46, 11, 7, "#26401b", "#496d2b", "#7c9e42", 502)
+  leaf_mound(585, 225, 48, 36, 65, 10, 7, "#243b19", "#446728", "#6f923c", 503)
+  let climb_roses = [
+    [418, 138, 8], [442, 128, 9], [468, 135, 8], [488, 146, 7],
+    [515, 124, 9], [536, 118, 10], [558, 126, 10], [582, 132, 9],
+    [605, 142, 9], [625, 152, 8], [545, 144, 8], [568, 155, 8],
+    [592, 168, 9], [574, 188, 8], [596, 206, 8], [578, 228, 7],
+    [594, 248, 8], [580, 272, 7], [452, 178, 7], [435, 160, 8]
+  ]
+  for i = 0 to len(climb_roses) {
+    let cr = climb_roses[i]
+    draw_rose(cr[0], cr[1], cr[2], "#d89aa4", "#efb8c0", "#f8d8de", "#fff0f2", 520 + i)
+  }
+}
+
+fn draw_flagstone_path() {
+  let path_poly = [
+    [525, 360], [608, 360], [678, 415], [785, 470], [835, 530],
+    [825, 615], [755, 720], [340, 720], [455, 575], [535, 475], [525, 410]
+  ]
+  Draw.pixel_polygon(path_poly, "#49493b", true)
+  let rows = 15
+  for r = 0 to rows {
+    let t = r / (rows - 1)
+    let y_mid = 368 + t * t * 345 + t * 18
+    let row_h = 10 + t * 34
+    let x_left = 528 - t * 155 + Math.sin(t * 4.2) * 42
+    let x_right = 602 + t * 185 + Math.sin(t * 3.6) * 55
+    let cols = 2
+    if t > 0.35 {
+      cols = 3
+    }
+    if t > 0.72 {
+      cols = 4
+    }
+    let span = x_right - x_left
+    let col_w = span / cols
+    for c = 0 to cols {
+      let s = r * 31 + c * 13 + 700
+      let sx0 = x_left + c * col_w + 3
+      let sx1 = x_left + (c + 1) * col_w - 3
+      let sy0 = y_mid - row_h * 0.45
+      let sy1 = y_mid + row_h * 0.45
+      let stone = [
+        [sx0 + rnd_range(s + 1, -4, 6), sy0 + rnd_range(s + 2, -2, 3)],
+        [(sx0 + sx1) * 0.5 + rnd_range(s + 3, -8, 8), sy0 + rnd_range(s + 4, -3, 2)],
+        [sx1 + rnd_range(s + 5, -6, 4), sy0 + rnd_range(s + 6, -2, 4)],
+        [sx1 + rnd_range(s + 7, -4, 6), sy1 + rnd_range(s + 8, -3, 3)],
+        [(sx0 + sx1) * 0.5 + rnd_range(s + 9, -8, 8), sy1 + rnd_range(s + 10, -2, 4)],
+        [sx0 + rnd_range(s + 11, -5, 5), sy1 + rnd_range(s + 12, -3, 3)]
+      ]
+      let lit = rnd_range(s + 13, 0.25, 0.92)
+      let base_c = cblend("#7e7a6d", "#c2baa7", lit)
+      if r % 3 == 0 && c == 0 {
+        base_c = cblend(base_c, "#6a695b", 0.35)
+      }
+      Draw.pixel_polygon(stone, "#575547", true)
+      let inner = []
+      let cx = (sx0 + sx1) * 0.5
+      let cy = (sy0 + sy1) * 0.5
+      for k = 0 to len(stone) {
+        let pt = stone[k]
+        push(inner, [cx + (pt[0] - cx) * 0.92, cy + (pt[1] - cy) * 0.90])
+      }
+      Draw.pixel_polygon(inner, base_c, true)
+      let hi = [inner[0], inner[1], [cx, cy - 1], [inner[5][0], cy]]
+      Draw.pixel_polygon(hi, cblend(base_c, "#dfd8c3", 0.35), true)
+    }
+  }
+}
+
+fn draw_stone_bench(bx, by) {
+  Draw.pixel_ellipse(bx + 78, by + 62, 74, 14, "#313628", true)
+  Draw.pixel_polygon([[bx + 18, by + 18], [bx + 42, by + 18], [bx + 46, by + 60], [bx + 14, by + 60]], "#787467", true)
+  Draw.pixel_polygon([[bx + 18, by + 18], [bx + 28, by + 18], [bx + 25, by + 60], [bx + 14, by + 60]], "#9e9888", true)
+  Draw.pixel_polygon([[bx + 112, by + 18], [bx + 136, by + 18], [bx + 140, by + 60], [bx + 108, by + 60]], "#726e61", true)
+  Draw.pixel_polygon([[bx + 112, by + 18], [bx + 122, by + 18], [bx + 119, by + 60], [bx + 108, by + 60]], "#959080", true)
+  Draw.pixel_polygon([[bx, by + 8], [bx + 154, by + 14], [bx + 150, by + 24], [bx + 4, by + 18]], "#6d695c", true)
+  Draw.pixel_polygon([[bx - 4, by], [bx + 156, by + 6], [bx + 154, by + 15], [bx, by + 9]], "#b5afa0", true)
+  Draw.pixel_polygon([[bx - 4, by], [bx + 156, by + 6], [bx + 150, by + 9], [bx + 2, by + 3]], "#d1cbb9", true)
+}
+
+fn draw_delphinium(x, y_base, h, c_dark, c_mid, c_light, seed) {
+  Draw.pixel_line(x, y_base, x + rnd_range(seed, -6, 6), y_base - h, "#2d4c23")
+  Draw.pixel_line(x + 1, y_base, x + rnd_range(seed, -6, 6) + 1, y_base - h, "#3f662f")
+  let blossoms = 28
+  for i = 0 to blossoms {
+    let t = i / blossoms
+    let py = y_base - t * h
+    let width = (1 - t * 0.72) * 14 + 3
+    let fx = x + rnd_range(seed * 29 + i, -width, width)
+    let fsz = (1 - t * 0.5) * 6 + 3
+    let fcol = cblend(c_dark, c_light, rnd_range(seed * 31 + i, 0.1, 0.95))
+    if i % 3 == 0 {
+      fcol = c_mid
+    }
+    Draw.pixel_circle(fx, py, fsz, fcol, true)
+    if fsz > 4.5 {
+      Draw.pixel_circle(fx - 1, py - 1, fsz * 0.3, "#e9e6f8", true)
+    }
+  }
+}
+
+fn draw_foxglove(x, y_base, h, c_body, c_lip, c_spot, seed) {
+  let lean = rnd_range(seed, -12, 14)
+  Draw.pixel_bezier(x, y_base, x + lean * 0.3, y_base - h * 0.5, x + lean, y_base - h, "#3a5c2a")
+  let bells = 18
+  for i = 0 to bells {
+    let t = i / bells
+    let py = y_base - 25 - t * (h - 25)
+    let bx = x + lean * t * t + rnd_range(seed * 17 + i, -11, 11) * (1 - t * 0.4)
+    let bsz = (1 - t * 0.45) * 9 + 4
+    let ang = 0.45
+    if bx < x + lean * t * t {
+      ang = -0.45
+    }
+    draw_rot_ellipse(bx, py, bsz * 0.62, bsz, ang, c_body)
+    Draw.pixel_circle(bx, py + bsz * 0.45, bsz * 0.38, c_lip, true)
+    Draw.pixel_circle(bx, py + bsz * 0.4, bsz * 0.14, c_spot, true)
+  }
+}
+
+fn draw_peony(cx, cy, r, c_outer, c_inner, c_tip, seed) {
+  Draw.pixel_circle(cx, cy + 2, r, c_outer, true)
+  for i = 0 to 12 {
+    let a = i * 2 * Math.PI / 12 + rnd_range(seed + i, -0.15, 0.15)
+    let px = cx + Math.cos(a) * r * 0.52
+    let py = cy + Math.sin(a) * r * 0.45
+    draw_rot_ellipse(px, py, r * 0.48, r * 0.34, a + 1.57, cblend(c_outer, c_inner, 0.45))
+  }
+  for i = 0 to 8 {
+    let a = i * 2 * Math.PI / 8 + 0.3
+    let px = cx + Math.cos(a) * r * 0.26
+    let py = cy + Math.sin(a) * r * 0.22
+    draw_rot_ellipse(px, py, r * 0.38, r * 0.26, a + 1.57, c_inner)
+  }
+  Draw.pixel_circle(cx - 1, cy - 2, r * 0.32, c_tip, true)
+}
+
+fn draw_dahlia(cx, cy, r, c_dark, c_mid, c_light, seed) {
+  let rings = 3
+  for ring = 0 to rings {
+    let rr = r * (1 - ring * 0.28)
+    let cnt = 14 - ring * 3
+    let col = c_dark
+    if ring == 1 {
+      col = c_mid
+    }
+    if ring == 2 {
+      col = c_light
+    }
+    for i = 0 to cnt {
+      let a = i * 2 * Math.PI / cnt + ring * 0.3
+      let px = cx + Math.cos(a) * rr * 0.62
+      let py = cy + Math.sin(a) * rr * 0.62
+      draw_rot_ellipse(px, py, rr * 0.36, rr * 0.18, a, cblend(col, c_light, rnd_range(seed + i + ring * 13, 0, 0.45)))
+    }
+  }
+  Draw.pixel_circle(cx, cy, r * 0.24, c_dark, true)
+}
+
+fn draw_poppy(cx, cy, r, seed) {
+  for i = 0 to 4 {
+    let a = i * Math.PI / 2 + rnd_range(seed + i, -0.15, 0.15)
+    let px = cx + Math.cos(a) * r * 0.48
+    let py = cy + Math.sin(a) * r * 0.38
+    let pcol = cblend("#d6220e", "#ff4f1f", rnd_range(seed + i + 5, 0.2, 0.9))
+    draw_rot_ellipse(px, py, r * 0.62, r * 0.48, a, pcol)
+  }
+  Draw.pixel_circle(cx, cy + 1, r * 0.24, "#240d14", true)
+  Draw.pixel_circle(cx, cy, r * 0.12, "#556834", true)
+}
+
+fn draw_daisy(cx, cy, r, seed) {
+  for i = 0 to 10 {
+    let a = i * 2 * Math.PI / 10 + rnd_range(seed + i, -0.1, 0.1)
+    let px = cx + Math.cos(a) * r * 0.58
+    let py = cy + Math.sin(a) * r * 0.48
+    draw_rot_ellipse(px, py, r * 0.46, r * 0.15, a, cblend("#e6ebdf", "#ffffff", rnd_range(seed + i, 0.3, 1)))
+  }
+  Draw.pixel_circle(cx, cy, r * 0.26, "#e8b422", true)
+  Draw.pixel_circle(cx - 1, cy - 1, r * 0.14, "#f7d44c", true)
+}
+
+fn draw_lavender_mound(cx, cy, w, h, spikes, c_fol, c_dark, c_light, seed) {
+  leaf_mound(cx, cy + h * 0.25, 36, w * 0.6, h * 0.45, 9, 5, "#425847", c_fol, "#8aa08d", seed)
+  for i = 0 to spikes {
+    let s = seed * 43 + i
+    let ang = rnd_range(s + 1, -1.05, 1.05)
+    let len_s = rnd_range(s + 2, h * 0.7, h * 1.18)
+    let bx = cx + rnd_range(s + 3, -w * 0.45, w * 0.45)
+    let by = cy + rnd_range(s + 4, -h * 0.15, h * 0.22)
+    let tx = bx + Math.sin(ang) * len_s
+    let ty = by - Math.cos(ang) * len_s
+    Draw.pixel_line(bx, by, tx, ty, "#5c745c")
+    for k = 0 to 5 {
+      let f = 0.48 + k * 0.13
+      let fx = bx + (tx - bx) * f
+      let fy = by + (ty - by) * f
+      let fcol = cblend(c_dark, c_light, rnd_range(s * 7 + k, 0.1, 0.95))
+      draw_rot_ellipse(fx, fy, 3.2, 5.2, ang, fcol)
+    }
+  }
+}
+
+fn draw_ornamental_grass(cx, cy, h, blades, seed) {
+  for i = 0 to blades {
+    let s = seed * 37 + i
+    let spread = rnd_range(s + 1, -h * 0.65, h * 0.65)
+    let bh = rnd_range(s + 2, h * 0.65, h * 1.05)
+    let tx = cx + spread
+    let ty = cy - bh
+    let ctrl_x = cx + spread * 0.38
+    let ctrl_y = cy - bh * 0.72
+    let bcol = cblend("#6e8745", "#c8be74", rnd_range(s + 3, 0.15, 0.9))
+    Draw.pixel_bezier(cx + rnd_range(s + 4, -12, 12), cy, ctrl_x, ctrl_y, tx, ty, bcol)
+    if i % 3 == 0 {
+      let px = cx + spread * 0.78
+      let py = cy - bh * 0.88
+      draw_rot_ellipse(px, py, 3, 14, spread * 0.008, cblend("#d9caa0", "#f2e6c2", rnd_range(s + 5, 0.2, 0.9)))
+    }
+  }
+}
+
+fn draw_crocosmia(cx, cy, h, sprays, seed) {
+  for i = 0 to 10 {
+    let sp = rnd_range(seed + i, -34, 34)
+    Draw.pixel_polygon([[cx - 2, cy], [cx + 2, cy], [cx + sp, cy - h * 0.75]], "#463a2f", true)
+  }
+  for i = 0 to sprays {
+    let sp = rnd_range(seed * 19 + i, -38, 38)
+    let tx = cx + sp
+    let ty = cy - h
+    Draw.pixel_bezier(cx, cy, cx + sp * 0.2, cy - h * 0.6, tx, ty, "#5c4a38")
+    for k = 0 to 6 {
+      let t = 0.48 + k * 0.09
+      let fx = cx + sp * t
+      let fy = cy - h * t + k * 2
+      let fcol = cblend("#d42c12", "#f7a21e", k / 6)
+      Draw.pixel_circle(fx, fy, 4.5, fcol, true)
+    }
+  }
+}
+
+fn draw_astilbe_mound(cx, cy, w, h, seed) {
+  leaf_mound(cx, cy + 10, 26, w * 0.55, h * 0.35, 9, 5, "#2b1921", "#472934", "#663c48", seed)
+  for i = 0 to 7 {
+    let px = cx + rnd_range(seed + i, -w * 0.4, w * 0.4)
+    let py = cy - rnd_range(seed + i + 10, h * 0.35, h * 0.85)
+    Draw.pixel_line(px, cy + 8, px, py, "#4a2c35")
+    Draw.pixel_triangle(px - 10, py + 24, px, py - 8, px + 10, py + 24, "#d98ca4", true)
+    Draw.pixel_triangle(px - 6, py + 20, px, py - 5, px + 6, py + 20, "#f2c2d0", true)
+  }
+}
+
+fn draw_fern(cx, cy, len_f, fronds, c_dark, c_light, seed) {
+  for i = 0 to fronds {
+    let ang = rnd_range(seed * 23 + i, -1.25, 1.25)
+    let fl = len_f * rnd_range(seed * 29 + i, 0.72, 1.12)
+    let tx = cx + Math.sin(ang) * fl
+    let ty = cy - Math.cos(ang) * fl
+    let mx = cx + Math.sin(ang) * fl * 0.55
+    let my = cy - Math.cos(ang) * fl * 0.72
+    Draw.pixel_bezier(cx, cy, mx, my, tx, ty, c_dark)
+    let pairs = 10
+    for p = 1 to pairs {
+      let t = p / pairs
+      let px = cx + (tx - cx) * t
+      let py = cy + (ty - cy) * t - Math.sin(t * Math.PI) * fl * 0.12
+      let pw = (1 - t * 0.65) * 11 + 3
+      let col = cblend(c_dark, c_light, t * 0.75 + rnd_range(seed + i + p, 0, 0.25))
+      draw_rot_ellipse(px - pw * 0.5, py, pw * 0.55, 2.5, ang - 0.5, col)
+      draw_rot_ellipse(px + pw * 0.5, py, pw * 0.55, 2.5, ang + 0.5, col)
+    }
+  }
+}
+
+fn draw_geranium_spill(cx, cy, w, h, seed) {
+  leaf_mound(cx, cy, 34, w * 0.55, h * 0.5, 8, 6, "#2c4c26", "#4c7838", "#74a14d", seed)
+  for i = 0 to 18 {
+    let fx = cx + rnd_range(seed + i, -w * 0.45, w * 0.45)
+    let fy = cy + rnd_range(seed + i + 30, -h * 0.4, h * 0.4)
+    let col = cblend("#6e5ac8", "#9e8ef0", rnd_range(seed + i + 60, 0.1, 0.9))
+    Draw.pixel_circle(fx, fy, 4.5, col, true)
+    Draw.pixel_circle(fx, fy, 1.5, "#eef0ff", true)
+  }
+}
+
+fn draw_rose_bush(cx, cy, w, h, blooms, c_o, c_m, c_i, c_c, r_sz, seed) {
+  leaf_mound(cx, cy, 46, w * 0.55, h * 0.55, 11, 7, "#1e371b", "#355a29", "#5c853b", seed)
+  for i = 0 to blooms {
+    let s = seed * 31 + i
+    let rx = cx + rnd_range(s + 1, -w * 0.42, w * 0.42)
+    let ry = cy + rnd_range(s + 2, -h * 0.42, h * 0.35)
+    let r = r_sz * rnd_range(s + 3, 0.78, 1.22)
+    draw_rose(rx, ry, r, c_o, c_m, c_i, c_c, s + 4)
+  }
+}
+
+draw_sky_and_mist()
+draw_distant_trees_and_vista()
+draw_hedge_and_shrubs()
+draw_willow_canopy()
+draw_right_tree()
+draw_arbor()
+draw_flagstone_path()
+
+draw_rose_bush(345, 265, 165, 115, 22, "#cf7a89", "#eb9aa8", "#f7c2cc", "#ffe6eb", 11, 601)
+draw_rose_bush(75, 165, 175, 240, 20, "#b81d48", "#e06d53", "#f7b388", "#ffe0be", 14, 602)
+
+draw_rose_bush(722, 318, 175, 115, 24, "#cf9d8a", "#e8bfae", "#f7ded0", "#fff4ec", 12, 610)
+draw_stone_bench(708, 388)
+
+draw_ornamental_grass(945, 345, 105, 22, 620)
+let delph_right = [
+  [875, 340, 105], [896, 336, 115], [916, 344, 98], [935, 338, 108]
+]
+for i = 0 to len(delph_right) {
+  let d = delph_right[i]
+  draw_delphinium(d[0], d[1], d[2], "#3c439e", "#606ad4", "#98a4f2", 630 + i)
+}
+let agastache_right = [
+  [978, 352, 82], [998, 348, 88], [1022, 355, 76], [1044, 345, 86], [1068, 355, 72]
+]
+for i = 0 to len(agastache_right) {
+  let ag = agastache_right[i]
+  draw_delphinium(ag[0], ag[1], ag[2], "#a81d5c", "#d63b7e", "#f57eb2", 645 + i)
+}
+
+draw_fern(1195, 395, 115, 14, "#3b5f24", "#8db448", 660)
+draw_fern(1110, 415, 85, 10, "#355720", "#7ea440", 665)
+
+leaf_mound(930, 395, 42, 95, 38, 9, 6, "#243d1d", "#3c612a", "#5f8c3c", 670)
+for i = 0 to 34 {
+  let dx = rnd_range(i + 680, 845, 1025)
+  let dy = rnd_range(i + 720, 348, 418)
+  draw_daisy(dx, dy, rnd_range(i + 760, 8, 13), 680 + i)
+}
+
+let delph_left = [
+  [215, 395, 135], [242, 390, 148], [268, 405, 128], [295, 398, 140], [318, 412, 118]
+]
+for i = 0 to len(delph_left) {
+  let d = delph_left[i]
+  draw_delphinium(d[0], d[1], d[2], "#423a9c", "#685fd1", "#9e98f2", 700 + i)
+}
+
+draw_rose_bush(378, 408, 185, 125, 22, "#c21030", "#e66e40", "#f7a86e", "#ffd9a8", 14, 715)
+draw_rose_bush(405, 435, 125, 85, 12, "#a80d28", "#d61c3d", "#f04d63", "#ff99a8", 14, 725)
+
+leaf_mound(595, 480, 36, 58, 35, 12, 8, "#3e5c26", "#6a913a", "#9ec252", 735)
+draw_lavender_mound(502, 515, 148, 86, 36, "#5d7360", "#59438f", "#9e86db", 745)
+draw_lavender_mound(452, 548, 115, 72, 26, "#556b58", "#513c85", "#937bd4", 755)
+draw_geranium_spill(365, 598, 138, 72, 765)
+
+draw_foxglove(102, 545, 165, "#d498b8", "#f2d2e3", "#732c52", 775)
+draw_foxglove(162, 560, 178, "#cf8eb0", "#f0cbe0", "#6e274d", 780)
+draw_foxglove(218, 578, 138, "#e8e6d5", "#fbfaf0", "#8a7a5c", 785)
+draw_foxglove(262, 548, 128, "#c985a8", "#ecc4da", "#692247", 790)
+
+draw_astilbe_mound(285, 575, 92, 68, 800)
+draw_fern(55, 635, 135, 15, "#1f3b19", "#5c8c38", 810)
+leaf_mound(95, 675, 55, 120, 65, 14, 9, "#1c3317", "#365c28", "#5b8a3a", 820)
+
+draw_crocosmia(1068, 488, 92, 8, 830)
+draw_ornamental_grass(1158, 470, 125, 28, 835)
+leaf_mound(1095, 495, 44, 125, 65, 11, 7, "#243e1b", "#426a2a", "#6f9a3e", 840)
+
+let dahlias = [
+  [1045, 438, 17], [1088, 458, 18], [1128, 442, 16], [1172, 425, 17],
+  [1168, 472, 19], [1225, 455, 17], [1018, 478, 15], [1072, 492, 16],
+  [1212, 498, 16], [1258, 475, 15]
+]
+for i = 0 to len(dahlias) {
+  let dh = dahlias[i]
+  draw_dahlia(dh[0], dh[1], dh[2], "#c77424", "#e89e3c", "#fad16e", 850 + i)
+}
+
+leaf_mound(955, 575, 58, 138, 82, 13, 8, "#1e3619", "#375d27", "#5c8738", 870)
+let peonies = [
+  [875, 472, 20], [918, 495, 22], [862, 522, 23], [898, 552, 24],
+  [978, 522, 21], [1048, 558, 22], [945, 585, 20], [1012, 608, 19],
+  [832, 565, 18]
+]
+for i = 0 to len(peonies) {
+  let pn = peonies[i]
+  draw_peony(pn[0], pn[1], pn[2], "#d89aa8", "#efc5cf", "#fae4ea", 880 + i)
+}
+
+draw_poppy(1142, 536, 22, 900)
+draw_poppy(1182, 575, 23, 905)
+draw_poppy(1224, 528, 18, 910)
+draw_poppy(1252, 558, 16, 915)
+
+draw_lavender_mound(765, 595, 165, 96, 40, "#546b57", "#4f3a88", "#947cd4", 925)
+draw_lavender_mound(855, 645, 145, 82, 32, "#4f6652", "#594391", "#9e88dc", 935)
+draw_geranium_spill(965, 675, 125, 55, 945)
+
+leaf_mound(1120, 675, 65, 175, 68, 14, 8, "#1b3317", "#365c26", "#64913c", 955)
+draw_ornamental_grass(1235, 685, 135, 32, 965)
+draw_ornamental_grass(785, 705, 85, 24, 975)
+leaf_mound(245, 695, 45, 95, 42, 11, 7, "#1a3015", "#325624", "#558235", 985)
+
+Draw.save_png("drawing.png", 1280, 720, "#d8e4c4")

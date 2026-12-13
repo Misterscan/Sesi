@@ -32,6 +32,7 @@ interface PricingRule {
 const PRICING_AS_OF = '2026-11-17';
 const GEMINI_PRICING_SOURCE = 'https://ai.google.dev/gemini-api/docs/pricing';
 const OPENAI_PRICING_SOURCE = 'https://developers.openai.com/api/docs/pricing';
+const CLAUDE_PRICING_SOURCE = 'https://platform.claude.com/docs/en/about-claude/pricing';
 
 // Standard, paid-tier token rates in USD per one million tokens.
 // Multimodal models use their listed input and generated-media output rates.
@@ -39,6 +40,49 @@ const OPENAI_PRICING_SOURCE = 'https://developers.openai.com/api/docs/pricing';
 // tiers beyond Standard.
 // Keep longer/more-specific model names before their family prefixes.
 const PRICING_RULES: PricingRule[] = [
+  {
+    models: ['claude-fable-5-2', 'claude-mythos-5-2'],
+    standard: { inputPerMillion: 8, outputPerMillion: 40 },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
+  {
+    models: ['claude-opus-5-5'],
+    standard: { inputPerMillion: 4, outputPerMillion: 20 },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
+  {
+    models: ['claude-sonnet-5-5', 'claude-sonnet-5'],
+    standard: { inputPerMillion: 2, outputPerMillion: 10 },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
+  {
+    models: ['claude-haiku-5-5'],
+    standard: { inputPerMillion: 0.1, outputPerMillion: 0.5 },
+    longContext: { aboveInputTokens: 100_000, rates: { inputPerMillion: 0.5, outputPerMillion: 2.5 } },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
+  {
+    models: ['claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-opus-4-5'],
+    standard: { inputPerMillion: 5, outputPerMillion: 25 },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
+  {
+    models: ['claude-sonnet-4-6', 'claude-sonnet-4-5'],
+    standard: { inputPerMillion: 3, outputPerMillion: 15 },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
+  {
+    models: ['claude-haiku-4-5'],
+    standard: { inputPerMillion: 1, outputPerMillion: 5 },
+    source: CLAUDE_PRICING_SOURCE,
+    asOf: '2026-12-11',
+  },
   {
     models: ['gemini-nano-banana-3', 'gemini-nano-banana-2.1'],
     standard: { inputPerMillion: 1.5, outputPerMillion: 30, textOutputPerMillion: 7.5 },
@@ -297,7 +341,7 @@ function matchesModel(model: string, candidate: string): boolean {
   if (!model.startsWith(`${candidate}-`)) return false;
   const suffix = model.slice(candidate.length + 1);
   // Match dated snapshots, but not deprecated preview IDs or distinct tiers.
-  return /^20\d{2}-\d{2}-\d{2}$/.test(suffix);
+  return /^20\d{2}-\d{2}-\d{2}$/.test(suffix) || (candidate.startsWith('claude-') && /^20\d{6}$/.test(suffix));
 }
 
 export function resolveTokenRates(modelName: string, inputTokens: number): TokenRates | null {

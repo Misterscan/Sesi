@@ -6,13 +6,14 @@ async function importTransformersModule(): Promise<any> {
   }
   return transformers;
 }
-// AI Runtime - local, Gemini, and OpenAI model providers
+// AI Runtime - local, Gemini, OpenAI, and Anthropic model providers
 import { AIAudioInput, AIRequest, AIResponse, StructuredOutput, RuntimeValue } from './types';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { normalizeVideoInputs } from './video-input';
 import { readGeminiLayeredSvg, resolveGeminiImageOptions } from './image-options';
+import { createClaudeProvider } from './claude-provider';
 
 export const DEFAULT_LOCAL_MODEL = 'onnx-community/Qwen2.5-0.5B-Instruct';
 export const DEFAULT_LOCAL_MODEL_WARNING_TOKENS = 2048;
@@ -113,13 +114,17 @@ export class AIRuntime {
     return /^gpt-/i.test(String(model || '').trim());
   }
 
+  private isClaudeModel(model: string): boolean {
+    return /^claude-/i.test(String(model || '').trim());
+  }
+
   private isGPTImageModel(model: string): boolean {
     const normalized = String(model || '').trim();
     return this.isGPTModel(normalized) && /image/i.test(normalized);
   }
 
   private isGeminiImageModel(model: string): boolean {
-    return !this.isGPTModel(model) && !this.isLocalModel(model) && /image|nano/i.test(model);
+    return !this.isGPTModel(model) && !this.isClaudeModel(model) && !this.isLocalModel(model) && /image|nano/i.test(model);
   }
 
   private isGPTAudioModel(model: string): boolean {
@@ -1208,6 +1213,21 @@ export class AIRuntime {
     };
   }
 
+  private async callClaudeModel(request: AIRequest): Promise<AIResponse> {
+    const provider = createClaudeProvider();
+    const images = (request.images ?? []).map(source => {
+      if (/^https?:\/\/|^data:/i.test(source)) return provider.image(source);
+      const part = this.resolveImageParts([source])[0].inlineData;
+      return provider.image('', part.mimeType, part.data);
+    });
+    const body = provider.buildRequest(request, images);
+    const response = await provider.send(process.env.ANTHROPIC_API_KEY ?? '', body, async delta => {
+      if (typeof request.stream === 'function') await request.stream(delta);
+      else if (request.stream === true) process.stdout.write(delta);
+    }, false, false, process.env.ANTHROPIC_WORKSPACE_ID);
+    return stripPrototypes(provider.parseResponse(response));
+  }
+
   private normalizeModelName(model: string): string {
     const value = String(model || '').trim();
     if (!value) {
@@ -1271,8 +1291,18 @@ export class AIRuntime {
       }
     }
 
+    if (this.isClaudeModel(normalizedModel)) {
+      const response = await createClaudeProvider().send(process.env.ANTHROPIC_API_KEY ?? '', {
+        model: normalizedModel, messages: [{ role: 'user', content: contents }],
+      }, undefined, true, false, process.env.ANTHROPIC_WORKSPACE_ID);
+      if (!Number.isFinite(response?.input_tokens) || response.input_tokens < 0) {
+        throw new Error('Claude token counting returned no valid input_tokens value.');
+      }
+      return Math.floor(response.input_tokens);
+    }
+
     if (!/^(?:models\/)?gemini-/i.test(normalizedModel)) {
-      throw new Error('Native token counting requires a GPT or Gemini model name.');
+      throw new Error('Native token counting requires a GPT, Gemini, or Claude model name.');
     }
 
     try {
@@ -1296,6 +1326,17 @@ export class AIRuntime {
       throw new Error('Native image token counting is not available for local models.');
     }
 
+    if (this.isClaudeModel(normalizedModel)) {
+      const provider = createClaudeProvider();
+      const response = await provider.send(process.env.ANTHROPIC_API_KEY ?? '', {
+        model: normalizedModel, messages: [{ role: 'user', content: [provider.image('', mimeType, imageData)] }],
+      }, undefined, true, false, process.env.ANTHROPIC_WORKSPACE_ID);
+      if (!Number.isFinite(response?.input_tokens) || response.input_tokens < 0) {
+        throw new Error('Claude image token counting returned no valid input_tokens value.');
+      }
+      return Math.floor(response.input_tokens);
+    }
+
     if (this.isGPTModel(normalizedModel)) {
       try {
         const response = await this.openAIClient.responses.inputTokens.count({
@@ -1316,7 +1357,7 @@ export class AIRuntime {
     }
 
     if (!/^(?:models\/)?gemini-/i.test(normalizedModel)) {
-      throw new Error('Native image token counting requires a GPT or Gemini model name.');
+      throw new Error('Native image token counting requires a GPT, Gemini, or Claude model name.');
     }
 
     try {
@@ -1548,7 +1589,7 @@ export class AIRuntime {
   private resolveVideoInputs(request: AIRequest): AIRequest {
     const inputs = normalizeVideoInputs(request.videos);
     if (!inputs?.length) return request;
-    if (this.isGPTModel(request.model) || this.isLocalModel(request.model)) {
+    if (this.isGPTModel(request.model) || this.isClaudeModel(request.model) || this.isLocalModel(request.model)) {
       throw new Error(`Video input is not supported for model "${request.model}". Use a Gemini model that supports video input, or extract frames and pass them through images.`);
     }
     const mimeTypes: Record<string, string> = {
@@ -1750,6 +1791,16 @@ export class AIRuntime {
           this.writeCache(cache);
         }
         return gptResponse;
+      }
+
+      if (this.isClaudeModel(request.model)) {
+        const response = await this.callClaudeModel(request);
+        if (useCache) {
+          const cache = this.readCache();
+          cache[cacheHash] = response;
+          this.writeCache(cache);
+        }
+        return response;
       }
 
       const geminiImage = this.isGeminiImageModel(request.model);

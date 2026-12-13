@@ -1,0 +1,305 @@
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+let scene = Draw.canvas(1280, 720, {background: "#080f20"})
+
+// Paint a low-resolution atmospheric field and interpolate it over the canvas.
+let atmosphere = Draw.surface(384, 216)
+for j = 0 to 216 {
+  let row = []
+  for i = 0 to 384 {
+    let x = i * 1280 / 384
+    let y = j * 720 / 216
+    let d = Math.hypot((x - 372) / 215, (y - 193) / 178)
+    let halo = Math.gauss(d) * 0.58 + Math.gauss(d * 2.8) * 0.42
+    let dawn = Math.gauss((y - 435) / 156) * (0.54 + 0.46 * Math.gauss((x - 480) / 550))
+    let warp = Draw.noise(x / 325, y / 125, 29)
+    let vapor = Draw.fractal(x / 228, y / 25 + 2 * warp, 4, 0.57, 2, 10)
+    let veil = Math.smooth(0.43, 0.83, vapor) * Math.gauss((y - 342 - 32 * Math.sin(x / 187)) / 128)
+    let wisps = Math.smooth(0.52, 0.82, Draw.fractal(x / 307, y / 15, 3, 0.52, 2, 83)) * Math.gauss((y - 265) / 48)
+    let grain = Math.rnd(i, j, 11) * 2 - 1
+    push(row, Math.clamp255(6 + 40 * dawn + 48 * halo + 31 * veil + 24 * wisps + grain))
+    push(row, Math.clamp255(13 + 51 * dawn + 60 * halo + 38 * veil + 32 * wisps + grain))
+    push(row, Math.clamp255(29 + 64 * dawn + 62 * halo + 45 * veil + 39 * wisps + grain))
+    push(row, 255)
+  }
+  atmosphere.write_pixels(0, j, 384, 1, row)
+}
+scene.img(atmosphere, 0, 0, {width: 1280, height: 720, filter: Draw.FILTER_BILINEAR})
+
+// Draw closed areas and open contour lines on the scene.
+fn area(points, paint) {
+  scene.draw_path(Draw.polyline_path(points, true), {fill: paint})
+}
+
+// Draw an open stroke with rounded ends.
+fn line(points, paint, weight) {
+  scene.draw_path(Draw.polyline_path(points, false), {fill: Draw.NO_PAINT, stroke: paint, stroke_width: weight, line_cap: "round", line_join: "round"})
+}
+
+// Fill a simple rectangle.
+fn block(x, y, w, h, paint) {
+  scene.draw_path(Draw.rounded_rect_path(x, y, w, h, 0), {fill: paint})
+}
+
+// Make a smooth ellipse from four cubic curves.
+fn oval(x, y, rx, ry) {
+  let p = Draw.begin_path()
+  let a = rx * 0.55228475
+  let b = ry * 0.55228475
+  p.move_to(x + rx, y)
+  p.cubic_to(x + rx, y + b, x + a, y + ry, x, y + ry)
+  p.cubic_to(x - a, y + ry, x - rx, y + b, x - rx, y)
+  p.cubic_to(x - rx, y - b, x - a, y - ry, x, y - ry)
+  p.cubic_to(x + a, y - ry, x + rx, y - b, x + rx, y)
+  p.close()
+  return p
+}
+
+for i = 0 to 430 {
+  let x = 7 + 1266 * Math.hash(i, 281)
+  let y = 5 + 421 * Math.hash(i, 538)
+  let l = Math.hash(i, 107)
+  let mask = Math.smooth(405, 130, y) * Math.smooth(49, 126, Math.hypot(x - 372, y - 193))
+  let alpha = Math.round(255 * mask * (0.15 + 0.69 * l * l))
+  let r = 0.38 + 1.2 * Math.pow(l, 7)
+  if alpha > 0 {
+    scene.draw_path(oval(x, y, r, r * 0.91), {fill: Draw.rgba(214, 229, 247, alpha / 255)})
+  }
+}
+let bright = [[160, 115, 3.2], [574, 144, 3.6], [753, 73, 4.1], [1102, 164, 3.4], [966, 240, 2.7], [245, 63, 2.8], [1224, 82, 2.5]]
+for i = 0 to len(bright) {
+  let s = bright[i]
+  let x = s[0]
+  let y = s[1]
+  let r = s[2]
+  scene.draw_path(oval(x, y, r * 1.7, r * 1.7), {fill: "#b8dfff11"})
+  area([[x - r, y], [x - 0.6, y - 0.7], [x, y - r * 1.35], [x + 0.6, y - 0.7], [x + r, y], [x + 0.6, y + 0.7], [x, y + r * 1.35], [x - 0.6, y + 0.7]], "#c5dbecb8")
+  scene.draw_path(oval(x, y, 0.95, 0.95), {fill: "#f2f7f5"})
+}
+
+// Render the lunar disc with overlapping basalt seas and crater rims.
+let lunar = Draw.surface(130, 130)
+let craters = [[-22, -8, 10], [12, 29, 8], [21, -21, 13], [-30, 24, 7], [29, 8, 6], [-7, -32, 7], [-13, 9, 4], [-2, 41, 5], [37, -9, 4], [-35, -19, 5], [4, -5, 5], [36, 21, 4], [-20, -32, 5]]
+for j = 0 to 130 {
+  let row = []
+  for i = 0 to 130 {
+    let x = i - 64.5
+    let y = j - 64.5
+    let radius = Math.hypot(x, y)
+    let coverage = Math.clamp(51.5 - radius)
+    let value = 0
+    if coverage > 0 {
+      let n = Draw.fractal(x / 14, y / 14, 5, 0.62, 2, 73)
+      let sea = Math.gauss(Math.hypot((x + 17) / 23, (y + 12) / 20)) + 0.85 * Math.gauss(Math.hypot((x - 21) / 16, (y - 6) / 24)) + 0.62 * Math.gauss(Math.hypot((x + 9) / 19, (y - 26) / 16))
+      let mottling = Math.smooth(0.28, 0.78, sea + (n - 0.5) * 0.78)
+      value = 244 - 46 * mottling + (n - 0.5) * 37 - 0.13 * (x + y) - 8 * Math.smooth(37, 52, radius)
+      for k = 0 to len(craters) {
+        let c = craters[k]
+        let dx = x - c[0]
+        let dy = y - c[1]
+        let r = Math.hypot(dx, dy) / c[2]
+        if r < 1.5 {
+          let rim = Math.gauss((r - 0.93) / 0.18)
+          value = value - 11 * Math.smooth(0.93, 0.37, r) + rim * (7 + 9 * (dx + dy) / c[2])
+        }
+      }
+      value = value + 4 * (Math.rnd(i, j, 42) - 0.5)
+    }
+    push(row, Math.clamp255(value + 4))
+    push(row, Math.clamp255(value + 5))
+    push(row, Math.clamp255(value + 1))
+    push(row, Math.round(255 * coverage))
+  }
+  lunar.write_pixels(0, j, 130, 1, row)
+}
+scene.img(lunar, 307, 128)
+
+// Build jagged ridges while preserving their hand-placed summits and saddles.
+fn ridge(knots, seed, rough, paint) {
+  let points = []
+  for k = 0 to len(knots) - 1 {
+    let a = knots[k]
+    let b = knots[k + 1]
+    let count = Math.max(1, Math.ceil((b[0] - a[0]) / 5))
+    for j = 0 to count {
+      let t = j / count
+      let x = Math.lerp(a[0], b[0], t)
+      let jag = (Draw.fractal(x / 25, seed, 4, 0.64, 2, seed) - 0.5) * rough * Math.sin(Math.PI * t)
+      push(points, [x, Math.lerp(a[1], b[1], t) + jag])
+    }
+  }
+  push(points, knots[len(knots) - 1])
+  push(points, [1280, 720])
+  push(points, [0, 720])
+  area(points, paint)
+}
+
+let distant = Draw.linear_gradient(0, 336, 0, 588, [{offset: 0, color: "#35455c"}, {offset: 0.68, color: "#435970"}, {offset: 1, color: "#536c7d"}])
+ridge([[0, 452], [38, 432], [79, 435], [126, 397], [155, 383], [185, 349], [202, 362], [227, 372], [249, 401], [271, 413], [294, 438], [320, 421], [356, 397], [387, 404], [406, 389], [451, 414], [488, 450], [528, 468], [568, 456], [613, 425], [650, 393], [671, 385], [692, 358], [711, 376], [742, 385], [778, 418], [823, 440], [862, 433], [905, 459], [965, 434], [1004, 402], [1046, 383], [1075, 394], [1124, 368], [1157, 348], [1197, 374], [1244, 385], [1280, 411]], 19, 13, distant)
+area([[126, 397], [155, 383], [185, 349], [179, 368], [191, 382], [175, 379], [166, 393], [149, 392]], "#6c82928f")
+area([[650, 393], [671, 385], [692, 358], [685, 383], [708, 408], [685, 391], [677, 398], [662, 394], [626, 421]], "#7d92a26e")
+area([[1088, 410], [1124, 368], [1157, 348], [1153, 374], [1181, 398], [1150, 383], [1131, 386]], "#758a9a66")
+let farFog = Draw.begin_path()
+farFog.move_to(0, 469)
+farFog.cubic_to(269, 435, 370, 496, 622, 485)
+farFog.cubic_to(906, 474, 1051, 419, 1280, 456)
+farFog.line_to(1280, 628)
+farFog.line_to(0, 628)
+farFog.close()
+scene.draw_path(farFog, {fill: Draw.linear_gradient(0, 455, 0, 614, [{offset: 0, color: "#7894a400"}, {offset: 0.4, color: "#89a7b442"}, {offset: 1, color: "#7894a400"}])})
+
+let middle = Draw.linear_gradient(0, 385, 0, 637, [{offset: 0, color: "#1a293e"}, {offset: 0.7, color: "#314b60"}, {offset: 1, color: "#3d596d"}])
+ridge([[0, 439], [32, 421], [58, 430], [111, 410], [145, 432], [172, 431], [210, 471], [240, 482], [264, 499], [302, 487], [329, 499], [361, 491], [395, 510], [441, 515], [482, 540], [524, 526], [565, 516], [616, 477], [650, 463], [684, 473], [727, 459], [754, 483], [809, 497], [867, 518], [928, 534], [972, 510], [1007, 493], [1046, 467], [1083, 473], [1122, 431], [1144, 420], [1173, 387], [1195, 395], [1214, 377], [1244, 406], [1280, 422]], 39, 16, middle)
+area([[1046, 467], [1083, 473], [1122, 431], [1144, 420], [1173, 387], [1169, 406], [1152, 429], [1162, 443], [1139, 442], [1117, 465], [1128, 476], [1087, 489]], "#46647974")
+area([[0, 439], [32, 421], [58, 430], [111, 410], [102, 433], [146, 460], [113, 450], [91, 456], [76, 442], [35, 450]], "#4c657866")
+let nearRock = Draw.linear_gradient(0, 470, 0, 720, [{offset: 0, color: "#17293b"}, {offset: 0.74, color: "#233a4b"}, {offset: 1, color: "#30495a"}])
+ridge([[0, 487], [46, 471], [79, 483], [122, 489], [163, 524], [190, 521], [235, 541], [258, 536], [293, 568], [331, 571], [385, 596], [438, 593], [501, 605], [546, 585], [580, 580], [631, 555], [671, 558], [713, 544], [771, 581], [818, 591], [885, 610], [952, 596], [998, 559], [1038, 551], [1088, 510], [1129, 520], [1171, 499], [1217, 471], [1252, 493], [1280, 481]], 51, 17, nearRock)
+area([[5, 500], [46, 471], [79, 483], [122, 489], [112, 506], [160, 539], [105, 524], [75, 530], [50, 503]], "#3f5a6a55")
+area([[565, 599], [631, 555], [671, 558], [713, 544], [704, 560], [727, 579], [673, 568], [634, 580], [619, 575]], "#58748344")
+
+// The mountain station: drum, cornice, curved roof, and open observing slit.
+let drum = Draw.linear_gradient(788, 507, 977, 535, [{offset: 0, color: "#647b8a"}, {offset: 0.23, color: "#495d70"}, {offset: 0.63, color: "#2c3b50"}, {offset: 1, color: "#172331"}])
+let base = Draw.begin_path()
+base.move_to(787, 480)
+base.cubic_to(838, 462, 931, 462, 974, 481)
+base.line_to(974, 558)
+base.cubic_to(929, 580, 839, 582, 787, 557)
+base.close()
+scene.draw_path(base, {fill: drum})
+area([[969, 518], [1005, 514], [1040, 529], [1040, 563], [970, 567]], "#1a2736")
+area([[962, 518], [995, 502], [1024, 505], [1045, 529], [1004, 523], [967, 531]], "#43596a")
+line([[995, 503], [1024, 505], [1045, 529]], "#7e92a0", 1.2)
+block(1007, 536, 16, 25, "#111926")
+block(995, 536, 5, 9, "#d39b66")
+line([[997, 536], [997, 544]], "#ffce94", 0.9)
+
+let roof = Draw.begin_path()
+roof.move_to(780, 477)
+roof.cubic_to(785, 420, 824, 380, 874, 375)
+roof.cubic_to(925, 373, 971, 410, 980, 474)
+roof.cubic_to(947, 500, 814, 500, 780, 477)
+roof.close()
+let steel = Draw.linear_gradient(800, 403, 958, 498, [{offset: 0, color: "#aac0cc"}, {offset: 0.27, color: "#7d94a6"}, {offset: 0.6, color: "#42566d"}, {offset: 1, color: "#212c41"}])
+scene.draw_path(roof, {fill: steel})
+
+// Outline individual standing seams on the metal roof.
+fn seam(ax, ay, bx, by, cx, cy, dx, dy, paint, weight) {
+  let p = Draw.begin_path()
+  p.move_to(ax, ay)
+  p.cubic_to(bx, by, cx, cy, dx, dy)
+  scene.draw_path(p, {fill: Draw.NO_PAINT, stroke: paint, stroke_width: weight, line_cap: "round"})
+}
+seam(873, 375, 827, 393, 803, 434, 801, 485, "#bdcfd78d", 1.1)
+seam(879, 376, 843, 395, 829, 449, 829, 491, "#c1d3df59", 1)
+seam(890, 377, 915, 396, 924, 448, 927, 491, "#a6bbc354", 1.1)
+seam(898, 378, 936, 399, 952, 438, 956, 486, "#a6bbc34f", 1)
+seam(876, 375, 825, 375, 786, 425, 780, 477, "#d0e0e5b0", 1.5)
+let slit = Draw.begin_path()
+slit.move_to(851, 381)
+slit.cubic_to(834, 408, 837, 453, 845, 485)
+slit.cubic_to(856, 491, 876, 493, 889, 487)
+slit.cubic_to(878, 442, 875, 399, 884, 375)
+slit.cubic_to(871, 373, 861, 376, 851, 381)
+slit.close()
+scene.draw_path(slit, {fill: "#111c2b", stroke: "#8296a8", stroke_width: 1.45})
+seam(887, 377, 877, 406, 881, 453, 893, 485, "#c3d6dd77", 2)
+area([[851, 485], [855, 443], [842, 421], [852, 414], [876, 447], [876, 488]], "#456076")
+area([[855, 479], [859, 441], [846, 422], [851, 419], [870, 447], [870, 489]], "#283b50")
+line([[841, 420], [852, 413]], "#95b0bf", 2)
+line([[849, 424], [862, 444]], "#738c9e", 1.2)
+let ledge = Draw.begin_path()
+ledge.move_to(780, 477)
+ledge.cubic_to(825, 498, 933, 500, 980, 474)
+ledge.line_to(981, 483)
+ledge.cubic_to(936, 509, 823, 507, 780, 485)
+ledge.close()
+scene.draw_path(ledge, {fill: "#213145"})
+seam(780, 477, 824, 499, 936, 499, 980, 474, "#9cb3c0", 1.6)
+seam(788, 495, 838, 517, 927, 516, 974, 493, "#10202e77", 1.15)
+seam(788, 547, 841, 570, 928, 568, 974, 548, "#9cb2ba37", 1)
+line([[807, 511], [807, 556]], "#8da6b547", 1.1)
+line([[832, 517], [832, 564]], "#9bb0be35", 1.1)
+line([[923, 518], [923, 567]], "#98aebb31", 1.1)
+line([[952, 512], [952, 557]], "#98aebb31", 1.1)
+
+let amber = Draw.linear_gradient(0, 525, 0, 548, [{offset: 0, color: "#ffe2a7"}, {offset: 0.47, color: "#e6ad71"}, {offset: 1, color: "#966340"}])
+for i = 0 to 3 {
+  let x = 805 + i * 26
+  let y = 521 + i * 2
+  scene.draw_path(oval(x + 6, y + 10, 15, 17), {fill: "#ffc47c12"})
+  block(x - 2, y - 2, 14, 22, "#202733")
+  block(x, y, 10, 18, amber)
+  block(x + 4.5, y, 1, 18, "#644c43")
+  block(x, y + 8, 10, 1, "#644c43")
+  line([[x - 2, y + 19], [x + 12, y + 19]], "#8a99a1", 1)
+}
+block(929, 529, 18, 34, "#111c2a")
+line([[928, 561], [928, 528], [948, 525]], "#647c8e", 1.4)
+block(934, 533, 8, 9, "#ae8055")
+block(934, 536, 8, 1, "#493d3a")
+line([[923, 565], [952, 561]], "#84969f", 1.2)
+line([[1022, 506], [1022, 473]], "#536d7d", 1.2)
+line([[1016, 480], [1028, 478]], "#638093", 1)
+scene.draw_path(oval(1022, 473, 1.6, 1.6), {fill: "#db9a7f"})
+
+// Bring the rocky summit and its approach in front of the foundation.
+let ground = Draw.linear_gradient(0, 535, 0, 720, [{offset: 0, color: "#172638"}, {offset: 1, color: "#090f1c"}])
+ridge([[0, 625], [39, 618], [92, 628], [143, 637], [199, 660], [260, 650], [307, 671], [366, 667], [419, 651], [475, 660], [525, 641], [578, 633], [627, 612], [665, 609], [704, 588], [735, 583], [763, 568], [795, 564], [824, 566], [854, 562], [889, 569], [929, 563], [967, 552], [1011, 556], [1042, 548], [1075, 567], [1115, 562], [1155, 577], [1202, 578], [1243, 566], [1280, 579]], 71, 11, ground)
+let track = Draw.begin_path()
+track.move_to(934, 565)
+track.cubic_to(854, 587, 805, 576, 763, 601)
+track.cubic_to(709, 632, 840, 627, 724, 658)
+track.cubic_to(658, 675, 605, 690, 571, 720)
+track.line_to(644, 720)
+track.cubic_to(653, 697, 724, 676, 763, 663)
+track.cubic_to(856, 633, 743, 623, 780, 603)
+track.cubic_to(819, 582, 877, 587, 946, 563)
+track.close()
+scene.draw_path(track, {fill: Draw.linear_gradient(0, 565, 0, 720, [{offset: 0, color: "#6e89945c"}, {offset: 1, color: "#44596a3e"}])})
+area([[630, 616], [665, 609], [704, 588], [735, 583], [763, 568], [793, 565], [759, 581], [743, 592], [710, 600], [691, 615], [658, 614], [605, 637]], "#4f6a7b60")
+area([[962, 554], [1011, 556], [1042, 548], [1067, 563], [1045, 560], [1023, 572], [994, 563], [937, 574]], "#59758268")
+for i = 0 to 290 {
+  let x = 1280 * Math.hash(i, 515)
+  let y = 600 + 120 * Math.hash(i, 39)
+  if y > 677 - x * 0.067 {
+    let w = 0.9 + 10 * Math.pow(Math.hash(i, 44), 3)
+    let a = 15 + Math.round(45 * Math.hash(i, 95))
+    area([[x, y], [x + w * 0.34, y - w * 0.21], [x + w, y - w * 0.12], [x + w * 0.64, y + 0.8]], Draw.rgba(110, 138, 156, a / 255))
+  }
+}
+
+// Draw wind-shaped conifers with uneven branch tiers.
+fn pine(x, y, h, seed, paint) {
+  let lean = (Math.hash(seed, 3) - 0.5) * h * 0.13
+  area([[x - h * 0.021, y + 1], [x + lean, y - h], [x + h * 0.022, y + 1]], paint)
+  for k = 0 to 7 {
+    let t = (k + 1) / 8
+    let v = y - h + h * t
+    let u = x + lean * (1 - t)
+    let w = h * (0.036 + 0.18 * t) * (0.74 + 0.46 * Math.hash(seed + k, 95))
+    let b = w * (0.63 + 0.63 * Math.hash(seed + k, 111))
+    area([[u, v - h * 0.13], [u - w * 0.58, v - h * 0.008], [u - w, v + h * 0.057], [u - w * 0.66, v + h * 0.045], [u - w * 0.71, v + h * 0.071], [u, v + h * 0.045], [u + b * 0.79, v + h * 0.075], [u + b * 0.67, v + h * 0.053], [u + b, v + h * 0.056], [u + b * 0.48, v - h * 0.006]], paint)
+  }
+}
+for i = 0 to 42 {
+  let t = Math.hash(i, 143)
+  let x = 414 * t
+  let y = 632 + 54 * t + 13 * Math.hash(i, 62)
+  let h = 8 + Math.hash(i, 91) * 24
+  pine(x, y, h, i, "#101e2c")
+}
+for i = 0 to 42 {
+  let t = Math.hash(i, 23)
+  let x = 1036 + 244 * t
+  let y = 567 + 30 * t + 21 * Math.hash(i, 52)
+  let h = 10 + 31 * Math.pow(Math.hash(i, 61), 2)
+  pine(x, y, h, i + 63, "#101c2a")
+}
+pine(26, 702, 110, 128, "#080f19")
+pine(75, 720, 82, 123, "#09111c")
+pine(112, 714, 63, 149, "#0a131f")
+pine(1244, 720, 135, 73, "#080f19")
+pine(1201, 719, 86, 81, "#0a131f")
+pine(1277, 691, 106, 98, "#080f19")
+scene.save_png("docs/observatory.png")

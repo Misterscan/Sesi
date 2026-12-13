@@ -1,6 +1,8 @@
 
 // Main entry point for Sesi
-delete process.env.PKG_EXECPATH;
+// pkg otherwise injects its executable path into child processes, causing a
+// child Sesi invocation to treat CLI flags as Node module names.
+if ((process as any).pkg) process.env.PKG_EXECPATH = '';
 export { Lexer } from './lexer';
 export { Parser } from './parser';
 export { Interpreter } from './interpreter';

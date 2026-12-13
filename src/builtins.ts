@@ -1640,6 +1640,7 @@ export function getBuiltins(interpreter?: any): Map<string, RuntimeFunction> {
       if (
         /^(?:models\/)?gemini-/i.test(model)
         || /^gpt-/i.test(model)
+        || /^claude-/i.test(model)
         || /^local(?::|$)/i.test(model)
       ) {
         return await aiRuntime.countTokens(model, str);
@@ -1702,7 +1703,7 @@ export function getBuiltins(interpreter?: any): Map<string, RuntimeFunction> {
         if (typeof value === 'string') {
           const image = loadImageForTokenCount(value) ?? decodeImageBase64(value);
           if (image) return await aiRuntime.countImageTokens(modelVal, image.data, image.mimeType);
-          if (/^(?:models\/)?gemini-/i.test(modelVal)) {
+          if (/^(?:models\/)?gemini-/i.test(modelVal) || /^claude-/i.test(modelVal)) {
             return await aiRuntime.countTokens(modelVal, value);
           }
           try {

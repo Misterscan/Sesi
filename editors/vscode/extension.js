@@ -2673,7 +2673,7 @@ function activate(context) {
         'count_tokens': {
             signature: 'count_tokens(string, options = null)',
             source: 'AI Utility Standard Library',
-            description: 'Counts request tokens through the native OpenAI or Gemini provider endpoint.',
+            description: 'Counts request tokens through the native OpenAI, Gemini, or Anthropic Claude provider endpoint.',
             example: 'let gemini_count = count_tokens("Hello world", "gemini-3.8-flash")\nlet gpt_count = count_tokens("Hello world", "gpt-6.2-sol")'
         },
         'estimate_tokens': {

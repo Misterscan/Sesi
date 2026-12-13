@@ -185,7 +185,7 @@ if (process.platform === 'win32') {
 try {
   execFileSync(
     process.execPath,
-    [pkgBin, 'dist/sesi.bundled.js', '--config', 'pkg.json', '--targets', targets, '--out-path', 'releases'],
+    ['--require', path.join(repoRoot, 'scripts/pkg-open-workaround.cjs'), pkgBin, 'dist/sesi.bundled.js', '--config', 'pkg.json', '--targets', targets, '--out-path', 'releases'],
     { stdio: 'inherit', cwd: repoRoot }
   );
 } catch (e) {

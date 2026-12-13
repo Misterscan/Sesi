@@ -98,6 +98,7 @@ replacing unsupported values with `low`.
 | --- | --- |
 | GPT | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | Gemini | `minimal`, `low`, `medium`, `high` |
+| Claude | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
 
 Each model accepts a subset of its provider's levels. For example, Gemini 4
 Neon accepts `low`, `medium`, and `high`; Neither GPT-6.1 Sol, GPT-6.2 Sol, nor Astra accepts `none`
@@ -113,6 +114,8 @@ let deepReview = model("gpt-6.2-sol") {thinking: "max"} {"Check this design for 
 Omitting the setting preserves the provider's default. The legacy object form,
 such as `{thinking: "yes", level: "high"}`, remains supported. Values are
 trimmed and case-insensitive. Invalid level names raise an error.
+
+On Claude, a selected effort level enables adaptive thinking. `none` disables thinking. Omit the setting to preserve the model's default. Available modes and effort levels depend on the selected Claude model. [Claude thinking](https://platform.claude.com/docs/en/build-with-claude/thinking)
 
 `none` and the legacy `no` alias send OpenAI's `none` effort. On Gemini, these
 request the minimum supported thinking: `low` for Gemini 4, Gemini 3.8, and Pro
@@ -255,6 +258,22 @@ show streamed
 let current = model("gpt-6-luna") {search: true} {"What is the current capital of France?"}
 show current
 ```
+
+#### Anthropic Claude Models
+
+Set `ANTHROPIC_API_KEY` to use `claude-*` model IDs with `model()` and `drawing()`. Claude supports system instructions, image inputs, streaming, structured output, tool calls, web search, and native token counting. If your API key requires a workspace selection, also set `ANTHROPIC_WORKSPACE_ID`.
+
+```sesi
+let answer = model("claude-sonnet-5-5") {max_tokens: 4096, thinking: "high"} {"Review this design."}
+show answer
+show model_usage()
+
+set_alias("reviewer", "claude-opus-5-5")
+let review = model("reviewer") {"Find edge cases in this approach."}
+show review
+```
+
+`images` accepts local image paths, image data URLs, and HTTP(S) image URLs. Audio and video input are unsupported on this route. Claude produces editable Sesi drawing source through `drawing()`; it does not generate image files through `image()`. [Claude Messages API](https://platform.claude.com/docs/en/api/messages/create)
 
 #### Local Models (Text)
 

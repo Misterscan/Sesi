@@ -88,6 +88,7 @@ export class VM {
   private openUpvalues: VMUpvalue[] = [];
   private handlers: ExceptionHandler[] = [];
   private pendingError: any = null;
+  private tracedErrors = new WeakSet<SesiRuntimeError>();
   private deadlineAt?: number;
   private timeoutMs?: number;
   private instructionCount = 0;
@@ -893,10 +894,22 @@ export class VM {
             throw new Error(`Unknown opcode: ${op}`);
         }
       } catch (err: any) {
-        const line = frame.chunk.lines[ipBefore] ?? 0;
         const sesiError = (err instanceof SesiRuntimeError)
           ? err
-          : new SesiRuntimeError('RuntimeError', err.message);
+          : new SesiRuntimeError('RuntimeError', err instanceof Error ? err.message : String(err));
+
+        if (!this.tracedErrors.has(sesiError)) {
+          this.tracedErrors.add(sesiError);
+          const line = frame.chunk.lines[ipBefore];
+          if (sesiError.line === undefined && line > 0) sesiError.line = line;
+          for (let i = this.frames.length - 1; i >= 0; i--) {
+            const traceFrame = this.frames[i];
+            const offset = i === this.frames.length - 1 ? ipBefore : traceFrame.ip - 1;
+            const frameLine = traceFrame.chunk.lines[offset];
+            const name = traceFrame.proto?.name || '<script>';
+            sesiError.stackTrace.push(frameLine > 0 ? `${name} (line ${frameLine})` : name);
+          }
+        }
 
         const handler = this.handlers.pop();
         if (handler) {

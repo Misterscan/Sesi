@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 require('@dotenvx/dotenvx').config();
-delete process.env.PKG_EXECPATH;
+// Prevent pkg from injecting its executable path into every child process.
+// An empty value tells pkg to leave the child's environment alone.
+if (process.pkg) process.env.PKG_EXECPATH = '';
 
 if (typeof globalThis.File === 'undefined') {
   const Blob = globalThis.Blob || require('buffer').Blob;

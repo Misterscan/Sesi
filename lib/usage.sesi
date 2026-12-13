@@ -224,7 +224,7 @@ export fn track_model(request: string, config: object) -> object {
     if !includes(options, key) { raise_error("InvalidConfig", "Unexpected config key: " + key) }
     if key == "model_name" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "model_name must be a string.") }
-      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") { raise_error("InvalidProvider", "Only Google Gemini and OpenAI GPT models are supported.") }
+      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") && !starts_with(config[key], "claude-") { raise_error("InvalidProvider", "Only Google Gemini, OpenAI GPT, and Anthropic Claude models are supported.") }
     }
     if key == "audio" && !is_string(config[key]) { raise_error("InvalidConfig", "audio must be a string.") }
     if key == "thinking" {
@@ -313,7 +313,7 @@ export fn track_structured_model(request: string, schema: object, config: object
     if config[key] == "" { raise_error("InvalidConfig", "Config option cannot be empty: " + key + ". Either provide a valid value or remove the option.") }
     if key == "model_name" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "model_name must be a string.") }
-      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") { raise_error("InvalidProvider", "Only Google Gemini and OpenAI GPT models are supported.") }
+      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") && !starts_with(config[key], "claude-") { raise_error("InvalidProvider", "Only Google Gemini, OpenAI GPT, and Anthropic Claude models are supported.") }
     }
     if key == "thinking" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "thinking must be a string.") }
@@ -526,7 +526,7 @@ export fn track_drawing(request: string, config: object) {
     if !includes(drawingOpts, key) { raise_error("InvalidConfig", "Unexpected config key: " + key) }
     if key == "model_name" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "model_name must be a string.") }
-      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") { raise_error("InvalidProvider", "Only Google Gemini and OpenAI GPT models are supported.") }
+      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") && !starts_with(config[key], "claude-") { raise_error("InvalidProvider", "Only Google Gemini, OpenAI GPT, and Anthropic Claude models are supported.") }
     }
     if key == "thinkingLevel" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "thinkingLevel must be a string.") }

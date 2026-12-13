@@ -548,8 +548,7 @@ let local_count = text | count_tokens("local")
 ```
 
 GPT models use OpenAI's `responses/input_tokens` endpoint. Gemini models use
-Gemini's `models.countTokens` endpoint. Local models use their cached tokenizer
-without an API request. Provider-backed counting requires the corresponding API
+Gemini's `models.countTokens` endpoint. Claude models use Anthropic's `messages/count_tokens` endpoint. Local models use their cached tokenizer without an API request. Provider-backed counting requires the corresponding API
 key.
 
 **Returns**: `number`, or `null` if the input/options are invalid

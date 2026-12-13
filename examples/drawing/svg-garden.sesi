@@ -1,0 +1,215 @@
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+let paper = "#f7f3e7"
+let ink = "#223d33"
+let muted = "#586958"
+let hair = "#c7c8b2"
+let grass = "#dde4ca"
+let walk = "#fff3d9"
+let edging = "#a89e77"
+
+Draw.style("text { font-family: 'Trebuchet MS', Arial, sans-serif; } .display { font-family: Georgia, 'Times New Roman', serif; } .track { letter-spacing: 2.7px; } .route { font-size: 10px; font-weight: bold; letter-spacing: 1.3px; fill: #5e543b; }")
+Draw.rect(0, 0, 960, 640, paper)
+Draw.rect(16, 16, 928, 608, "none", {stroke: hair})
+Draw.text(38, 42, "ALDERWICK  BOTANIC  GARDEN", 11, ink, {class: "track", "font-weight": "bold"})
+Draw.text(35, 104, "The Garden Paths", 59, ink, {class: "display"})
+Draw.text(921, 64, "VISITOR MAP", 12, ink, {class: "track", "text-anchor": "end", "font-weight": "bold"})
+Draw.text(921, 86, "Start at the South Gate", 13, muted, {"text-anchor": "end"})
+Draw.line(36, 122, 924, 122, ink)
+Draw.line(706, 139, 706, 600, hair)
+
+let boundary = "M 54 390 C 66 344 57 295 75 247 C 92 200 129 176 190 164 C 251 152 287 169 337 157 C 381 147 456 148 504 159 C 554 171 614 194 647 244 C 678 290 653 333 657 376 C 661 430 683 474 641 512 C 591 558 519 567 452 568 C 415 569 394 583 352 583 C 301 584 272 565 225 566 C 168 566 116 555 82 524 C 47 492 41 440 54 390 Z"
+let loop = "M 349 547 C 265 550 173 541 120 505 C 68 470 76 413 89 352 C 101 294 96 227 154 202 C 219 174 288 188 351 178 C 442 165 531 178 591 221 C 636 253 639 308 631 364 C 622 424 648 477 590 511 C 534 546 442 543 349 547 Z"
+let crossway = "M 89 352 C 159 348 197 370 248 355 C 292 342 328 335 354 343 C 451 372 514 334 631 364"
+let spine = "M 351 178 C 347 225 365 270 358 306 C 347 365 330 392 343 430 C 354 464 357 513 349 547 L 349 585"
+
+Draw.raw("<defs><clipPath id='garden'><path d='" + boundary + "'/></clipPath><path id='loop-label' d='M 159 201 C 222 175 288 188 351 178'/><path id='cross-label' d='M 89 352 C 159 348 197 370 248 355 C 292 342 328 335 354 343'/><path id='spine-label' d='M 343 430 C 354 464 357 513 349 547'/></defs>")
+Draw.path(boundary, "#dfdecb", {transform: "translate(0 4)"})
+Draw.path(boundary, grass, {stroke: "#879478", "stroke-width": 1.2})
+
+Draw.raw("<g clip-path='url(#garden)'>")
+for i = 0 to 2350 {
+  let x = 44 + Math.hash(i, 21) * 636
+  let y = 148 + Math.hash(i, 22) * 440
+  let r = 0.28 + Math.hash(i, 23) * 0.75
+  if i % 3 == 0 {
+    Draw.circle(x, y, r, "#f5f3df")
+  } else {
+    Draw.circle(x, y, r, "#bec9a7", {opacity: 0.7})
+  }
+}
+Draw.raw("</g>")
+
+// Draw an overhead tree canopy with an offset shadow and fine branch marks.
+fn tree(x, y, r, seed) {
+  let colors = ["#8ba27c", "#9db28a", "#769579", "#a6b18a"]
+  let c = colors[floor(Math.hash(seed, 5) * 4)]
+  let outline = ""
+  for j = 0 to 24 {
+    let a = j * Math.PI / 12
+    let rr = r * (0.94 + 0.12 * Math.cos(a * 7 + seed) + 0.05 * Math.cos(a * 11))
+    let pt = str(Math.round((x + Math.cos(a) * rr) * 10) / 10) + "," + str(Math.round((y + Math.sin(a) * rr) * 10) / 10)
+    outline = outline + pt + " "
+  }
+  Draw.ellipse(x + 2, y + 4, r * 0.98, r * 0.82, "#526d4b", {opacity: 0.25})
+  Draw.polygon(outline, c, {stroke: "#587655", "stroke-width": 0.75, "stroke-linejoin": "round"})
+  for j = 0 to 5 {
+    let a = j * Math.PI * 2 / 5 + seed
+    let ex = x + Math.cos(a) * r * 0.68
+    let ey = y + Math.sin(a) * r * 0.68
+    Draw.line(x, y, ex, ey, "#597b59", {opacity: 0.55, "stroke-width": 0.7})
+    Draw.circle(ex, ey, r * 0.13, "#ecedd1", {opacity: 0.4})
+  }
+  Draw.circle(x, y, 1.15, "#4c6b50")
+}
+
+let groves = [[78,295,11],[79,318,9],[85,266,13],[99,237,10],[112,219,12],[123,199,9],[145,185,12],[171,177,10],[303,172,8],[372,160,8],[391,158,9],[477,163,9],[517,175,10],[545,185,9],[566,199,8],[614,221,10],[628,243,12],[644,269,9],[646,300,11],[646,328,8],[642,397,8],[649,414,10],[653,440,11],[653,461,9],[642,485,11],[622,507,9],[606,523,11],[566,537,10],[539,548,8],[514,552,9],[464,554,8],[428,556,9],[401,561,11],[297,556,8],[265,554,10],[229,550,9],[201,544,9],[167,539,11],[142,530,9],[116,522,10],[94,510,13],[76,486,12],[68,460,10],[66,437,8],[67,417,10],[72,391,8],[398,316,9],[416,319,7],[438,323,10],[454,325,8],[605,337,10],[595,317,7],[298,321,9],[315,309,11],[324,289,7],[316,392,9],[309,411,8],[312,491,11],[295,506,8],[272,517,10],[471,509,10],[486,515,7],[460,384,8],[479,374,7]]
+for i = 0 to len(groves) {
+  let g = groves[i]
+  tree(g[0], g[1], g[2], i + 9)
+}
+
+// Give the path network a fine contrasting curb, then join the sandy surfaces.
+Draw.path(loop, "none", {stroke: edging, "stroke-width": 24, "stroke-linejoin": "round"})
+Draw.path(crossway, "none", {stroke: edging, "stroke-width": 19, "stroke-linecap": "round"})
+Draw.path(spine, "none", {stroke: edging, "stroke-width": 21})
+Draw.path(loop, "none", {stroke: walk, "stroke-width": 21, "stroke-linejoin": "round"})
+Draw.path(crossway, "none", {stroke: walk, "stroke-width": 16, "stroke-linecap": "round"})
+Draw.path(spine, "none", {stroke: walk, "stroke-width": 18})
+
+let beds = [
+  {shape: "M 125 293 C 121 266 143 236 176 226 C 213 215 260 217 302 221 C 325 224 332 242 326 260 C 319 285 287 310 258 322 C 227 335 187 328 152 322 C 135 319 128 309 125 293 Z", fill: "#deb2a8", edge: "#a56968", name: "Rose Parterre", subtitle: "Old roses and companions", x: 218, y: 274, w: 127, box: [123,214,209,123]},
+  {shape: "M 374 246 C 370 225 381 207 410 205 C 443 202 490 207 512 224 C 529 239 522 256 504 272 C 487 288 459 304 427 304 C 398 304 381 289 374 246 Z", fill: "#afc6a1", edge: "#638664", name: "Fern Grove", subtitle: "Ferns and shade plants", x: 446, y: 255, w: 110, box: [371,201,161,105]},
+  {shape: "M 523 299 C 520 286 531 273 540 257 C 550 240 568 235 583 244 C 596 252 612 277 611 292 C 611 311 594 318 574 319 C 549 321 528 319 523 299 Z", fill: "#d3c4a2", edge: "#8c805b", name: "Rockery", subtitle: "Alpine and scree plants", x: 567, y: 287, w: 89, box: [520,235,94,87]},
+  {shape: "M 110 433 C 112 403 130 383 157 384 C 190 385 217 398 247 392 C 272 386 288 389 295 409 C 304 434 293 474 264 494 C 232 515 183 510 150 491 C 124 476 107 458 110 433 Z", fill: "#d7c6df", edge: "#897395", name: "Meadow Beds", subtitle: "Wildflowers and grasses", x: 203, y: 445, w: 129, box: [107,382,195,132]},
+  {shape: "M 367 397 Q 369 380 387 384 L 437 394 Q 452 397 451 414 L 447 486 Q 446 501 426 506 L 390 510 Q 371 511 370 490 Z", fill: "#e0ce93", edge: "#a18b51", name: "Herb Beds", subtitle: "Culinary and scented herbs", x: 410, y: 445, w: 96, box: [365,382,90,132]},
+  {shape: "M 472 434 C 480 410 496 389 529 384 C 561 380 600 393 612 422 C 625 452 612 482 587 496 C 564 510 547 493 527 487 C 504 480 460 471 472 434 Z", fill: "#93bcbb", edge: "#537e80", name: "Lily Pond", subtitle: "Water lilies and marginal plants", x: 547, y: 443, w: 101, box: [468,380,154,131]}
+]
+
+// Use a distinct engraved planting symbol in each clipped bed.
+fn motif(kind, x, y, s) {
+  if kind == 0 {
+    Draw.circle(x, y, 4.4 * s, "#be7d80")
+    for k = 0 to 5 {
+      let a = k * Math.PI * 2 / 5
+      Draw.circle(x + Math.cos(a) * 2.8 * s, y + Math.sin(a) * 2.8 * s, 1.7 * s, "#f1cdc1")
+    }
+    Draw.circle(x, y, 1.25 * s, "#985e63")
+  } else if kind == 1 {
+    Draw.line(x - 2 * s, y + 6 * s, x + 2 * s, y - 6 * s, "#527c60", {"stroke-width": 0.85})
+    for k = 0 to 3 {
+      let yy = y + (3 - k * 3) * s
+      let xx = x + (k - 1) * s
+      Draw.ellipse(xx - 2.3 * s, yy - 1.3 * s, (3 - k * 0.51) * s, 1.1 * s, "#729776", {transform: "rotate(33 " + str(xx - 2.3 * s) + " " + str(yy - 1.3 * s) + ")"})
+      Draw.ellipse(xx + 2.4 * s, yy - 1.5 * s, (3 - k * 0.51) * s, 1.1 * s, "#668b6b", {transform: "rotate(-36 " + str(xx + 2.4 * s) + " " + str(yy - 1.5 * s) + ")"})
+    }
+  } else if kind == 2 {
+    Draw.polygon([[x - 4 * s,y + 2 * s],[x - 2 * s,y - 3 * s],[x + 2 * s,y - 4 * s],[x + 5 * s,y],[x + 3 * s,y + 3 * s]], "#b4a581", {stroke: "#928362", "stroke-width": 0.7})
+    Draw.line(x - 2 * s, y - 2 * s, x + 2 * s, y - 3 * s, "#ebe2cd")
+  } else if kind == 3 {
+    Draw.line(x, y + 5 * s, x + s, y - 2 * s, "#71876d", {"stroke-width": 0.8})
+    Draw.line(x, y + 3 * s, x - 3 * s, y, "#71876d", {"stroke-width": 0.8})
+    Draw.circle(x + s, y - 3 * s, 2.45 * s, "#9d7eac")
+    Draw.circle(x + s, y - 3 * s, 0.95 * s, "#fbebcc")
+  } else if kind == 4 {
+    Draw.ellipse(x, y, 4.7 * s, 2.5 * s, "#a49759", {transform: "rotate(-40 " + str(x) + " " + str(y) + ")"})
+    Draw.line(x - 3 * s, y + 3 * s, x + 3 * s, y - 3 * s, "#f3e7b7", {"stroke-width": 0.7})
+  } else {
+    Draw.ellipse(x, y, 5 * s, 3.55 * s, "#5d9687", {stroke: "#4e8579", "stroke-width": 0.65})
+    Draw.polygon([[x,y],[x + 5.4 * s,y - 2.8 * s],[x + 5.4 * s,y + 0.6 * s]], "#93bcbb")
+    Draw.circle(x - 1.6 * s, y - s, 1.6 * s, "#e7c6c8")
+  }
+}
+
+for i = 0 to len(beds) {
+  let bed = beds[i]
+  let clipid = "planting-" + str(i)
+  Draw.raw("<defs><clipPath id='" + clipid + "'><path d='" + bed.shape + "'/></clipPath></defs>")
+  Draw.path(bed.shape, bed.fill)
+  Draw.raw("<g clip-path='url(#" + clipid + ")'>")
+  if i == 0 {
+    Draw.path("M 109 290 C 174 236 264 246 342 225 M 111 306 C 192 257 274 264 345 242 M 126 323 C 202 280 283 279 347 258 M 149 335 C 219 301 287 298 336 281", "none", {stroke: "#f2d4bd", "stroke-width": 3})
+  }
+  if i == 4 {
+    for k = 0 to 6 {
+      Draw.line(365, 397 + k * 18, 456, 410 + k * 18, "#f6e9bf", {"stroke-width": 3})
+    }
+  }
+  if i == 5 {
+    for k = 0 to 17 {
+      let xx = 473 + Math.hash(k, 98) * 140
+      let yy = 385 + Math.hash(k, 99) * 120
+      Draw.path("M " + str(xx) + " " + str(yy) + " q 6 -3 12 0 q 6 3 12 0", "none", {stroke: "#d5e7db", "stroke-width": 1})
+    }
+  }
+  let box = bed.box
+  let cols = floor(box[2] / 13) + 1
+  let rows = floor(box[3] / 13) + 1
+  for ry = 0 to rows {
+    for cx = 0 to cols {
+      let n = ry * cols + cx
+      let px = box[0] + cx * 13 + Math.hash(n, i + 40) * 7
+      let py = box[1] + ry * 13 + Math.hash(n, i + 50) * 7
+      if Math.hash(n, i + 60) > 0.16 {
+        motif(i, px, py, 0.66 + Math.hash(n, i + 70) * 0.43)
+      }
+    }
+  }
+  Draw.raw("</g>")
+  Draw.path(bed.shape, "none", {stroke: bed.edge, "stroke-width": 1.35})
+}
+
+Draw.raw("<text dy='3.6' class='route'><textPath href='#loop-label' startOffset='29%'>GARDEN LOOP</textPath></text>")
+Draw.raw("<text dy='3.6' class='route'><textPath href='#cross-label' startOffset='29%'>BLOSSOM WALK</textPath></text>")
+Draw.raw("<text dy='3.6' class='route'><textPath href='#spine-label' startOffset='7%'>ALDER WALK</textPath></text>")
+
+// Set the planting labels directly over their corresponding beds.
+for i = 0 to len(beds) {
+  let bed = beds[i]
+  let left = bed.x - bed.w / 2
+  Draw.rect(left, bed.y - 12, bed.w, 24, "#fcf8eb", {rx: 12, stroke: bed.edge, "stroke-width": 0.85})
+  Draw.circle(left + 13, bed.y, 8, bed.edge)
+  Draw.text(left + 13, bed.y + 3.2, str(i + 1), 9.5, "#ffffff", {"text-anchor": "middle", "font-weight": "bold"})
+  Draw.text(left + 26, bed.y + 4.1, bed.name, 12, ink, {"font-weight": "bold"})
+}
+
+Draw.line(336, 578, 336, 586, ink, {"stroke-width": 2})
+Draw.line(362, 578, 362, 586, ink, {"stroke-width": 2})
+Draw.polygon("344,593 354,593 349,587", ink)
+Draw.text(349, 608, "SOUTH GATE", 10, ink, {"text-anchor": "middle", "letter-spacing": "1.8px", "font-weight": "bold"})
+
+Draw.text(659, 157, "N", 11, ink, {"text-anchor": "middle", "font-weight": "bold"})
+Draw.circle(659, 181, 15, "none", {stroke: hair})
+Draw.polygon("659,163 665,190 659,185 653,190", ink)
+Draw.polygon("659,165 659,185 653,190", "#9aa98b")
+
+Draw.text(39, 582, "0", 9, muted)
+Draw.text(74, 582, "25", 9, muted, {"text-anchor": "middle"})
+Draw.text(109, 582, "50 m", 9, muted, {"text-anchor": "end"})
+Draw.rect(40, 588, 34, 4, ink)
+Draw.rect(74, 588, 35, 4, paper, {stroke: ink, "stroke-width": 0.8})
+
+Draw.text(728, 162, "Planting beds", 25, ink, {class: "display"})
+for i = 0 to len(beds) {
+  let bed = beds[i]
+  let y = 194 + i * 39
+  Draw.circle(740, y, 11, bed.fill, {stroke: bed.edge, "stroke-width": 0.9})
+  Draw.text(740, y + 3.7, str(i + 1), 11, ink, {"text-anchor": "middle", "font-weight": "bold"})
+  Draw.text(759, y - 1, bed.name, 14, ink, {"font-weight": "bold"})
+  Draw.text(759, y + 14, bed.subtitle, 11, muted)
+}
+Draw.line(728, 426, 924, 426, hair)
+Draw.text(728, 457, "Paths", 23, ink, {class: "display"})
+Draw.line(730, 480, 755, 480, edging, {"stroke-width": 10, "stroke-linecap": "round"})
+Draw.line(730, 480, 755, 480, walk, {"stroke-width": 8, "stroke-linecap": "round"})
+Draw.text(769, 484, "Garden Loop", 12, ink)
+Draw.line(730, 503, 755, 503, edging, {"stroke-width": 6, "stroke-linecap": "round"})
+Draw.line(730, 503, 755, 503, walk, {"stroke-width": 4, "stroke-linecap": "round"})
+Draw.text(769, 507, "Connecting walks", 12, ink)
+
+Draw.path("M 755 594 C 799 586 843 566 891 536 M 789 585 Q 795 566 805 556 M 816 575 Q 834 579 851 574 M 837 565 Q 843 549 855 540 M 863 553 Q 882 555 906 544", "none", {stroke: "#758b71", "stroke-width": 1.2})
+Draw.path("M 789 584 Q 785 563 807 551 Q 815 571 789 584 Z M 815 576 Q 840 565 856 573 Q 839 589 815 576 Z M 837 565 Q 835 545 859 534 Q 861 553 837 565 Z M 862 553 Q 885 537 912 543 Q 892 560 862 553 Z M 873 547 Q 872 531 897 529 Q 893 542 873 547 Z", "#c9d2b6", {stroke: "#829477", "stroke-width": 0.9})
+Draw.path("M 790 583 L 804 556 M 818 576 L 850 574 M 839 563 L 855 539 M 866 552 L 905 545 M 875 546 L 893 532", "none", {stroke: "#8d9e7c", "stroke-width": 0.8})
+
+Draw.save_svg("docs/garden.svg", 960, 640)

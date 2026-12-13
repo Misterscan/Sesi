@@ -1,11 +1,13 @@
 import type { createBrowserUi } from './browser-ui';
 import { createNumericHelpers } from './numeric-helpers';
 import { readGeminiLayeredSvg, resolveGeminiImageOptions } from './image-options';
+import { createClaudeProvider } from './claude-provider';
 
 /** Helpers embedded beside directly emitted JavaScript. This code uses browser APIs only. */
 export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: string; baseUrl?: string } = {},
   uiFactory?: typeof createBrowserUi, numericFactory = createNumericHelpers,
-  imageOptionsFactory = resolveGeminiImageOptions, readLayeredSvg = readGeminiLayeredSvg): Record<string, any> {
+  imageOptionsFactory = resolveGeminiImageOptions, readLayeredSvg = readGeminiLayeredSvg,
+  claudeFactory = createClaudeProvider): Record<string, any> {
   function resolveThinking(model: string, value: unknown): {
     reasoning?: { effort: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' };
     thinkingConfig?: { thinkingLevel?: string; thinkingBudget?: number };
@@ -569,12 +571,43 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
     const settings = config && typeof config === 'object' ? config : {};
     const paths = mediaPaths(settings, images);
     const isOpenAI = /^gpt-/i.test(model);
+    const isClaude = /^claude-/i.test(model);
     const rawVideos = pick(settings, 'videos', 'video');
     if (operation !== 'video' && rawVideos !== undefined && rawVideos !== null
-      && (!Array.isArray(rawVideos) || rawVideos.length > 0) && (isOpenAI || /^local(?::|$)/i.test(model))) {
+      && (!Array.isArray(rawVideos) || rawVideos.length > 0) && (isOpenAI || isClaude || /^local(?::|$)/i.test(model))) {
       throw new Error('Video input is not supported for model "' + model + '". Use a Gemini model that supports video input, or extract frames and pass them through images.');
     }
-    const key = apiKey(isOpenAI ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY');
+    const key = apiKey(isOpenAI ? 'OPENAI_API_KEY' : isClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY');
+    if (isClaude) {
+      if (operation !== 'model') throw new Error('Claude supports model() calls, not image or video generation.');
+      const provider = claudeFactory();
+      const content: any[] = [];
+      for (const path of paths) {
+        if (/^https?:\/\/|^data:/i.test(path)) content.push(provider.image(path));
+        else { const input = await mediaInput(path); content.push(provider.image('', input.mimeType, input.data)); }
+      }
+      const stream = pick(settings, 'stream', 'streaming', 'onChunk', 'on_chunk');
+      const body = provider.buildRequest({ model, prompt: promptText,
+        systemPrompt: pick(settings, 'system', 'system_prompt', 'systemPrompt'),
+        maxTokens: pick(settings, 'max_tokens', 'maxTokens', 'maxT'),
+        temperature: pick(settings, 'temperature', 'temp'), topP: pick(settings, 'top_p', 'topP'),
+        topK: pick(settings, 'top_k', 'topK'), thinkingLevel: pick(settings, 'thinkingLevel', 'thinking', 'effort', 'reasoning'),
+        tools: pick(settings, 'tools'), search: pick(settings, 'search', 'grounding'),
+        responseSchema: pick(settings, 'responseSchema', 'response_schema', '__structured_schema'),
+        audio: pick(settings, 'audio', 'audio_path', 'audioPath'), stream,
+      }, content);
+      const message = await provider.send(key, body, async text => {
+        if (typeof stream === 'function') await stream(text);
+        else if (stream === true) await builtins.show(text);
+      }, false, true, browserValue('ANTHROPIC_WORKSPACE_ID') ?? undefined);
+      const result = provider.parseResponse(message);
+      const usage = result.usage;
+      return pick(settings, 'response') === 'full' ? { text: result.text, model,
+        finish_reason: result.finishReason, cached: false, input_tokens: usage?.inputTokens ?? null,
+        output_tokens: usage?.outputTokens ?? null, thinking_tokens: usage?.thinkingTokens ?? null,
+        billable_output_tokens: usage ? usage.outputTokens + (usage.thinkingTokens ?? 0) : null,
+        total_tokens: usage ? usage.inputTokens + usage.outputTokens + (usage.thinkingTokens ?? 0) : null } : result.text;
+    }
     const imageGeneration = operation === 'image' || (operation === 'model' && (model.includes('image') || model.includes('nano')));
     const aspectRatio = pick(settings, 'ratio', 'imgRatio', 'imageRatio', 'aspectRatio');
     const imageSize = pick(settings, 'size', 'imgSize', 'imageSize');
