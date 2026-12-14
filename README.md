@@ -81,7 +81,7 @@ npm install -g .  # Unlock the `sesi` command locally
 
 **Sesi 1.8.5 introduced breaking changes to output statements, namespace imports, and JSON imports.** Existing scripts that still use `print`, `allow "..." in with Name`, or `std/json` need migration when upgrading to 1.8.5 or later. Scripts already using the current syntax do not need migration.
 
-Update to **Sesi 1.9.3-beta or later** before running the migration script; its compact JSON conversion uses `to_json_str()`. Download or copy [migrate.sesi](./migrate.sesi) into your workspace, open a terminal in that workspace, and run:
+Update to **Sesi 1.9.2 or later** before running the migration script; its compact JSON conversion uses `to_json_str()`. Download or copy [migrate.sesi](./migrate.sesi) into your workspace, open a terminal in that workspace, and run:
 
 ```bash
 # Preview the changes
