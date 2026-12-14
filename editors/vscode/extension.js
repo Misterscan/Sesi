@@ -29,7 +29,7 @@ const SESI_DRAW_FUNCTION_SIGNATURES = [
     'pixel(x, y, color)', 'pixel_grid(grid, palette, scale?, x?, y?)',
     'pixel_rect(x, y, w, h, color, filled?)', 'pixel_circle(cx, cy, r, color, filled?)',
     'pixel_line(x1, y1, x2, y2, color)', 'pixel_ellipse(cx, cy, rx, ry, color, filled?)',
-    'pixel_polygon(points, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
+    'pixel_polygon(points, color, filled?)', 'pixel_path(d, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
     'pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled?)',
     'pixel_ring(cx, cy, radius, thickness, color)', 'pixel_arc(cx, cy, radius, startAngle, endAngle, color)',
     'pixel_bezier(x1, y1, cx, cy, x2, y2, color)', 'pixel_text(x, y, text, color, scale?, font?)',
