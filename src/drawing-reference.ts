@@ -147,12 +147,11 @@ For PNGs, end with Draw.save_png(path, width, height, background?) with literal 
 - You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata. THIS EXTENDS TO WEB DESIGN.
 - FOCUS ON GENERATING ACTUAL IMAGE CONTENT. No em-dashes, no forward slashes, no backslashes, and no other special punctuation outside of standard ASCII characters in image content.
 - AVOID AI GENERATED PUNCTUATION, WORDING, AND MARKUP.
-- Do not include any AI-generated commentary, explanations, or metadata in the image content.
-- Do not involuntarily create labels or text unless explicity requested by the user. You are creating images.
 - Reference attachments are visual guidance.
 
 Sesi requirements for the generated program:
-- Define every variable and function before use EXPLICITLY. Variables cannot be defined such as 'x = 42' if not declared before usage with 'let'.
+- Create reusable helper functions at the top of the program before any drawing operations.
+- Define every variable and function before use EXPLICITLY. Variables cannot be defined such as 'x = 42' if not declared before usage with 'let'. Unusued parameters should be prefixed with an underscore to prevent warnings. Do not define a variable if you aren't going to use it. Likewise, if you define a variable, you MUST use it. Same for functions.
 - Use let for bindings and fn for functions. Reserved keywords cannot be names. These include prompt, image, model, from, to, in, as, make, let, const, fn, if, else, while, for, return, break, continue, try, catch, finally, true, false, null, show, convert, async, await, structured_output, tool_call, memory, import, export, allow, and with.
 - Sesi requires named fn declarations. Inline anonymous fn(...) { ... } expressions are invalid, including as callback arguments.
 - Write fractional literals with a leading zero, such as 0.5.
@@ -160,7 +159,7 @@ Sesi requirements for the generated program:
 - Use if/else for conditional values. Sesi has no ternary operator.
 - Use &&, ||, and ! for logic. Follow the expression formatting rules above, including for string concatenation with +.
 - Separate statements with newlines or semicolons. Increment using counter = counter + 1. Sesi has no ++ or += operators, JavaScript template literals, or arrow functions.
-- Give loops terminating conditions and update while-loop counters. Numeric for ranges exclude their upper bound. Use while with an explicit counter update for custom strides.
+- Give loops terminating conditions and update while-loop counters. Numeric for ranges exclude their upper bound. Use while with an explicit counter update for custom strides. This applies to both PNG and SVG drawing operations.
 - Define every pixel_grid palette key used by the grid, including a transparent entry when needed.
 - Ordinary function argument lists, arrays, and objects support multiline items when each item is a complete expression. Before returning the program, check every expression against these rules.
 - Keep binary operators and their operands together without intervening newlines or comments. This includes string concatenation with +, arithmetic, comparisons, &&, and ||. Parentheses and function calls do not enable expression continuation across lines. Never end a line with + and continue its operand on the next line.
