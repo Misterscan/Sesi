@@ -29,7 +29,7 @@ const SESI_DRAW_FUNCTION_SIGNATURES = [
     'pixel(x, y, color)', 'pixel_grid(grid, palette, scale?, x?, y?)',
     'pixel_rect(x, y, w, h, color, filled?)', 'pixel_circle(cx, cy, r, color, filled?)',
     'pixel_line(x1, y1, x2, y2, color)', 'pixel_ellipse(cx, cy, rx, ry, color, filled?)',
-    'pixel_polygon(points, color, filled?)', 'pixel_path(d, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
+    'pixel_polygon(points, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
     'pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled?)',
     'pixel_ring(cx, cy, radius, thickness, color)', 'pixel_arc(cx, cy, radius, startAngle, endAngle, color)',
     'pixel_bezier(x1, y1, cx, cy, x2, y2, color)', 'pixel_text(x, y, text, color, scale?, font?)',
@@ -3147,7 +3147,7 @@ function activate(context) {
         'canvas.draw_path': {
             signature: 'canvas.draw_path(path, options = {})',
             source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw a reusable path with fill, stroke, cap, join, dash, and winding settings.',
+            description: 'Draw SVG geometry with fill, stroke, cap, join, dash, and winding settings.',
             example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nscene.draw_path(Draw.rounded_rect_path(0, 0, 16, 16, 3), {fill: "red"})'
         },
         'canvas.draw_text_layout': {
@@ -3419,12 +3419,6 @@ function activate(context) {
             source: 'Drawing Standard Library (std/draw)',
             description: 'Draws a raster polygon in the pixel buffer.',
             example: 'allow "std/draw" in as Draw\nDraw.pixel_polygon([[0,0],[10,0],[5,10]], "#ff00ff")'
-        },
-        'pixel_path': {
-            signature: 'pixel_path(d, color, filled = true)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Rasterizes SVG-style path commands into the pixel buffer. Supports lines, curves, arcs, and multiple subpaths.',
-            example: 'allow "std/draw" in as Draw\nDraw.pixel_path("M 2 14 Q 8 2 14 14 Z", "#ff00ff")'
         },
         'pixel_triangle': {
             signature: 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled = true)',

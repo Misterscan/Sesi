@@ -51,19 +51,7 @@ const drawUsage: Record<string, string> = {
   project_camera: 'Perspective projection with +Z forward and +Y up. Returns [screen_x, screen_y, z], or null at or behind max(near, 0.000001).',
   supersample_rgb: 'Call a synchronous Sesi function sample(x, y) returning [r, g, b] at four quarter-pixel offsets. Returns their average as CSS rgb.',
   supersample_rgba: 'Sample straight-alpha [r, g, b, a] four times. Average premultiplied samples before returning straight-alpha RGBA with alpha from 0 to 1.',
-  measure_text: 'Measure the shaped advance, ink_bounds, ascent, and descent in pixels. Bundled fonts: sans and mono.',
-  layout_text: 'Shape a string or [{text, fill}] spans into a reusable pixel-sized layout. Use width, wrap, align_x, font, and line_height. Results include line baselines, advances, and ink bounds.',
-  text_box: 'Draw laid-out text into the module-level raster buffer. Options include font_px, wrap, align_x, align_y, fill, and overflow.',
-  canvas: 'Create an independent scene for both SVG and PNG. Optional background paint. Keep the exported canvas in a top-level let.',
-  load_image: 'Decode a supplied local PNG into an image with width and height. Reuse it with canvas.img.',
-  surface: 'Create an independent raster with packed straight-alpha RGBA bytes. Place it into a canvas with canvas.img.',
-  begin_path: 'Create a reusable DrawPath with chainable move_to, line_to, cubic_to, and close.',
-  rounded_rect_path: 'Create a rounded rectangle DrawPath. Radius is clamped to half the shorter side.',
-  polyline_path: 'Create a DrawPath from [[x, y], ...]. Pass true to close it.',
-  fit_rect: 'Calculate an aligned destination rectangle {x, y, w, h} with FIT_CONTAIN or FIT_COVER.',
-  inset_rect: 'Inset a rectangle by a number or {top, right, bottom, left}.',
   parse_color: 'Convert a raster color string into [r, g, b, a] with RGB in 0–255 and alpha in 0–1.',
-  linear_gradient: 'Create a paint from user-space endpoints and ordered {offset, color} stops at offsets from 0 to 1.',
   clear: 'Clear the raster buffer, SVG elements, and SVG definitions.',
   circle: 'Add an SVG circle. Coordinates denote its center.',
   rect: 'Add an SVG rectangle. Coordinates denote its top-left.',
@@ -121,7 +109,7 @@ function describeLibrary(namespace: 'Draw' | 'Math', library: ReadonlyMap<string
   const explanations = namespace === 'Draw' ? drawUsage : mathUsage;
   return Array.from(library, ([name, value]) => {
     const qualified = `${namespace}.${name}`;
-    if (typeof value === 'number' || typeof value === 'string') return `- ${qualified} = ${JSON.stringify(value)}`;
+    if (typeof value === 'number') return `- ${qualified} = ${value}`;
     if (typeof value !== 'object' || value === null || !('type' in value) || value.type !== 'function') {
       return `- ${qualified}`;
     }
@@ -143,59 +131,43 @@ Return only the complete Sesi code, without backticks, code blocks, or extra tex
 allow "std/draw" in as Draw
 allow "std/math" in as Math
 
-Use these two modules, local functions, and these global helpers: ${Array.from(drawingHelpers).join(', ')}.
-The program creates one image. Prefer Draw.canvas for reusable paths, gradients, measured text, placed images, and scenes that need clipping or transforms. Use let scene = Draw.canvas(width, height, options?) at top level with positive integer literals for both dimensions. End with scene.save_png("drawing.png") or scene.save_svg("drawing.svg") on that same binding. Keep it bound to the original canvas. For module-level raster or SVG drawing, end with Draw.save_png(path, width, height, background?) or Draw.save_svg(path, width, height) with literal dimensions. Include exactly one final file export. Use a literal filename with the matching extension. Preserve an explicitly requested path exactly and escape backslashes in Sesi string literals. Canvas options override the brief. The fallback is a 1024 by 1024 PNG named drawing.png, or drawing.svg when SVG is requested.
-
-Load PNG files only from local paths supplied by the user, including paths listed in this prompt. Reference attachments without a local PNG path are visual guidance. Use bundled sans and mono fonts unless the user supplies a local font file.
-
-Sesi expression formatting:
-Keep binary operators and their operands together without intervening newlines or comments. This includes string concatenation with +, arithmetic, comparisons, &&, and ||. Parentheses and function calls do not enable expression continuation across lines. Never end a line with + and continue its operand on the next line.
-For example, jsut write everything on one line. No need for readability:
-Draw.raw("<defs>...</defs>")
-If you MUST, use separate complete assignment statements instead:
-let fragment = "<defs>"
-fragment = fragment + "</defs>"
-Draw.raw(fragment)
-Ordinary function argument lists, arrays, and objects support multiline items when each item is a complete expression. Before returning the program, check every expression against these rules.
+Draw.clear()
 
 ${readLanguageReference()}
 
 Complete std/draw API:
 ${describeLibrary('Draw', draw)}
 
-Canvas methods:
-- scene.draw_path(path, options?) paints a path with fill, stroke, stroke_width, line_cap, line_join, dash, dash_offset, and fill_rule. Use Draw.NO_PAINT for a stroke-only path.
-- scene.draw_text_layout(layout, x, y, options?) draws a layout. Use anchor: Draw.TEXT_ANCHOR_BASELINE for a baseline origin, or omit anchor for top.
-- scene.img(source, x, y, options?) places a loaded PNG or a Draw surface. Use source: {x, y, w, h} for a crop, width and height for destination size, and filter: Draw.FILTER_NEAREST or Draw.FILTER_BILINEAR.
-- scene.with_state(options, callback) passes a scoped canvas as the callback argument. Draw through that argument. Options include transform: [a, b, c, d, e, f], clip as a rectangle or path, fill_rule, and opacity. Declare a named callback before the call and pass its name without parentheses. A nested named declaration can capture the surrounding coordinates.
-- scene.encode_png(options?) returns PNG bytes in memory. The final scene.save_png(path) or scene.save_svg(path) writes the file.
-
-Example with a named callback:
-fn paint_layer(scoped) {
-  scoped.draw_path(Draw.rounded_rect_path(4, 4, 20, 12, 2), {fill: "#315983"})
-}
-scene.with_state({opacity: 0.5}, paint_layer)
-
-Surface methods:
-- surface.write_pixels(x, y, w, h, rgba_bytes), surface.read_pixels(x, y, w, h), and surface.get_pixel(x, y) use straight-alpha RGBA bytes from 0 to 255 in row-major order.
-- surface.blit(source, x, y, options?) composites a loaded image or another surface. Options include source_rect and mode: Draw.SOURCE_OVER or Draw.REPLACE.
-
 Complete std/math API. Trigonometric functions use radians. min, max, and hypot are variadic:
 ${describeLibrary('Math', math)}
 
-Sesi requirements for the generated program:
+Use these two modules, local functions, and these global helpers: ${Array.from(drawingHelpers).join(', ')}.
+The program creates one image.
+For PNGs, end with Draw.save_png(path, width, height, background?) with literal dimensions. For text, use pixel_text or create custom typography relating to the users' request. Include exactly one final file export. Use a literal filename with the matching extension. Preserve an explicitly requested path exactly and escape backslashes in Sesi string literals. Canvas options override the brief.
 - You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata. THIS EXTENDS TO WEB DESIGN.
 - FOCUS ON GENERATING ACTUAL IMAGE CONTENT. No em-dashes, no forward slashes, no backslashes, and no other special punctuation outside of standard ASCII characters in image content.
 - AVOID AI GENERATED PUNCTUATION, WORDING, AND MARKUP.
+- Do not include any AI-generated commentary, explanations, or metadata in the image content.
+- Do not involuntarily create labels or text unless explicity requested by the user. You are creating images.
+- Reference attachments are visual guidance.
+
+Sesi requirements for the generated program:
 - Define every variable and function before use EXPLICITLY. Variables cannot be defined such as 'x = 42' if not declared before usage with 'let'.
 - Use let for bindings and fn for functions. Reserved keywords cannot be names. These include prompt, image, model, from, to, in, as, make, let, const, fn, if, else, while, for, return, break, continue, try, catch, finally, true, false, null, show, convert, async, await, structured_output, tool_call, memory, import, export, allow, and with.
-- Sesi requires named fn declarations. Inline anonymous fn(...) { ... } expressions are invalid, including as callback arguments. Pass the name of an already declared function to with_state, supersample_rgb, supersample_rgba, and other callback-taking APIs.
-- Write complete drawing calls on defined receivers. A standalone member reference such as scene.draw_path draws nothing. Use scene.draw_path(path, options) for a drawing action and remove unfinished statements.
+- Sesi requires named fn declarations. Inline anonymous fn(...) { ... } expressions are invalid, including as callback arguments.
 - Write fractional literals with a leading zero, such as 0.5.
-- Use integers for canvas and surface dimensions and for surface pixel coordinates. Canvas path and text coordinates support fractions. For computed paint opacity, round to a byte with Math.round(Math.clamp(a) * 255), then pass the byte divided by 255 to Draw.rgba. Skip zero-alpha marks. This keeps tiny values from becoming unsupported scientific-notation color strings.
+- Use integers for dimensions and for pixel coordinates. For computed paint opacity, round to a byte with Math.round(Math.clamp(a) * 255), then pass the byte divided by 255 to Draw.rgba. Skip zero-alpha marks. This keeps tiny values from becoming unsupported scientific-notation color strings.
 - Use if/else for conditional values. Sesi has no ternary operator.
 - Use &&, ||, and ! for logic. Follow the expression formatting rules above, including for string concatenation with +.
 - Separate statements with newlines or semicolons. Increment using counter = counter + 1. Sesi has no ++ or += operators, JavaScript template literals, or arrow functions.
 - Give loops terminating conditions and update while-loop counters. Numeric for ranges exclude their upper bound. Use while with an explicit counter update for custom strides.
-- Define every pixel_grid palette key used by the grid, including a transparent entry when needed.`;
+- Define every pixel_grid palette key used by the grid, including a transparent entry when needed.
+- Ordinary function argument lists, arrays, and objects support multiline items when each item is a complete expression. Before returning the program, check every expression against these rules.
+- Keep binary operators and their operands together without intervening newlines or comments. This includes string concatenation with +, arithmetic, comparisons, &&, and ||. Parentheses and function calls do not enable expression continuation across lines. Never end a line with + and continue its operand on the next line.
+For example, just write everything on one line:
+Draw.raw("<defs>...</defs>")
+If you MUST, use separate complete assignment statements instead:
+let fragment = "<defs>"
+fragment = fragment + "</defs>"
+Draw.raw(fragment)`;
 }

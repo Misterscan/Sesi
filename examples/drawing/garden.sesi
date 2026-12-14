@@ -1,616 +1,590 @@
 allow "std/draw" in as Draw
 allow "std/math" in as Math
 
-fn rnd_range(seed, lo, hi) {
-  let u = Math.hash(seed, 913)
-  return lo + u * (hi - lo)
+Draw.clear()
+
+let width = 1200
+let height = 675
+let seed = 173
+let tau = 6.28318530718
+
+// Repeatable variation for the painted marks.
+fn rnd() -> num {
+  seed = seed + 1
+  return Math.hash(seed, 527)
 }
 
-fn cblend(c1, c2, t) {
-  return Draw.blend(c1, c2, Math.clamp(t, 0, 1))
+// A pigment mixed between shadow and light.
+fn tint(dark, light, weight) -> str {
+  let q = Math.clamp(weight)
+  let v = Math.mix(dark, light, q)
+  return Draw.rgb(v[0], v[1], v[2])
 }
 
-fn draw_rot_ellipse(cx, cy, rx, ry, ang, col) {
-  let pts = []
-  let steps = 10
-  let ca = Math.cos(ang)
-  let sa = Math.sin(ang)
-  for i = 0 to steps {
-    let th = i * 2 * Math.PI / steps
-    let lx = rx * Math.cos(th)
-    let ly = ry * Math.sin(th)
-    let px = cx + lx * ca - ly * sa
-    let py = cy + lx * sa + ly * ca
-    push(pts, [px, py])
-  }
-  Draw.pixel_polygon(pts, col, true)
+// Integer coordinates for the raster brushes.
+fn pt(x, y) {
+  return [Math.round(x), Math.round(y)]
 }
 
-fn leaf_mound(cx, cy, count, sx, sy, rx, ry, c_dark, c_mid, c_light, seed) {
+fn dot(x, y, size, color) {
+  Draw.pixel_circle(Math.round(x), Math.round(y), Math.max(1, Math.round(size)), color, true)
+}
+
+fn oval(x, y, rx, ry, color) {
+  Draw.pixel_ellipse(Math.round(x), Math.round(y), Math.max(1, Math.round(rx)), Math.max(1, Math.round(ry)), color, true)
+}
+
+fn ink(ax, ay, bx, by, color) {
+  Draw.pixel_line(Math.round(ax), Math.round(ay), Math.round(bx), Math.round(by), color)
+}
+
+fn curve(ax, ay, cx, cy, bx, by, color) {
+  Draw.pixel_bezier(Math.round(ax), Math.round(ay), Math.round(cx), Math.round(cy), Math.round(bx), Math.round(by), color)
+}
+
+// A tapered brush dab, used for individual leaves and petals.
+fn blade(x, y, a, reach, breadth, color) {
+  let ux = Math.cos(a)
+  let uy = Math.sin(a)
+  let sx = 0 - uy * breadth
+  let sy = ux * breadth
+  Draw.pixel_polygon([pt(x, y), pt(x + ux * reach * 0.32 + sx * 0.76, y + uy * reach * 0.32 + sy * 0.76), pt(x + ux * reach * 0.65 + sx * 0.61, y + uy * reach * 0.65 + sy * 0.61), pt(x + ux * reach, y + uy * reach), pt(x + ux * reach * 0.71 - sx * 0.51, y + uy * reach * 0.71 - sy * 0.51), pt(x + ux * reach * 0.35 - sx, y + uy * reach * 0.35 - sy)], color, true)
+}
+
+let forest = [18, 40, 29]
+let moss = [139, 151, 72]
+let deep = [17, 39, 26]
+let leaf = [112, 142, 66]
+let goldleaf = [176, 181, 87]
+
+// Lay a warm veil of light behind the woodland.
+for y = 0 to 304 {
+  let k = y / 304
+  let sky = tint([239, 227, 180], [141, 158, 114], k)
+  Draw.pixel_rect(0, y, width, 1, sky, true)
+}
+for i = 0 to 600 {
+  let x = rnd() * 1200
+  let y = rnd() * 268
+  let sx = Math.gauss((x - 101) / 282)
+  let t = Math.clamp(0.13 + sx * 0.6 + rnd() * 0.28)
+  oval(x, y, 12 + rnd() * 43, 6 + rnd() * 32, tint([75, 107, 86], [243, 229, 174], t))
+}
+
+// Layer foliage in a loose, uneven crown with lit outer leaves.
+fn crown(cx, cy, rx, ry, count, low, high, size) {
   for i = 0 to count {
-    let s1 = seed * 131 + i * 17
-    let a = rnd_range(s1 + 1, 0, 2 * Math.PI)
-    let rad = Math.sqrt(rnd_range(s1 + 2, 0, 1))
-    let lx = cx + Math.cos(a) * rad * sx
-    let ly = cy + Math.sin(a) * rad * sy
-    let shade = 0.5 - (ly - cy) / (sy * 2.2) - (lx - cx) / (sx * 4.0) + rnd_range(s1 + 3, -0.18, 0.18)
-    let col = c_mid
-    if shade < 0.36 {
-      col = cblend(c_dark, c_mid, shade / 0.36)
+    let a = rnd() * tau
+    let rr = Math.sqrt(rnd())
+    let edge = 0.89 + 0.09 * Math.sin(a * 5 + cx) + 0.08 * Math.cos(a * 9)
+    let x = cx + Math.cos(a) * rx * rr * edge
+    let y = cy + Math.sin(a) * ry * rr * edge
+    let n = Draw.noise(x / 42, y / 30, 31)
+    let t = Math.clamp(n * 0.7 + rnd() * 0.41 - (y - cy) / (ry + 1) * 0.24 - (x - cx) / (rx + 1) * 0.12)
+    let s = size * (0.29 + rnd() * 0.94)
+    if s < 3.4 {
+      oval(x, y, s * 1.4, s * 0.8, tint(low, high, t))
     } else {
-      col = cblend(c_mid, c_light, (shade - 0.36) / 0.64)
-    }
-    let ang = rnd_range(s1 + 4, -1.2, 1.2)
-    let sc = rnd_range(s1 + 5, 0.72, 1.28)
-    draw_rot_ellipse(lx, ly, rx * sc, ry * sc, ang, col)
-  }
-}
-
-fn draw_sky_and_mist() {
-  for row = 0 to 145 {
-    let y = row * 2
-    let t = y / 290
-    let col = cblend("#f7f4dc", "#cfe0bf", t)
-    Draw.pixel_rect(0, y, 1280, 2, col, true)
-  }
-  let sun_rings = [
-    [220, 45, 290, "#f9f6dd"],
-    [220, 45, 210, "#fbf8e4"],
-    [220, 45, 130, "#fdfbeb"],
-    [480, 120, 240, "#eef1d4"]
-  ]
-  for i = 0 to len(sun_rings) {
-    let sr = sun_rings[i]
-    Draw.pixel_circle(sr[0], sr[1], sr[2], sr[3], true)
-  }
-  for i = 0 to 36 {
-    let x = i * 38 - 20
-    let h = rnd_range(i + 400, 35, 85)
-    let col = cblend("#d9e3c6", "#c2d2b0", rnd_range(i + 450, 0, 1))
-    Draw.pixel_ellipse(x, 225, 65, h, col, true)
-  }
-}
-
-fn draw_distant_trees_and_vista() {
-  for i = 0 to 14 {
-    let tx = 610 + i * 32 + rnd_range(i + 50, -10, 10)
-    let th = rnd_range(i + 60, 130, 230)
-    let tw = rnd_range(i + 70, 28, 50)
-    let col = cblend("#5a7152", "#8ba078", rnd_range(i + 80, 0.15, 0.85))
-    Draw.pixel_triangle(tx - tw, 245, tx, 245 - th, tx + tw, 245, col, true)
-    Draw.pixel_ellipse(tx, 210 - th * 0.35, tw * 0.9, th * 0.4, cblend(col, "#9eb388", 0.35), true)
-  }
-  Draw.pixel_rect(415, 245, 195, 135, "#9cb870", true)
-  for i = 0 to 30 {
-    let gy = 255 + i * 4
-    let col = cblend("#b6cb85", "#7ea154", i / 30)
-    Draw.pixel_rect(420, gy, 185, 4, col, true)
-  }
-  leaf_mound(495, 272, 22, 28, 16, 8, 6, "#46633c", "#6a8853", "#8aa96d", 99)
-  leaf_mound(455, 298, 18, 35, 14, 7, 5, "#5c7a49", "#7c9b60", "#a3be78", 105)
-  for i = 0 to 26 {
-    let fx = rnd_range(i + 800, 430, 585)
-    let fy = rnd_range(i + 830, 275, 345)
-    let fcol = "#d8c4e8"
-    if i % 3 == 0 {
-      fcol = "#f2cdd6"
-    }
-    Draw.pixel_circle(fx, fy, 2, fcol, true)
-  }
-}
-
-fn draw_willow_canopy() {
-  leaf_mound(240, 35, 95, 270, 105, 28, 18, "#6f8a3d", "#94ad50", "#c2d46e", 11)
-  leaf_mound(435, 55, 70, 175, 85, 24, 16, "#627d37", "#87a148", "#b4c964", 22)
-  let strands = 88
-  for i = 0 to strands {
-    let sx = 15 + i * 6.8 + rnd_range(i + 300, -3, 3)
-    let top_y = rnd_range(i + 310, 0, 55)
-    let bot_y = rnd_range(i + 320, 125, 245)
-    if sx > 440 {
-      bot_y = bot_y - (sx - 440) * 0.45
-    }
-    let bend = rnd_range(i + 330, -14, 10)
-    let base_col = cblend("#6b873b", "#bfd16b", rnd_range(i + 340, 0.1, 0.95))
-    Draw.pixel_bezier(sx, top_y, sx + bend, (top_y + bot_y) * 0.5, sx + bend * 0.5, bot_y, base_col)
-    let segs = 9
-    for s = 0 to segs {
-      let t = s / segs
-      let py = top_y + (bot_y - top_y) * t
-      let px = sx + bend * Math.sin(t * Math.PI) * 0.6 + rnd_range(i * 19 + s, -4, 4)
-      let lcol = cblend("#799441", "#cadb75", rnd_range(i * 23 + s, 0.15, 0.95))
-      if t > 0.7 {
-        lcol = cblend(lcol, "#e2ebb2", 0.3)
-      }
-      draw_rot_ellipse(px, py, 3, 9, rnd_range(i * 31 + s, -0.35, 0.35), lcol)
+      blade(x, y, rnd() * tau, s * 2.7, s * 0.76, tint(low, high, t))
     }
   }
-  Draw.pixel_polygon([[295, 115], [312, 115], [304, 210], [288, 210]], "#595443", true)
-  Draw.pixel_polygon([[305, 130], [345, 75], [352, 82], [312, 140]], "#635c49", true)
-  Draw.pixel_polygon([[298, 120], [250, 60], [258, 54], [306, 115]], "#635c49", true)
 }
 
-fn draw_hedge_and_shrubs() {
-  Draw.pixel_rect(0, 218, 435, 108, "#253b1e", true)
-  Draw.pixel_rect(590, 208, 690, 122, "#22381c", true)
-  Draw.pixel_rect(0, 278, 435, 55, "#172713", true)
-  Draw.pixel_rect(590, 275, 690, 60, "#162612", true)
-  for i = 0 to 190 {
-    let hx = rnd_range(i + 1000, 0, 1280)
-    if hx < 435 || hx > 588 {
-      let hy = rnd_range(i + 1050, 212, 310)
-      let t = 1 - (hy - 212) / 100
-      let col = cblend("#1b2e16", "#4f7235", t * 0.8 + rnd_range(i + 1100, 0, 0.25))
-      draw_rot_ellipse(hx, hy, rnd_range(i + 1150, 10, 22), rnd_range(i + 1160, 7, 14), rnd_range(i + 1170, -0.5, 0.5), col)
+crown(647, 98, 370, 166, 2900, [36, 66, 55], [127, 151, 105], 8)
+crown(930, 125, 345, 165, 2600, [25, 50, 44], [104, 139, 98], 8)
+crown(175, 141, 280, 133, 1750, [58, 86, 57], [196, 196, 108], 7)
+crown(346, 85, 168, 162, 1300, [45, 69, 47], [154, 166, 91], 7)
+
+Draw.pixel_path("M274 254 C285 193 301 156 294 115 C290 83 273 55 267 10 L279 0 C285 57 305 75 312 114 C331 83 356 65 356 18 L369 0 L372 5 C377 65 347 100 321 128 C321 160 301 227 301 255 Z", "#4f5137")
+Draw.pixel_path("M295 181 C299 143 310 125 305 108 C303 73 279 59 278 19 C284 70 314 81 314 124 C327 96 354 80 366 37 C366 71 346 100 321 129 C318 146 310 173 303 196 Z", "#777349")
+crown(245, -4, 221, 85, 1500, [57, 82, 47], [183, 187, 101], 7)
+crown(408, 23, 179, 104, 1420, [57, 82, 49], [183, 190, 114], 6)
+
+// Fine hanging sprays catch the backlight.
+for i = 0 to 390 {
+  let x = rnd() * 493
+  let y = 17 + rnd() * 80
+  let run = 18 + rnd() * 119
+  let drift = (rnd() - 0.52) * 40
+  let clr = tint([77, 100, 58], [211, 206, 124], 0.2 + rnd() * 0.7 - x / 1550)
+  curve(x, y, x + drift * 0.18, y + run * 0.53, x + drift, y + run, clr)
+  for j = 0 to 9 {
+    let t = j / 9
+    let px = x + drift * t * t
+    let py = y + run * t
+    blade(px, py, 0.6 + rnd() * 1.9, 3 + rnd() * 6, 1.1, clr)
+  }
+}
+
+// Dark hedge and the pocket of sunlit ground seen through the arbor.
+Draw.pixel_path("M0 238 Q79 223 164 223 Q224 210 285 223 L356 234 Q392 256 448 251 Q500 225 571 226 Q637 212 682 222 L746 216 Q816 203 875 211 Q926 199 976 210 Q1089 198 1200 207 L1200 388 L0 380 Z", "#294226")
+for i = 0 to 7900 {
+  let x = rnd() * 1200
+  let top = 222 + 24 * Math.gauss((x - 412) / 99) - x * 0.014 + Math.sin(x / 29) * 3
+  let y = top + rnd() * 113
+  let t = Math.gauss((y - top) / 48) * (0.41 + 0.45 * Draw.noise(x / 36, y / 26, 8)) + rnd() * 0.23
+  let s = 1 + rnd() * 3.2
+  oval(x, y, s, s * 0.62, tint([13, 35, 25], [124, 146, 61], t))
+}
+Draw.pixel_path("M337 323 C395 303 444 299 516 310 C586 325 600 365 702 378 L789 675 L317 675 L291 372 Z", "#68793b")
+for i = 0 to 5100 {
+  let x = 314 + rnd() * 272
+  let y = 314 + rnd() * 97
+  if y > 312 + 0.0019 * Math.sq(x - 445) {
+    let m = Draw.noise(x / 39, y / 17, 90)
+    let c = tint([50, 77, 32], [177, 179, 91], m * 0.76 + rnd() * 0.3)
+    ink(x, y, x + 1 + rnd() * 7, y - rnd() * 2, c)
+  }
+}
+crown(427, 309, 78, 16, 390, [39, 67, 34], [124, 148, 79], 2.4)
+crown(495, 317, 43, 11, 230, [47, 78, 45], [161, 167, 92], 2.2)
+
+// The foreground tree frames the light rather than blocking it.
+Draw.pixel_path("M1039 315 C1048 283 1046 239 1041 214 C1029 180 1006 148 985 122 C959 92 930 80 900 47 L905 43 C941 70 968 80 995 109 C1013 127 1028 147 1043 170 C1049 145 1042 114 1034 93 C1020 51 999 23 991 0 L1004 0 C1024 29 1043 65 1056 102 C1066 127 1068 148 1067 173 C1090 148 1123 143 1157 112 C1186 87 1194 59 1207 45 L1210 59 C1197 92 1184 117 1165 132 C1127 164 1094 171 1070 204 C1060 235 1078 281 1069 317 Z", "#514631")
+Draw.pixel_path("M1041 316 C1053 279 1050 232 1045 209 C1033 174 1001 134 975 108 C1012 133 1038 163 1054 193 C1062 157 1057 118 1050 99 C1066 134 1068 163 1063 191 C1094 162 1133 153 1162 124 C1137 154 1094 175 1064 209 C1053 237 1064 275 1053 316 Z", "#877553")
+for i = 0 to 290 {
+  let y = 186 + rnd() * 139
+  let x = 1058 + (rnd() - 0.5) * 18 + Math.sin(y * 0.042) * 4
+  ink(x, y, x + (rnd() - 0.5) * 3, y + 2 + rnd() * 14, tint([49, 44, 31], [149, 130, 88], rnd()))
+}
+crown(1048, 8, 216, 116, 2210, [23, 52, 33], [143, 168, 79], 8)
+crown(1171, 85, 186, 71, 1540, [21, 47, 31], [129, 155, 74], 7)
+crown(921, 62, 130, 57, 980, [30, 58, 36], [153, 176, 88], 6)
+crown(1094, 115, 91, 48, 720, [30, 57, 33], [149, 166, 73], 5)
+crown(820, 223, 114, 62, 1380, [22, 49, 29], [138, 151, 65], 5.7)
+
+// Shape the beds, then lay irregular flags down the receding lane.
+Draw.pixel_path("M0 287 Q79 276 155 327 Q231 333 318 312 C358 312 384 337 407 347 Q449 356 470 385 Q503 406 546 435 Q559 475 550 501 Q511 557 464 582 L400 675 L0 675 Z", "#263b24")
+Draw.pixel_path("M1200 287 Q1102 289 1051 323 Q993 325 955 313 Q885 320 832 337 Q775 313 717 322 Q653 322 583 350 Q556 363 528 381 Q695 432 685 511 Q667 579 636 675 L1200 675 Z", "#253c26")
+
+fn axis(y) -> num {
+  let t = (y - 333) / 342
+  return 445 + 173 * Math.sin(t * 2.94) + t * 6
+}
+
+fn verge(y) -> num {
+  let t = Math.clamp((y - 333) / 342)
+  return 15 + 117 * t
+}
+
+let laneLeft = []
+let laneRight = []
+for i = 0 to 38 {
+  let y = 333 + i * 9.3
+  push(laneLeft, pt(axis(y) - verge(y), y))
+  push(laneRight, pt(axis(y) + verge(y), y))
+}
+Draw.pixel_polygon(laneLeft + reverse(laneRight), "#565442", true)
+
+// Shared jittered joints make each course of stones fit the next.
+fn joint(j, row, y) {
+  let u = j / 4
+  let wobble = (Math.rnd(j, row, 91) - 0.5) * 0.15
+  if j == 0 || j == 4 {
+    wobble = (Math.rnd(j, row, 91) - 0.5) * 0.047
+  }
+  return pt(axis(y) + (u * 2 - 1 + wobble) * verge(y), y + (Math.rnd(j, row, 60) - 0.5) * (3 + (y - 333) * 0.044))
+}
+
+let courses = [333, 343, 355, 369, 386, 406, 430, 458, 492, 533, 580, 632, 687]
+for row = 0 to 12 {
+  let ya = courses[row]
+  let yb = courses[row + 1]
+  for j = 0 to 4 {
+    let a = joint(j, row, ya)
+    let b = joint(j + 1, row, ya)
+    let c = joint(j + 1, row + 1, yb)
+    let d = joint(j, row + 1, yb)
+    let ym = (a[1] + b[1] + c[1] + d[1]) / 4
+    let cut = 0.075 + rnd() * 0.12
+    let pigment = 0.28 + rnd() * 0.52 + 0.14 * Math.gauss((ym - 516) / 62)
+    let sand = tint([113, 109, 93], [206, 188, 156], pigment)
+    Draw.pixel_polygon([
+      pt(Math.lerp(a[0], b[0], cut), a[1] + 1),
+      pt(Math.lerp(b[0], a[0], 0.06), b[1] + 1),
+      pt(Math.lerp(b[0], c[0], 0.32) - 1, Math.lerp(b[1], c[1], 0.32)),
+      pt(c[0] - 1, c[1] - 2),
+      pt(Math.lerp(c[0], d[0], 0.61), Math.lerp(c[1], d[1], 0.61) - 2),
+      pt(d[0] + 2, d[1] - 1),
+      pt(Math.lerp(a[0], d[0], 0.27) + 1, Math.lerp(a[1], d[1], 0.27))
+    ], sand, true)
+    ink(Math.lerp(a[0], b[0], cut), a[1] + 1, Math.lerp(b[0], a[0], 0.07), b[1] + 1, tint([143, 134, 112], [223, 204, 168], pigment))
+    let grain = Math.floor((yb - ya) * (16 + (yb - 333) / 16))
+    for k = 0 to grain {
+      let u = 0.15 + rnd() * 0.72
+      let v = 0.10 + rnd() * 0.81
+      let px = Math.lerp(Math.lerp(a[0], b[0], u), Math.lerp(d[0], c[0], u), v)
+      let py = Math.lerp(Math.lerp(a[1], b[1], u), Math.lerp(d[1], c[1], u), v)
+      let z = Draw.noise(px / 9, py / 6, 81) * 0.38 + 0.39 + (rnd() - 0.5) * 0.33
+      let g = tint([107, 106, 88], [222, 206, 173], Math.clamp(pigment * 0.66 + z * 0.48))
+      ink(px, py, px + rnd() * (1 + (yb - ya) / 20), py, g)
     }
   }
-  leaf_mound(688, 196, 38, 48, 34, 12, 9, "#3a1e26", "#582b34", "#783f49", 301)
-  leaf_mound(865, 192, 65, 72, 48, 13, 10, "#2f4a24", "#557b37", "#8cb04c", 312)
-  leaf_mound(778, 208, 40, 48, 34, 11, 8, "#2a4220", "#4b6d31", "#789b44", 318)
-  leaf_mound(195, 185, 45, 78, 38, 14, 10, "#4f6d34", "#7a9a48", "#a8c45e", 325)
+}
+for i = 0 to 940 {
+  let y = 358 + rnd() * 318
+  let side = 1
+  if rnd() < 0.5 { side = 0 - 1 }
+  let x = axis(y) + side * (verge(y) - rnd() * (3 + (y - 350) / 40))
+  ink(x, y, x + side * rnd() * 5, y - rnd() * 3, tint([48, 62, 33], [112, 119, 54], rnd()))
 }
 
-fn draw_right_tree() {
-  let trunk = [[1115, 295], [1148, 295], [1142, 165], [1118, 165]]
-  Draw.pixel_polygon(trunk, "#4e463b", true)
-  Draw.pixel_polygon([[1116, 295], [1127, 295], [1125, 165], [1118, 165]], "#7a705f", true)
-  let branches = [
-    [[1122, 175], [1135, 170], [1035, 85], [1024, 92]],
-    [[1030, 90], [1038, 84], [915, 35], [908, 42]],
-    [[1126, 172], [1140, 172], [1185, 72], [1172, 68]],
-    [[1134, 168], [1146, 174], [1255, 105], [1248, 95]],
-    [[1070, 125], [1078, 118], [980, 115], [975, 122]],
-    [[1158, 120], [1166, 126], [1225, 148], [1218, 155]]
-  ]
-  for i = 0 to len(branches) {
-    Draw.pixel_polygon(branches[i], "#574e42", true)
+// Textured groundcovers and layered shrub masses.
+for i = 0 to 11500 {
+  let y = 298 + rnd() * 399
+  let x = rnd() * 1200
+  let d = Math.abs(x - axis(y)) - verge(y)
+  if d > 3 && (y > 346 || x < 334 || x > 688) {
+    let patch = Draw.noise(x / 53, y / 36, 12)
+    let f = 0.33 + Math.clamp((y - 297) / 380) * 0.82
+    let n = patch * 0.75 + rnd() * 0.37
+    let clr = tint([16, 36, 24], [120, 144, 68], n)
+    blade(x, y, 3.3 + rnd() * 2.9, (2 + rnd() * 12) * f, (1 + rnd() * 2.5) * f, clr)
   }
-  leaf_mound(1025, 48, 115, 240, 82, 18, 11, "#365423", "#648a34", "#a8c74e", 410)
-  leaf_mound(1195, 58, 95, 165, 85, 17, 11, "#2f4b1f", "#5b802f", "#9dbb48", 420)
-  leaf_mound(890, 42, 65, 130, 58, 15, 9, "#486a2b", "#7ba13d", "#b8d25a", 430)
-  leaf_mound(1120, 122, 60, 175, 48, 14, 9, "#355122", "#628633", "#98ba47", 440)
+}
+crown(98, 364, 128, 73, 1230, deep, leaf, 6)
+crown(278, 375, 107, 65, 1120, deep, leaf, 5)
+crown(688, 340, 107, 77, 1330, deep, [143, 151, 74], 5)
+crown(860, 351, 129, 47, 1240, deep, leaf, 5)
+crown(1133, 347, 135, 53, 1110, deep, moss, 5)
+
+// Weathered oak posts, braces and the side trellis.
+Draw.pixel_path("M390 147 L411 149 L410 366 L392 379 Z", "#635740")
+Draw.pixel_path("M390 151 L398 154 L397 375 L390 379 Z", "#988465")
+Draw.pixel_path("M406 157 L413 153 L411 366 L405 373 Z", "#423b2e")
+Draw.pixel_path("M553 153 L575 151 L578 380 L555 374 Z", "#60543e")
+Draw.pixel_path("M555 157 L562 159 L564 376 L555 374 Z", "#9b8865")
+Draw.pixel_path("M573 159 L582 153 L583 376 L577 380 Z", "#393627")
+Draw.pixel_path("M543 236 L551 234 L552 367 L545 371 Z", "#6f6247")
+Draw.pixel_path("M534 228 L540 230 L540 359 L534 356 Z", "#807253")
+for i = 0 to 6 {
+  let y = 248 + i * 20
+  ink(534, y, 578, y + 13, "#443e2c")
+  ink(534, y - 1, 576, y + 11, "#9a8964")
+}
+Draw.pixel_path("M406 188 Q423 164 444 158 L464 154 Q434 165 410 210 Z", "#594d35")
+Draw.pixel_path("M563 196 Q550 169 524 158 L509 151 Q546 155 573 181 L570 207 Z", "#49432f")
+Draw.pixel_path("M365 139 L391 132 L584 131 L605 138 L592 151 L372 152 Z", "#77684e")
+Draw.pixel_path("M367 138 L389 131 L585 130 L605 138 L574 142 L372 143 Z", "#a08c69")
+Draw.pixel_path("M372 149 L591 148 L585 157 L395 157 Z", "#4d4432")
+for i = 0 to 6 {
+  let x = 393 + i * 37
+  let y = 132 + rnd() * 4
+  Draw.pixel_polygon([pt(x - 11, y - 9), pt(x + 4, y - 11), pt(x + 7, y + 6), pt(x - 8, y + 8)], "#685b40", true)
+  ink(x - 10, y - 9, x + 4, y - 11, "#ac9770")
+}
+for i = 0 to 360 {
+  let x = 393 + rnd() * 15
+  let y = 161 + rnd() * 192
+  if i > 176 { x = x + 163 }
+  ink(x, y, x + rnd() - 0.5, y + 3 + rnd() * 24, tint([64, 58, 43], [155, 134, 98], rnd()))
+}
+for i = 0 to 170 {
+  let x = 375 + rnd() * 211
+  let y = 137 + rnd() * 15
+  ink(x, y, x + 2 + rnd() * 13, y + rnd() - 0.5, tint([67, 59, 44], [166, 145, 109], rnd()))
 }
 
-fn draw_rose(cx, cy, r, c_outer, c_mid, c_inner, c_center, seed) {
-  Draw.pixel_circle(cx, cy, r, c_outer, true)
-  for i = 0 to 6 {
-    let a = i * Math.PI / 3 + rnd_range(seed + i, -0.2, 0.2)
-    let px = cx + Math.cos(a) * r * 0.45
-    let py = cy + Math.sin(a) * r * 0.45
-    draw_rot_ellipse(px, py, r * 0.56, r * 0.42, a + 1.57, cblend(c_outer, c_mid, 0.45))
+// Stalks that lean out of the plant rather than ending in a straight grid.
+fn stem(x, y, tx, ty, heft) {
+  let midx = x * 0.67 + tx * 0.33
+  let midy = (y + ty) / 2 - 3
+  curve(x, y, midx, midy, tx, ty, "#354c2b")
+  if heft > 0.47 {
+    curve(x - 1, y, midx - 1, midy, tx - 1, ty, "#78884d")
   }
   for i = 0 to 5 {
-    let a = i * 2 * Math.PI / 5 + 0.4
-    let px = cx + Math.cos(a) * r * 0.25
-    let py = cy + Math.sin(a) * r * 0.25
-    draw_rot_ellipse(px, py, r * 0.42, r * 0.3, a + 1.57, c_mid)
-  }
-  Draw.pixel_circle(cx, cy, r * 0.46, c_inner, true)
-  Draw.pixel_circle(cx - r * 0.08, cy - r * 0.08, r * 0.24, c_center, true)
-}
-
-fn draw_arbor() {
-  Draw.pixel_rect(575, 168, 12, 240, "#4c4338", true)
-  Draw.pixel_rect(575, 168, 4, 240, "#756958", true)
-  Draw.pixel_rect(605, 170, 9, 225, "#3f372e", true)
-  for y = 0 to 7 {
-    let ly = 245 + y * 20
-    Draw.pixel_line(582, ly, 608, ly + 8, "#6a5f50")
-    Draw.pixel_line(582, ly + 1, 608, ly + 9, "#4d4439")
-  }
-  Draw.pixel_rect(448, 155, 14, 232, "#544a3d", true)
-  Draw.pixel_rect(448, 155, 5, 232, "#807361", true)
-  Draw.pixel_polygon([[462, 185], [492, 162], [492, 175], [462, 205]], "#4b4237", true)
-  Draw.pixel_polygon([[575, 185], [545, 162], [545, 175], [575, 205]], "#4b4237", true)
-  Draw.pixel_polygon([[400, 145], [635, 150], [635, 164], [400, 159]], "#5a5042", true)
-  Draw.pixel_polygon([[400, 145], [635, 150], [635, 154], [400, 149]], "#8a7d6a", true)
-  Draw.pixel_polygon([[392, 134], [642, 139], [642, 148], [392, 143]], "#4a4136", true)
-  for k = 0 to 6 {
-    let kx = 415 + k * 40
-    Draw.pixel_rect(kx, 132, 9, 13, "#6d6152", true)
-  }
-  leaf_mound(450, 135, 68, 95, 42, 11, 7, "#27411c", "#4b712d", "#7fa344", 501)
-  leaf_mound(575, 138, 72, 92, 46, 11, 7, "#26401b", "#496d2b", "#7c9e42", 502)
-  leaf_mound(585, 225, 48, 36, 65, 10, 7, "#243b19", "#446728", "#6f923c", 503)
-  let climb_roses = [
-    [418, 138, 8], [442, 128, 9], [468, 135, 8], [488, 146, 7],
-    [515, 124, 9], [536, 118, 10], [558, 126, 10], [582, 132, 9],
-    [605, 142, 9], [625, 152, 8], [545, 144, 8], [568, 155, 8],
-    [592, 168, 9], [574, 188, 8], [596, 206, 8], [578, 228, 7],
-    [594, 248, 8], [580, 272, 7], [452, 178, 7], [435, 160, 8]
-  ]
-  for i = 0 to len(climb_roses) {
-    let cr = climb_roses[i]
-    draw_rose(cr[0], cr[1], cr[2], "#d89aa4", "#efb8c0", "#f8d8de", "#fff0f2", 520 + i)
+    let t = 0.15 + i * 0.145
+    let lx = Math.lerp(x, tx, t * 0.84)
+    let ly = Math.lerp(y, ty, t)
+    let a = 3.37 + rnd() * 0.72
+    if i % 2 == 0 { a = 5.20 + rnd() * 0.8 }
+    let s = (18 - i * 1.55) * heft * (0.8 + rnd() * 0.7)
+    blade(lx, ly, a, s, s * 0.23, tint([29, 62, 34], [132, 153, 75], rnd() * 0.8))
+    ink(lx, ly, lx + Math.cos(a) * s * 0.76, ly + Math.sin(a) * s * 0.76, "#728550")
   }
 }
 
-fn draw_flagstone_path() {
-  let path_poly = [
-    [525, 360], [608, 360], [678, 415], [785, 470], [835, 530],
-    [825, 615], [755, 720], [340, 720], [455, 575], [535, 475], [525, 410]
-  ]
-  Draw.pixel_polygon(path_poly, "#49493b", true)
-  let rows = 15
-  for r = 0 to rows {
-    let t = r / (rows - 1)
-    let y_mid = 368 + t * t * 345 + t * 18
-    let row_h = 10 + t * 34
-    let x_left = 528 - t * 155 + Math.sin(t * 4.2) * 42
-    let x_right = 602 + t * 185 + Math.sin(t * 3.6) * 55
-    let cols = 2
-    if t > 0.35 {
-      cols = 3
-    }
-    if t > 0.72 {
-      cols = 4
-    }
-    let span = x_right - x_left
-    let col_w = span / cols
-    for c = 0 to cols {
-      let s = r * 31 + c * 13 + 700
-      let sx0 = x_left + c * col_w + 3
-      let sx1 = x_left + (c + 1) * col_w - 3
-      let sy0 = y_mid - row_h * 0.45
-      let sy1 = y_mid + row_h * 0.45
-      let stone = [
-        [sx0 + rnd_range(s + 1, -4, 6), sy0 + rnd_range(s + 2, -2, 3)],
-        [(sx0 + sx1) * 0.5 + rnd_range(s + 3, -8, 8), sy0 + rnd_range(s + 4, -3, 2)],
-        [sx1 + rnd_range(s + 5, -6, 4), sy0 + rnd_range(s + 6, -2, 4)],
-        [sx1 + rnd_range(s + 7, -4, 6), sy1 + rnd_range(s + 8, -3, 3)],
-        [(sx0 + sx1) * 0.5 + rnd_range(s + 9, -8, 8), sy1 + rnd_range(s + 10, -2, 4)],
-        [sx0 + rnd_range(s + 11, -5, 5), sy1 + rnd_range(s + 12, -3, 3)]
-      ]
-      let lit = rnd_range(s + 13, 0.25, 0.92)
-      let base_c = cblend("#7e7a6d", "#c2baa7", lit)
-      if r % 3 == 0 && c == 0 {
-        base_c = cblend(base_c, "#6a695b", 0.35)
+let blushLow = [133, 68, 83]
+let blushHigh = [255, 221, 207]
+let peachLow = [151, 79, 46]
+let peachHigh = [255, 214, 158]
+let redLow = [89, 19, 34]
+let redHigh = [224, 62, 83]
+
+// Cupped roses with broken rims and darker folded centers.
+fn rose(x, y, r, low, high) {
+  oval(x + r * 0.07, y + r * 0.10, r * 0.94, r * 0.77, tint(low, high, 0.08))
+  let turn = rnd() * tau
+  for ring = 0 to 4 {
+    let rr = r * (1 - ring * 0.207)
+    let ar = 10 - ring
+    for j = 0 to ar {
+      let a = tau * j / ar + turn + ring * 0.56
+      let cx = x + rr * 0.59 * Math.cos(a)
+      let cy = y + rr * 0.49 * Math.sin(a) - ring * r * 0.036
+      let bright = 0.56 - Math.cos(a) * 0.1 - Math.sin(a) * 0.24 + rnd() * 0.26 - ring * 0.027
+      let p = rr * (0.32 + rnd() * 0.13)
+      oval(cx, cy, p, p * 0.65, tint(low, high, bright))
+      if r > 5 {
+        curve(cx - p * 0.69, cy, cx - p * 0.13, cy - p * 0.88, cx + p * 0.67, cy - p * 0.22, tint(low, high, bright + 0.17))
       }
-      Draw.pixel_polygon(stone, "#575547", true)
-      let inner = []
-      let cx = (sx0 + sx1) * 0.5
-      let cy = (sy0 + sy1) * 0.5
-      for k = 0 to len(stone) {
-        let pt = stone[k]
-        push(inner, [cx + (pt[0] - cx) * 0.92, cy + (pt[1] - cy) * 0.90])
-      }
-      Draw.pixel_polygon(inner, base_c, true)
-      let hi = [inner[0], inner[1], [cx, cy - 1], [inner[5][0], cy]]
-      Draw.pixel_polygon(hi, cblend(base_c, "#dfd8c3", 0.35), true)
     }
   }
 }
 
-fn draw_stone_bench(bx, by) {
-  Draw.pixel_ellipse(bx + 78, by + 62, 74, 14, "#313628", true)
-  Draw.pixel_polygon([[bx + 18, by + 18], [bx + 42, by + 18], [bx + 46, by + 60], [bx + 14, by + 60]], "#787467", true)
-  Draw.pixel_polygon([[bx + 18, by + 18], [bx + 28, by + 18], [bx + 25, by + 60], [bx + 14, by + 60]], "#9e9888", true)
-  Draw.pixel_polygon([[bx + 112, by + 18], [bx + 136, by + 18], [bx + 140, by + 60], [bx + 108, by + 60]], "#726e61", true)
-  Draw.pixel_polygon([[bx + 112, by + 18], [bx + 122, by + 18], [bx + 119, by + 60], [bx + 108, by + 60]], "#959080", true)
-  Draw.pixel_polygon([[bx, by + 8], [bx + 154, by + 14], [bx + 150, by + 24], [bx + 4, by + 18]], "#6d695c", true)
-  Draw.pixel_polygon([[bx - 4, by], [bx + 156, by + 6], [bx + 154, by + 15], [bx, by + 9]], "#b5afa0", true)
-  Draw.pixel_polygon([[bx - 4, by], [bx + 156, by + 6], [bx + 150, by + 9], [bx + 2, by + 3]], "#d1cbb9", true)
-}
-
-fn draw_delphinium(x, y_base, h, c_dark, c_mid, c_light, seed) {
-  Draw.pixel_line(x, y_base, x + rnd_range(seed, -6, 6), y_base - h, "#2d4c23")
-  Draw.pixel_line(x + 1, y_base, x + rnd_range(seed, -6, 6) + 1, y_base - h, "#3f662f")
-  let blossoms = 28
-  for i = 0 to blossoms {
-    let t = i / blossoms
-    let py = y_base - t * h
-    let width = (1 - t * 0.72) * 14 + 3
-    let fx = x + rnd_range(seed * 29 + i, -width, width)
-    let fsz = (1 - t * 0.5) * 6 + 3
-    let fcol = cblend(c_dark, c_light, rnd_range(seed * 31 + i, 0.1, 0.95))
-    if i % 3 == 0 {
-      fcol = c_mid
-    }
-    Draw.pixel_circle(fx, py, fsz, fcol, true)
-    if fsz > 4.5 {
-      Draw.pixel_circle(fx - 1, py - 1, fsz * 0.3, "#e9e6f8", true)
-    }
-  }
-}
-
-fn draw_foxglove(x, y_base, h, c_body, c_lip, c_spot, seed) {
-  let lean = rnd_range(seed, -12, 14)
-  Draw.pixel_bezier(x, y_base, x + lean * 0.3, y_base - h * 0.5, x + lean, y_base - h, "#3a5c2a")
-  let bells = 18
-  for i = 0 to bells {
-    let t = i / bells
-    let py = y_base - 25 - t * (h - 25)
-    let bx = x + lean * t * t + rnd_range(seed * 17 + i, -11, 11) * (1 - t * 0.4)
-    let bsz = (1 - t * 0.45) * 9 + 4
-    let ang = 0.45
-    if bx < x + lean * t * t {
-      ang = -0.45
-    }
-    draw_rot_ellipse(bx, py, bsz * 0.62, bsz, ang, c_body)
-    Draw.pixel_circle(bx, py + bsz * 0.45, bsz * 0.38, c_lip, true)
-    Draw.pixel_circle(bx, py + bsz * 0.4, bsz * 0.14, c_spot, true)
-  }
-}
-
-fn draw_peony(cx, cy, r, c_outer, c_inner, c_tip, seed) {
-  Draw.pixel_circle(cx, cy + 2, r, c_outer, true)
-  for i = 0 to 12 {
-    let a = i * 2 * Math.PI / 12 + rnd_range(seed + i, -0.15, 0.15)
-    let px = cx + Math.cos(a) * r * 0.52
-    let py = cy + Math.sin(a) * r * 0.45
-    draw_rot_ellipse(px, py, r * 0.48, r * 0.34, a + 1.57, cblend(c_outer, c_inner, 0.45))
-  }
-  for i = 0 to 8 {
-    let a = i * 2 * Math.PI / 8 + 0.3
-    let px = cx + Math.cos(a) * r * 0.26
-    let py = cy + Math.sin(a) * r * 0.22
-    draw_rot_ellipse(px, py, r * 0.38, r * 0.26, a + 1.57, c_inner)
-  }
-  Draw.pixel_circle(cx - 1, cy - 2, r * 0.32, c_tip, true)
-}
-
-fn draw_dahlia(cx, cy, r, c_dark, c_mid, c_light, seed) {
-  let rings = 3
-  for ring = 0 to rings {
-    let rr = r * (1 - ring * 0.28)
-    let cnt = 14 - ring * 3
-    let col = c_dark
-    if ring == 1 {
-      col = c_mid
-    }
-    if ring == 2 {
-      col = c_light
-    }
-    for i = 0 to cnt {
-      let a = i * 2 * Math.PI / cnt + ring * 0.3
-      let px = cx + Math.cos(a) * rr * 0.62
-      let py = cy + Math.sin(a) * rr * 0.62
-      draw_rot_ellipse(px, py, rr * 0.36, rr * 0.18, a, cblend(col, c_light, rnd_range(seed + i + ring * 13, 0, 0.45)))
-    }
-  }
-  Draw.pixel_circle(cx, cy, r * 0.24, c_dark, true)
-}
-
-fn draw_poppy(cx, cy, r, seed) {
-  for i = 0 to 4 {
-    let a = i * Math.PI / 2 + rnd_range(seed + i, -0.15, 0.15)
-    let px = cx + Math.cos(a) * r * 0.48
-    let py = cy + Math.sin(a) * r * 0.38
-    let pcol = cblend("#d6220e", "#ff4f1f", rnd_range(seed + i + 5, 0.2, 0.9))
-    draw_rot_ellipse(px, py, r * 0.62, r * 0.48, a, pcol)
-  }
-  Draw.pixel_circle(cx, cy + 1, r * 0.24, "#240d14", true)
-  Draw.pixel_circle(cx, cy, r * 0.12, "#556834", true)
-}
-
-fn draw_daisy(cx, cy, r, seed) {
-  for i = 0 to 10 {
-    let a = i * 2 * Math.PI / 10 + rnd_range(seed + i, -0.1, 0.1)
-    let px = cx + Math.cos(a) * r * 0.58
-    let py = cy + Math.sin(a) * r * 0.48
-    draw_rot_ellipse(px, py, r * 0.46, r * 0.15, a, cblend("#e6ebdf", "#ffffff", rnd_range(seed + i, 0.3, 1)))
-  }
-  Draw.pixel_circle(cx, cy, r * 0.26, "#e8b422", true)
-  Draw.pixel_circle(cx - 1, cy - 1, r * 0.14, "#f7d44c", true)
-}
-
-fn draw_lavender_mound(cx, cy, w, h, spikes, c_fol, c_dark, c_light, seed) {
-  leaf_mound(cx, cy + h * 0.25, 36, w * 0.6, h * 0.45, 9, 5, "#425847", c_fol, "#8aa08d", seed)
-  for i = 0 to spikes {
-    let s = seed * 43 + i
-    let ang = rnd_range(s + 1, -1.05, 1.05)
-    let len_s = rnd_range(s + 2, h * 0.7, h * 1.18)
-    let bx = cx + rnd_range(s + 3, -w * 0.45, w * 0.45)
-    let by = cy + rnd_range(s + 4, -h * 0.15, h * 0.22)
-    let tx = bx + Math.sin(ang) * len_s
-    let ty = by - Math.cos(ang) * len_s
-    Draw.pixel_line(bx, by, tx, ty, "#5c745c")
-    for k = 0 to 5 {
-      let f = 0.48 + k * 0.13
-      let fx = bx + (tx - bx) * f
-      let fy = by + (ty - by) * f
-      let fcol = cblend(c_dark, c_light, rnd_range(s * 7 + k, 0.1, 0.95))
-      draw_rot_ellipse(fx, fy, 3.2, 5.2, ang, fcol)
-    }
-  }
-}
-
-fn draw_ornamental_grass(cx, cy, h, blades, seed) {
-  for i = 0 to blades {
-    let s = seed * 37 + i
-    let spread = rnd_range(s + 1, -h * 0.65, h * 0.65)
-    let bh = rnd_range(s + 2, h * 0.65, h * 1.05)
-    let tx = cx + spread
-    let ty = cy - bh
-    let ctrl_x = cx + spread * 0.38
-    let ctrl_y = cy - bh * 0.72
-    let bcol = cblend("#6e8745", "#c8be74", rnd_range(s + 3, 0.15, 0.9))
-    Draw.pixel_bezier(cx + rnd_range(s + 4, -12, 12), cy, ctrl_x, ctrl_y, tx, ty, bcol)
-    if i % 3 == 0 {
-      let px = cx + spread * 0.78
-      let py = cy - bh * 0.88
-      draw_rot_ellipse(px, py, 3, 14, spread * 0.008, cblend("#d9caa0", "#f2e6c2", rnd_range(s + 5, 0.2, 0.9)))
-    }
-  }
-}
-
-fn draw_crocosmia(cx, cy, h, sprays, seed) {
-  for i = 0 to 10 {
-    let sp = rnd_range(seed + i, -34, 34)
-    Draw.pixel_polygon([[cx - 2, cy], [cx + 2, cy], [cx + sp, cy - h * 0.75]], "#463a2f", true)
-  }
-  for i = 0 to sprays {
-    let sp = rnd_range(seed * 19 + i, -38, 38)
-    let tx = cx + sp
-    let ty = cy - h
-    Draw.pixel_bezier(cx, cy, cx + sp * 0.2, cy - h * 0.6, tx, ty, "#5c4a38")
-    for k = 0 to 6 {
-      let t = 0.48 + k * 0.09
-      let fx = cx + sp * t
-      let fy = cy - h * t + k * 2
-      let fcol = cblend("#d42c12", "#f7a21e", k / 6)
-      Draw.pixel_circle(fx, fy, 4.5, fcol, true)
-    }
-  }
-}
-
-fn draw_astilbe_mound(cx, cy, w, h, seed) {
-  leaf_mound(cx, cy + 10, 26, w * 0.55, h * 0.35, 9, 5, "#2b1921", "#472934", "#663c48", seed)
-  for i = 0 to 7 {
-    let px = cx + rnd_range(seed + i, -w * 0.4, w * 0.4)
-    let py = cy - rnd_range(seed + i + 10, h * 0.35, h * 0.85)
-    Draw.pixel_line(px, cy + 8, px, py, "#4a2c35")
-    Draw.pixel_triangle(px - 10, py + 24, px, py - 8, px + 10, py + 24, "#d98ca4", true)
-    Draw.pixel_triangle(px - 6, py + 20, px, py - 5, px + 6, py + 20, "#f2c2d0", true)
-  }
-}
-
-fn draw_fern(cx, cy, len_f, fronds, c_dark, c_light, seed) {
-  for i = 0 to fronds {
-    let ang = rnd_range(seed * 23 + i, -1.25, 1.25)
-    let fl = len_f * rnd_range(seed * 29 + i, 0.72, 1.12)
-    let tx = cx + Math.sin(ang) * fl
-    let ty = cy - Math.cos(ang) * fl
-    let mx = cx + Math.sin(ang) * fl * 0.55
-    let my = cy - Math.cos(ang) * fl * 0.72
-    Draw.pixel_bezier(cx, cy, mx, my, tx, ty, c_dark)
-    let pairs = 10
-    for p = 1 to pairs {
-      let t = p / pairs
-      let px = cx + (tx - cx) * t
-      let py = cy + (ty - cy) * t - Math.sin(t * Math.PI) * fl * 0.12
-      let pw = (1 - t * 0.65) * 11 + 3
-      let col = cblend(c_dark, c_light, t * 0.75 + rnd_range(seed + i + p, 0, 0.25))
-      draw_rot_ellipse(px - pw * 0.5, py, pw * 0.55, 2.5, ang - 0.5, col)
-      draw_rot_ellipse(px + pw * 0.5, py, pw * 0.55, 2.5, ang + 0.5, col)
-    }
-  }
-}
-
-fn draw_geranium_spill(cx, cy, w, h, seed) {
-  leaf_mound(cx, cy, 34, w * 0.55, h * 0.5, 8, 6, "#2c4c26", "#4c7838", "#74a14d", seed)
-  for i = 0 to 18 {
-    let fx = cx + rnd_range(seed + i, -w * 0.45, w * 0.45)
-    let fy = cy + rnd_range(seed + i + 30, -h * 0.4, h * 0.4)
-    let col = cblend("#6e5ac8", "#9e8ef0", rnd_range(seed + i + 60, 0.1, 0.9))
-    Draw.pixel_circle(fx, fy, 4.5, col, true)
-    Draw.pixel_circle(fx, fy, 1.5, "#eef0ff", true)
-  }
-}
-
-fn draw_rose_bush(cx, cy, w, h, blooms, c_o, c_m, c_i, c_c, r_sz, seed) {
-  leaf_mound(cx, cy, 46, w * 0.55, h * 0.55, 11, 7, "#1e371b", "#355a29", "#5c853b", seed)
-  for i = 0 to blooms {
-    let s = seed * 31 + i
-    let rx = cx + rnd_range(s + 1, -w * 0.42, w * 0.42)
-    let ry = cy + rnd_range(s + 2, -h * 0.42, h * 0.35)
-    let r = r_sz * rnd_range(s + 3, 0.78, 1.22)
-    draw_rose(rx, ry, r, c_o, c_m, c_i, c_c, s + 4)
-  }
-}
-
-draw_sky_and_mist()
-draw_distant_trees_and_vista()
-draw_hedge_and_shrubs()
-draw_willow_canopy()
-draw_right_tree()
-draw_arbor()
-draw_flagstone_path()
-
-draw_rose_bush(345, 265, 165, 115, 22, "#cf7a89", "#eb9aa8", "#f7c2cc", "#ffe6eb", 11, 601)
-draw_rose_bush(75, 165, 175, 240, 20, "#b81d48", "#e06d53", "#f7b388", "#ffe0be", 14, 602)
-
-draw_rose_bush(722, 318, 175, 115, 24, "#cf9d8a", "#e8bfae", "#f7ded0", "#fff4ec", 12, 610)
-draw_stone_bench(708, 388)
-
-draw_ornamental_grass(945, 345, 105, 22, 620)
-let delph_right = [
-  [875, 340, 105], [896, 336, 115], [916, 344, 98], [935, 338, 108]
-]
-for i = 0 to len(delph_right) {
-  let d = delph_right[i]
-  draw_delphinium(d[0], d[1], d[2], "#3c439e", "#606ad4", "#98a4f2", 630 + i)
-}
-let agastache_right = [
-  [978, 352, 82], [998, 348, 88], [1022, 355, 76], [1044, 345, 86], [1068, 355, 72]
-]
-for i = 0 to len(agastache_right) {
-  let ag = agastache_right[i]
-  draw_delphinium(ag[0], ag[1], ag[2], "#a81d5c", "#d63b7e", "#f57eb2", 645 + i)
-}
-
-draw_fern(1195, 395, 115, 14, "#3b5f24", "#8db448", 660)
-draw_fern(1110, 415, 85, 10, "#355720", "#7ea440", 665)
-
-leaf_mound(930, 395, 42, 95, 38, 9, 6, "#243d1d", "#3c612a", "#5f8c3c", 670)
+// Climbing roses trail from the header and curl around the uprights.
+crown(449, 124, 88, 34, 920, forest, goldleaf, 4)
+crown(530, 118, 75, 36, 850, forest, goldleaf, 4.7)
+crown(580, 145, 53, 45, 830, forest, goldleaf, 5)
+crown(588, 212, 38, 63, 670, forest, moss, 4.8)
+crown(583, 278, 27, 56, 460, forest, moss, 4.6)
+crown(376, 209, 35, 77, 760, forest, goldleaf, 4.8)
+crown(364, 260, 42, 50, 610, forest, moss, 5)
 for i = 0 to 34 {
-  let dx = rnd_range(i + 680, 845, 1025)
-  let dy = rnd_range(i + 720, 348, 418)
-  draw_daisy(dx, dy, rnd_range(i + 760, 8, 13), 680 + i)
+  let x = 373 + rnd() * 252
+  let y = 102 + Math.sq((x - 478) / 42) * 5 + rnd() * 38
+  rose(x, y, 3 + rnd() * 4.6, blushLow, blushHigh)
+}
+for i = 0 to 19 {
+  let x = 359 + rnd() * 38
+  let y = 159 + rnd() * 135
+  rose(x, y, 3.3 + rnd() * 4.4, blushLow, blushHigh)
+}
+for i = 0 to 14 {
+  let x = 567 + rnd() * 41
+  let y = 151 + rnd() * 136
+  rose(x, y, 3.2 + rnd() * 4, blushLow, blushHigh)
+}
+crown(29, 194, 105, 139, 2010, [17, 43, 31], [108, 137, 75], 7)
+crown(75, 258, 92, 77, 1020, deep, [124, 146, 72], 6.6)
+for i = 0 to 27 {
+  let y = 89 + rnd() * 216
+  let x = rnd() * (96 + (y - 89) * 0.15)
+  if rnd() < 0.38 {
+    rose(x, y, 6 + rnd() * 7.1, redLow, redHigh)
+  } else {
+    rose(x, y, 5 + rnd() * 8.4, peachLow, peachHigh)
+  }
+}
+for i = 0 to 27 {
+  let a = rnd() * tau
+  let r = Math.sqrt(rnd())
+  rose(683 + Math.cos(a) * r * 83, 328 + Math.sin(a) * r * 51, 4.2 + rnd() * 5.3, peachLow, blushHigh)
 }
 
-let delph_left = [
-  [215, 395, 135], [242, 390, 148], [268, 405, 128], [295, 398, 140], [318, 412, 118]
-]
-for i = 0 to len(delph_left) {
-  let d = delph_left[i]
-  draw_delphinium(d[0], d[1], d[2], "#423a9c", "#685fd1", "#9e98f2", 700 + i)
+// Stone bench with a sunlit, chipped seat and two carved legs.
+oval(741, 424, 84, 14, "#424734")
+Draw.pixel_path("M696 375 L724 377 L724 385 Q708 395 713 406 L723 419 L718 425 L690 422 L685 415 Q697 408 696 398 L690 384 Z", "#7f7963")
+Draw.pixel_path("M693 382 L702 383 Q699 395 704 408 L696 415 L707 421 L689 419 L686 414 Q699 405 694 394 Z", "#a8a086")
+Draw.pixel_path("M782 392 L807 394 L805 403 Q794 408 800 426 L806 431 L802 437 L775 432 L771 427 Q782 412 777 403 Z", "#696452")
+Draw.pixel_path("M777 399 L788 400 Q782 415 786 424 L780 427 L790 433 L775 432 L772 427 Q782 414 777 399 Z", "#9b9176")
+Draw.pixel_path("M669 367 Q677 356 710 358 L790 370 Q812 375 820 387 L813 395 Q769 393 724 383 L670 376 Z", "#787260")
+Draw.pixel_path("M669 367 Q675 358 709 359 L790 371 Q811 375 818 385 Q781 384 738 377 L672 371 Z", "#ada489")
+for i = 0 to 740 {
+  let x = 676 + rnd() * 136
+  let y = 362 + (x - 676) * 0.108 + rnd() * 8
+  if x < 798 || y > 377 {
+    ink(x, y, x + rnd() * 2, y, tint([103, 98, 83], [204, 188, 155], rnd()))
+  }
 }
 
-draw_rose_bush(378, 408, 185, 125, 22, "#c21030", "#e66e40", "#f7a86e", "#ffd9a8", 14, 715)
-draw_rose_bush(405, 435, 125, 85, 12, "#a80d28", "#d61c3d", "#f04d63", "#ff99a8", 14, 725)
-
-leaf_mound(595, 480, 36, 58, 35, 12, 8, "#3e5c26", "#6a913a", "#9ec252", 735)
-draw_lavender_mound(502, 515, 148, 86, 36, "#5d7360", "#59438f", "#9e86db", 745)
-draw_lavender_mound(452, 548, 115, 72, 26, "#556b58", "#513c85", "#937bd4", 755)
-draw_geranium_spill(365, 598, 138, 72, 765)
-
-draw_foxglove(102, 545, 165, "#d498b8", "#f2d2e3", "#732c52", 775)
-draw_foxglove(162, 560, 178, "#cf8eb0", "#f0cbe0", "#6e274d", 780)
-draw_foxglove(218, 578, 138, "#e8e6d5", "#fbfaf0", "#8a7a5c", 785)
-draw_foxglove(262, 548, 128, "#c985a8", "#ecc4da", "#692247", 790)
-
-draw_astilbe_mound(285, 575, 92, 68, 800)
-draw_fern(55, 635, 135, 15, "#1f3b19", "#5c8c38", 810)
-leaf_mound(95, 675, 55, 120, 65, 14, 9, "#1c3317", "#365c28", "#5b8a3a", 820)
-
-draw_crocosmia(1068, 488, 92, 8, 830)
-draw_ornamental_grass(1158, 470, 125, 28, 835)
-leaf_mound(1095, 495, 44, 125, 65, 11, 7, "#243e1b", "#426a2a", "#6f9a3e", 840)
-
-let dahlias = [
-  [1045, 438, 17], [1088, 458, 18], [1128, 442, 16], [1172, 425, 17],
-  [1168, 472, 19], [1225, 455, 17], [1018, 478, 15], [1072, 492, 16],
-  [1212, 498, 16], [1258, 475, 15]
-]
-for i = 0 to len(dahlias) {
-  let dh = dahlias[i]
-  draw_dahlia(dh[0], dh[1], dh[2], "#c77424", "#e89e3c", "#fad16e", 850 + i)
+// Spires of blue and violet flowers, from distant baptisia to foreground liatris.
+fn spike(x, y, h, slant, thick, low, high) {
+  let tx = x + slant
+  let ty = y - h
+  stem(x, y, tx, ty, h / 94)
+  let phase = rnd() * tau
+  for i = 0 to 20 {
+    let t = i / 20
+    let yy = ty + t * h * 0.69
+    let xx = Math.lerp(tx, x, t * 0.57) + Math.sin(t * 5.8 + phase) * thick * 0.28
+    let w = (0.23 + t * 0.77) * thick
+    for j = 0 to 4 {
+      let a = rnd() * 2 - 1
+      let p = (0.18 + rnd() * 0.22) * thick
+      let b = 0.22 + rnd() * 0.57 - a * 0.11
+      oval(xx + a * w, yy + rnd() * thick * 0.49, p, p * 0.75, tint(low, high, b))
+      if thick > 3.2 {
+        dot(xx + a * w - p * 0.29, yy - p * 0.32, 1, tint(low, high, b + 0.18))
+      }
+    }
+  }
 }
 
-leaf_mound(955, 575, 58, 138, 82, 13, 8, "#1e3619", "#375d27", "#5c8738", 870)
-let peonies = [
-  [875, 472, 20], [918, 495, 22], [862, 522, 23], [898, 552, 24],
-  [978, 522, 21], [1048, 558, 22], [945, 585, 20], [1012, 608, 19],
-  [832, 565, 18]
-]
-for i = 0 to len(peonies) {
-  let pn = peonies[i]
-  draw_peony(pn[0], pn[1], pn[2], "#d89aa8", "#efc5cf", "#fae4ea", 880 + i)
+let violet = [50, 37, 103]
+let periwinkle = [165, 150, 235]
+let wine = [93, 43, 100]
+let lilac = [215, 152, 207]
+
+fn drift(cx, cy, spread, count, h, size, low, high) {
+  for i = 0 to count {
+    let dx = (rnd() + rnd() - 1) * spread
+    let dy = (rnd() - 0.5) * spread * 0.39
+    let hh = h * (0.48 + rnd() * 0.67) * (1 - 0.29 * Math.abs(dx) / spread)
+    spike(cx + dx, cy + dy, hh, dx * 0.37 + (rnd() - 0.5) * 17, size * (0.62 + rnd() * 0.57), low, high)
+  }
 }
 
-draw_poppy(1142, 536, 22, 900)
-draw_poppy(1182, 575, 23, 905)
-draw_poppy(1224, 528, 18, 910)
-draw_poppy(1252, 558, 16, 915)
+drift(228, 370, 100, 31, 108, 5.4, violet, periwinkle)
+drift(850, 354, 72, 21, 98, 4.0, violet, periwinkle)
+drift(946, 371, 58, 19, 82, 4.7, wine, lilac)
+drift(474, 404, 38, 17, 49, 3.0, violet, periwinkle)
 
-draw_lavender_mound(765, 595, 165, 96, 40, "#546b57", "#4f3a88", "#947cd4", 925)
-draw_lavender_mound(855, 645, 145, 82, 32, "#4f6652", "#594391", "#9e88dc", 935)
-draw_geranium_spill(965, 675, 125, 55, 945)
+// Airy grasses and standing copper seedheads weave between the flowers.
+fn grass(cx, cy, widthFan, h, count) {
+  for i = 0 to count {
+    let dx = (rnd() + rnd() - 1) * widthFan
+    let x = cx + (rnd() - 0.5) * widthFan * 0.23
+    let hh = h * (0.26 + rnd() * 0.8)
+    let xx = x + dx
+    let yy = cy - hh
+    let clr = tint([42, 66, 35], [162, 160, 83], rnd() * 0.9)
+    curve(x, cy, x + dx * 0.26, cy - hh * 0.91, xx, yy, clr)
+    if i % 5 == 0 {
+      for j = 0 to 4 {
+        let sx = xx - dx * j * 0.021
+        let sy = yy + j * h * 0.022
+        let a = 3.6
+        if j % 2 == 0 { a = 5.59 }
+        blade(sx, sy, a, 4 + h * 0.051, 1.25, tint([104, 91, 50], [216, 191, 126], 0.37 + rnd() * 0.55))
+      }
+    }
+  }
+}
 
-leaf_mound(1120, 675, 65, 175, 68, 14, 8, "#1b3317", "#365c26", "#64913c", 955)
-draw_ornamental_grass(1235, 685, 135, 32, 965)
-draw_ornamental_grass(785, 705, 85, 24, 975)
-leaf_mound(245, 695, 45, 95, 42, 11, 7, "#1a3015", "#325624", "#558235", 985)
+grass(947, 413, 92, 92, 143)
+grass(1106, 420, 105, 109, 160)
+grass(267, 443, 72, 77, 102)
+grass(622, 390, 49, 54, 78)
 
-Draw.save_png("drawing.png", 1280, 720, "#d8e4c4")
+// Ray flowers with shaped petals and stippled central cones.
+fn rays(x, y, r, tilt, pLow, pHigh, coreLow, coreHigh, cone) {
+  let count = 11 + Math.floor(rnd() * 5)
+  let turn = rnd() * tau
+  for i = 0 to count {
+    let a = turn + i * tau / count
+    let dx = Math.cos(a)
+    let dy = Math.sin(a)
+    let q = r * (0.72 + rnd() * 0.36)
+    let ax = x + dx * r * 0.18
+    let ay = y + dy * r * tilt * 0.24
+    let tx = x + dx * q
+    let ty = y + dy * q * tilt + cone * q * 0.21
+    let ang = Math.atan2(ty - ay, tx - ax)
+    let reach = Math.hypot(tx - ax, ty - ay)
+    let b = 0.64 + rnd() * 0.23 - 0.18 * dy - 0.11 * dx
+    blade(ax, ay, ang, reach, r * (0.095 + rnd() * 0.07), tint(pLow, pHigh, b))
+    if r > 7 {
+      ink(ax + (tx - ax) * 0.45, ay + (ty - ay) * 0.45, ax + (tx - ax) * 0.83, ay + (ty - ay) * 0.83, tint(pLow, pHigh, b + 0.14))
+    }
+  }
+  oval(x, y - cone * r * 0.19, r * (0.23 + cone * 0.08), r * (0.14 + cone * 0.11), tint(coreLow, coreHigh, 0.21))
+  let dots = Math.floor(r * 3)
+  for i = 0 to dots {
+    let a = rnd() * tau
+    let rr = Math.sqrt(rnd())
+    let cx = x + Math.cos(a) * rr * r * (0.22 + cone * 0.08)
+    let cy = y - cone * r * 0.22 + Math.sin(a) * rr * r * (0.12 + cone * 0.105)
+    dot(cx, cy, 1, tint(coreLow, coreHigh, 0.28 + rnd() * 0.52 - Math.sin(a) * 0.15))
+  }
+}
+
+fn meadow(cx, cy, spread, h, count, r, pLow, pHigh, coreLow, coreHigh, cone) {
+  for i = 0 to count {
+    let dx = (rnd() + rnd() - 1) * spread
+    let foot = cy + rnd() * 40 - 20
+    let tx = cx + dx + (rnd() - 0.5) * 40
+    let ty = foot - h * (0.46 + rnd() * 0.68)
+    let rr = r * (0.52 + rnd() * 0.58)
+    stem(cx + dx * 0.78, foot, tx, ty, rr / 12)
+    rays(tx, ty, rr, 0.34 + rnd() * 0.51, pLow, pHigh, coreLow, coreHigh, cone)
+  }
+}
+
+meadow(864, 423, 69, 87, 42, 8.1, [158, 157, 126], [255, 252, 229], [130, 91, 27], [247, 210, 81], 0.12)
+meadow(1055, 511, 114, 105, 34, 12.4, [163, 93, 34], [253, 202, 91], [56, 35, 20], [160, 111, 48], 0.82)
+meadow(1152, 529, 61, 75, 16, 12, [139, 39, 40], [245, 96, 58], [70, 37, 28], [144, 96, 55], 0.53)
+meadow(140, 507, 92, 96, 34, 9.5, [126, 80, 120], [237, 165, 207], [85, 53, 28], [214, 141, 56], 0.85)
+
+// Rose and peony shrubs fill the middle foreground.
+crown(315, 438, 124, 72, 1840, [19, 45, 28], [117, 145, 65], 7.3)
+for i = 0 to 30 {
+  let x = 246 + rnd() * 181
+  let y = 330 + rnd() * 106 + Math.abs(x - 326) * 0.28
+  stem(323 + (x - 323) * 0.65, y + 49 + rnd() * 30, x, y, 0.86)
+  if i % 3 == 0 || y < 390 {
+    rose(x, y, 5.9 + rnd() * 8.2, peachLow, peachHigh)
+  } else {
+    rose(x, y, 6.8 + rnd() * 7.1, redLow, redHigh)
+  }
+}
+crown(902, 530, 137, 75, 1720, [17, 41, 26], [116, 142, 64], 8.1)
+for i = 0 to 22 {
+  let x = 797 + rnd() * 199
+  let y = 430 + rnd() * 110
+  if Math.abs(x - 899) < 110 - (535 - y) * 0.32 {
+    stem(901 + (x - 901) * 0.72, y + 52 + rnd() * 31, x, y, 1.23)
+    rose(x, y, 7.5 + rnd() * 12.2, blushLow, blushHigh)
+  }
+}
+meadow(1038, 625, 107, 106, 22, 15.0, [140, 60, 100], [239, 155, 193], [70, 49, 26], [202, 123, 53], 1)
+
+// Fine foliage spills onto the paving in interwoven planting drifts.
+crown(439, 512, 105, 52, 1330, [21, 48, 33], [109, 139, 82], 6.8)
+crown(703, 626, 111, 57, 1430, [20, 45, 29], [118, 140, 73], 7.4)
+crown(204, 614, 177, 59, 1450, [19, 40, 27], [114, 145, 76], 8.1)
+crown(1005, 635, 155, 49, 1290, [17, 41, 25], [100, 133, 60], 7.6)
+drift(437, 535, 98, 44, 85, 3.65, [53, 42, 92], [182, 153, 219])
+drift(679, 636, 94, 53, 96, 3.7, [52, 37, 81], [173, 133, 209])
+drift(290, 616, 98, 40, 64, 3.15, [54, 52, 104], [160, 156, 219])
+drift(106, 483, 80, 14, 128, 6.5, [103, 50, 92], [233, 172, 209])
+drift(173, 506, 44, 10, 115, 5.5, [112, 121, 70], [241, 234, 170])
+meadow(369, 587, 65, 79, 26, 5.2, [127, 72, 94], [226, 154, 148], [103, 75, 43], [242, 187, 96], 0.24)
+grass(71, 647, 105, 116, 104)
+grass(1111, 658, 128, 108, 142)
+grass(757, 664, 98, 92, 99)
+
+// Arching fern fronds, drawn as paired pinnae on each curved rib.
+fn fern(cx, cy, scale) {
+  for i = 0 to 11 {
+    let a = 3.28 + i * 0.263 + (rnd() - 0.5) * 0.24
+    let run = scale * (0.49 + 0.48 * rnd())
+    let dx = Math.cos(a) * run
+    let dy = Math.sin(a) * run
+    let bx = cx + dx * 0.49
+    let by = cy + dy * 1.38 - run * 0.22
+    let ex = cx + dx
+    let ey = cy + dy * 0.84
+    curve(cx, cy, bx, by, ex, ey, "#879951")
+    for j = 1 to 17 {
+      let u = j / 17
+      let v = 1 - u
+      let x = v * v * cx + 2 * u * v * bx + u * u * ex
+      let y = v * v * cy + 2 * u * v * by + u * u * ey
+      let z = Math.atan2(v * (by - cy) + u * (ey - by), v * (bx - cx) + u * (ex - bx))
+      let rr = run * (0.049 + 0.15 * Math.sin(u * 2.75)) * (1 - 0.75 * u)
+      let clr = tint([32, 70, 38], [152, 166, 77], 0.26 + rnd() * 0.64)
+      blade(x, y, z - 0.95, rr, rr * 0.20, clr)
+      blade(x, y, z + 0.94, rr * 0.92, rr * 0.18, clr)
+    }
+  }
+}
+
+fern(64, 610, 144)
+fern(120, 681, 113)
+fern(1109, 404, 105)
+fern(1165, 385, 117)
+fern(381, 651, 84)
+fern(804, 660, 114)
+
+// Two small pollinators catch the same light as the flowers.
+curve(967, 465, 971, 458, 978, 459, "#78513d")
+blade(972, 462, 3.98, 8.2, 2.7, "#d3b17d")
+blade(973, 461, 5.36, 7.6, 2.4, "#edcf9b")
+oval(974, 463, 2, 1, "#513b2d")
+oval(386, 377, 3, 1.5, "#57422a")
+ink(385, 376, 387, 377, "#cea248")
+ink(386, 375, 389, 373, "#e1cfaa")
+
+Draw.save_png("docs/garden.png", 1200, 675, "#33442d")

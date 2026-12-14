@@ -67,8 +67,6 @@ import type { Chunk } from './chunk';
 import { documentationSummary, normalizeDocumentation } from './documentation';
 import { desugarMakeStatement } from './make';
 import { drawingRequest, validateDrawing } from './drawing';
-import { registerDrawExtensions } from './draw';
-import { rgbaBytes, type Rgba } from './draw/values';
 
 function getSharp(): typeof import('sharp') {
   // Core Text can fail to load fallback fonts in headless macOS processes.
@@ -3791,7 +3789,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       let defs: string[] = [];
       let pixels = new Map<string, [number, number, number, number]>();
 
-      type PixelColor = Rgba;
+      type PixelColor = [number, number, number, number];
 
       const compositePixel = (source: PixelColor, destination: PixelColor): PixelColor => {
         if (source[3] === 255 || destination[3] === 0) return source;
@@ -3808,7 +3806,41 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         ];
       };
 
-      const parsePixelColor = (value: RuntimeValue): PixelColor => rgbaBytes(stringify(value));
+      const parsePixelColor = (value: RuntimeValue): PixelColor => {
+        const color = stringify(value).trim().toLowerCase();
+        const named: Record<string, [number, number, number, number]> = {
+          transparent: [0, 0, 0, 0], black: [0, 0, 0, 255], white: [255, 255, 255, 255],
+          red: [255, 0, 0, 255], green: [0, 128, 0, 255], blue: [0, 0, 255, 255],
+          yellow: [255, 255, 0, 255], cyan: [0, 255, 255, 255], magenta: [255, 0, 255, 255],
+          gray: [128, 128, 128, 255], grey: [128, 128, 128, 255], orange: [255, 165, 0, 255],
+          purple: [128, 0, 128, 255],
+        };
+        if (named[color]) return named[color];
+
+        const hex = color.match(/^#([0-9a-f]{3,8})$/i)?.[1];
+        if (hex && [3, 4, 6, 8].includes(hex.length)) {
+          const expanded = hex.length <= 4 ? hex.split('').map(char => char + char).join('') : hex;
+          return [
+            parseInt(expanded.slice(0, 2), 16),
+            parseInt(expanded.slice(2, 4), 16),
+            parseInt(expanded.slice(4, 6), 16),
+            expanded.length === 8 ? parseInt(expanded.slice(6, 8), 16) : 255,
+          ];
+        }
+
+        const rgb = color.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?%?))?\s*\)$/);
+        if (rgb) {
+          const byte = (component: string) => Math.max(0, Math.min(255, Math.round(Number(component))));
+          const alpha = rgb[4] === undefined
+            ? 255
+            : rgb[4].endsWith('%')
+              ? Math.max(0, Math.min(255, Math.round(Number(rgb[4].slice(0, -1)) * 2.55)))
+              : Math.max(0, Math.min(255, Math.round(Number(rgb[4]) * 255)));
+          return [byte(rgb[1]), byte(rgb[2]), byte(rgb[3]), alpha];
+        }
+
+        throw new Error(`Unsupported pixel color: ${color}`);
+      };
 
       const colorByte = (value: number): number => Math.round(clamp(finite(value, 'color'), 0, 255));
       const rgb = (r: number, g: number, b: number): string => `rgb(${colorByte(r)}, ${colorByte(g)}, ${colorByte(b)})`;
@@ -4841,12 +4873,6 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           return true;
         }
       });
-      registerDrawExtensions(exports, {
-        sharp: getSharp,
-        safePath: filePath => ensureSafePath(filePath, this),
-        callback: (fn, args, synchronous) => this.invokeNativeCallback(fn, args, synchronous),
-        skipFileExport: () => this.packagedGame || process.env.SESI_GAME_PACKAGED === '1',
-      }, blendPixel);
       return exports;
     } else if (source === 'std/terminal') {
       const textStyles: Record<string, string> = {

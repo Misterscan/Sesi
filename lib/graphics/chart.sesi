@@ -553,6 +553,16 @@ fn percent_text(share) {
 }
 
 fn draw_slice(cx, cy, radius, angle, span, color, png) {
+  if png {
+    let points = [[cx, cy]]
+    let steps = Math.max(2, Math.ceil(Math.abs(span) * radius))
+    for step = 0 to steps + 1 {
+      let a = angle + span * step / steps
+      push(points, [cx + radius * Math.cos(a), cy + radius * Math.sin(a)])
+    }
+    Draw.pixel_polygon(points, color)
+    return
+  }
   let next = angle + span
   let x1 = cx + radius * Math.cos(angle)
   let y1 = cy + radius * Math.sin(angle)
@@ -562,11 +572,7 @@ fn draw_slice(cx, cy, radius, angle, span, color, png) {
   if span > Math.PI { large = 1 }
   let arc = "M " + str(cx) + " " + str(cy) + " L " + str(x1) + " " + str(y1)
   arc = arc + " A " + str(radius) + " " + str(radius) + " 0 " + str(large) + " 1 " + str(x2) + " " + str(y2) + " Z"
-  if png {
-    Draw.pixel_path(arc, color)
-  } else {
-    Draw.path(arc, color)
-  }
+  Draw.path(arc, color)
 }
 
 /**
@@ -591,7 +597,7 @@ fn draw_slice(cx, cy, radius, angle, span, color, png) {
   ```
 
   Notes:
-  - SVG draws vector arcs. PNG rasterizes the same arc paths.
+  - SVG draws vector arcs. PNG uses raster polygons.
   - Compact charts move the legend under the pie and grow vertically when
     necessary to keep every legend entry visible.
 */

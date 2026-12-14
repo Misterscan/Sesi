@@ -533,6 +533,7 @@ export fn fresh(path:string,content:string="",mode:string="text")->any{return fr
 
   Parameters:
   - code: The Sesi code to evaluate.
+  - args: Optional arguments to pass to the evaluated code.
 
   Returns:
   - The result of the code execution.
@@ -542,10 +543,15 @@ export fn fresh(path:string,content:string="",mode:string="text")->any{return fr
   eval("show 1 + 1")
   ```
 */
-export fn eval(code: string) -> string {
+export fn eval(code: string, args = []) -> string {
   let result = ""
-  try { result = run("sesi -e '" + code + "'") }
-  catch (e) { show e | str; return }
+  let tmp = "eval_code_" + str(time())
+  try {
+    tempFile(tmp, code, "sesi")
+    tmp = tmp + "_temp.sesi"
+    result = sesi(tmp, true, false, args)
+  } catch (e) { show e | str; return }
+  finally { if fileExists(tmp + "_temp.sesi") { try { trash(tmp + "_temp.sesi") } catch (e) {} } }
   show result
 }
 /**
@@ -553,6 +559,7 @@ export fn eval(code: string) -> string {
 
   Parameters:
   - code: The Sesi code to evaluate.
+  - args: Optional arguments to pass to the evaluated code.
 
   Returns:
   - The result of the code execution.
@@ -562,12 +569,13 @@ export fn eval(code: string) -> string {
   evaluate("show 1 + 1")
   ```
 */
-export fn evaluate(code: string) -> string { return eval(code) }
+export fn evaluate(code: string, args = []) -> string { return eval(code, args) }
 /**
   Provides an alternative alias for the `eval` function.
 
   Parameters:
   - code: The Sesi code to evaluate.
+  - args: Optional arguments to pass to the evaluated code.
 
   Returns:
   - The result of the code execution.
@@ -577,12 +585,13 @@ export fn evaluate(code: string) -> string { return eval(code) }
   evalCode("show 1 + 1")
   ```
 */
-export fn evalCode(code: string) -> string { return eval(code) }
+export fn evalCode(code: string, args = []) -> string { return eval(code, args) }
 /**
   Provides an alternative alias for the `eval` function.
 
   Parameters:
   - code: The Sesi code to evaluate.
+  - args: Optional arguments to pass to the evaluated code.
 
   Returns:
   - The result of the code execution.
@@ -592,7 +601,7 @@ export fn evalCode(code: string) -> string { return eval(code) }
   testCode("show 1 + 1")
   ```
 */
-export fn testCode(code: string) -> string { return eval(code) }
+export fn testCode(code: string, args = []) -> string { return eval(code, args) }
 /**
   Writes Base64 image data with retry handling.
 

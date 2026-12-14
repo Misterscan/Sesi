@@ -4,7 +4,7 @@ import { drawingHelpers, drawingReference } from './drawing-reference';
 import { Lexer } from './lexer';
 import { Parser } from './parser';
 import { runTypeChecks } from './type-checker';
-import type { AIRequest, Expression, RuntimeValue, TokenType } from './types';
+import type { AIRequest, RuntimeValue, TokenType } from './types';
 
 const optionNames = new Set(['cache', 'max_tokens', 'thinkingLevel', 'width', 'height', 'format', 'filename', 'images', 'search']);
 const saveFunctions = new Set(['save_png', 'save_svg']);
@@ -83,8 +83,7 @@ export function drawingRequest(model: string, brief: RuntimeValue, config: Recor
     request: {
       model,
       prompt: brief,
-      systemPrompt: `${drawingReference(libraries.get('Draw')!, libraries.get('Math')!)}\n\nExplicit canvas options: ${JSON.stringify(canvas)}`
-        + (imageList?.some(isLocalPng) ? `\nLocal PNG assets available to Draw.load_image: ${JSON.stringify(imageList.filter(isLocalPng))}` : ''),
+      systemPrompt: `${drawingReference(libraries.get('Draw')!, libraries.get('Math')!)}\n\nExplicit canvas options: ${JSON.stringify(canvas)}`,
       cache,
       maxTokens: max_tokens as number | undefined ?? 32768,
       thinkingLevel: thinkingLevel as AIRequest['thinkingLevel'],
@@ -92,14 +91,6 @@ export function drawingRequest(model: string, brief: RuntimeValue, config: Recor
       search,
     },
   };
-}
-
-function isLocalPng(value: string): boolean {
-  return !/^(?:https?:\/\/|data:)/i.test(value.trim()) && filenameFormat(value.trim()) === 'png';
-}
-
-function literal(expression?: Expression): RuntimeValue | undefined {
-  return expression?.type === 'Literal' ? expression.value : undefined;
 }
 
 const allowedNodes = new Set([
@@ -163,29 +154,12 @@ export function validateDrawing(output: string, canvas: CanvasOptions, libraries
   const finalStatement = program.statements[program.statements.length - 1];
   const save = finalStatement.type === 'ExpressionStatement' ? finalStatement.expression : undefined;
   if (save?.type !== 'CallExpression' || save.optional || save.callee.type !== 'MemberExpression'
-    || save.callee.optional || save.callee.object.type !== 'Identifier'
+    || save.callee.optional || save.callee.object.type !== 'Identifier' || save.callee.object.name !== 'Draw'
     || !saveFunctions.has(save.callee.property)) {
-    invalid('end with a direct top-level save_png(...) or save_svg(...) call on Draw or a canvas.', finalStatement.line);
+    invalid('end with a direct Draw.save_png(...) or Draw.save_svg(...) call.', finalStatement.line);
   }
   const format = save.callee.property === 'save_png' ? 'png' : 'svg';
-  const target = save.callee.object.name;
-  const filename = literal(save.arguments[0]);
-  const body = program.statements.slice(bodyStart, -1);
-  let width = literal(save.arguments[1]);
-  let height = literal(save.arguments[2]);
-  const canvasBinding = target === 'Draw' ? undefined : body.find(statement => statement.type === 'LetStatement' && statement.name === target);
-  if (target !== 'Draw') {
-    const constructor = canvasBinding?.type === 'LetStatement' ? canvasBinding.value : undefined;
-    if (constructor?.type !== 'CallExpression' || constructor.optional
-      || constructor.callee.type !== 'MemberExpression' || constructor.callee.optional
-      || constructor.callee.object.type !== 'Identifier' || constructor.callee.object.name !== 'Draw'
-      || constructor.callee.property !== 'canvas' || constructor.arguments.length > 3) {
-      invalid('initialize the exported canvas in a top-level let with Draw.canvas(width, height, options?).', save.line);
-    }
-    if (save.arguments.length !== 1) invalid('a canvas export takes exactly one filename.', save.line);
-    width = literal(constructor.arguments[0]);
-    height = literal(constructor.arguments[1]);
-  }
+  const [filename, width, height] = save.arguments.map(arg => arg.type === 'Literal' ? arg.value : undefined);
   if (filenameFormat(filename) !== format || !positiveInteger(width) || !positiveInteger(height)) {
     invalid('the final export needs a literal filename matching the format and positive integer width and height literals.', save.line);
   }
@@ -212,42 +186,28 @@ export function validateDrawing(output: string, canvas: CanvasOptions, libraries
       invalid(`${node.type} is outside the drawing language scope.`, line);
     }
     if (node.type === 'ReturnStatement' && !inFunction) invalid('return is only allowed inside functions.', line);
-    const bindingNames = [
-      ...((node.type === 'LetStatement' || node.type === 'FunctionStatement') ? [node.name] : []),
-      node.variable, node.catchParameter,
-      ...(node.type === 'FunctionStatement' ? (node.parameters as Array<{ name: string }>).map(param => param.name) : []),
-    ];
-    if (bindingNames.some(reserved)) {
-      invalid('drawing module namespaces must be used through their named members and cannot be rebound.', line);
-    }
-    if (canvasBinding && value !== canvasBinding && bindingNames.includes(target)) {
-      invalid('the exported canvas binding cannot be redeclared or shadowed.', line);
+    if (reserved(node.name) || reserved(node.variable) || reserved(node.catchParameter)) {
+      invalid('Draw and Math must be used through their named members and cannot be rebound.', line);
     }
 
     if (node.type === 'Assignment') {
-      const left = node.left as { type?: string; name?: string; object?: { type?: string; name?: string } };
-      if ((left.type === 'Identifier' && reserved(left.name)) || (left.object?.type === 'Identifier' && reserved(left.object.name))) {
-        invalid('drawing module members cannot be assigned.', line);
+      const left = node.left as { object?: { type?: string; name?: string } };
+      if (left.object?.type === 'Identifier' && reserved(left.object.name)) {
+        invalid('Draw and Math members cannot be assigned.', line);
       }
-      if (canvasBinding && left.type === 'Identifier' && left.name === target) {
-        invalid('the exported canvas binding cannot be reassigned.', line);
-      }
-    }
-    if ((node.type === 'MemberExpression' && saveFunctions.has(node.property as string))
-      || (node.type === 'IndexExpression' && saveFunctions.has(literal(node.index as Expression) as string))) {
-      invalid('only the final drawing export is allowed.', line);
     }
     if (node.type === 'MemberExpression') {
       const object = node.object as { type: string; name?: string };
-      if (object.type === 'Identifier' && object.name !== undefined && libraries.has(object.name)) {
+      if (object.type === 'Identifier' && reserved(object.name)) {
         const member = node.property as string;
         if (!libraries.get(object.name)!.has(member)) invalid(`unknown API ${object.name}.${member}.`, line);
+        if (object.name === 'Draw' && saveFunctions.has(member)) invalid('only the final drawing export is allowed.', line);
         return;
       }
     }
     for (const child of Object.values(node)) visit(child, inFunction || node.type === 'FunctionStatement');
   };
-  visit(body);
+  visit(program.statements.slice(moduleNames.size, -1));
   visit(save.arguments[3]);
 
   const diagnostic = runDryRunSemanticChecks(source, undefined, {
