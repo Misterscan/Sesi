@@ -38,42 +38,15 @@ const SESI_DRAW_FUNCTION_SIGNATURES = [
     'path(d, fill, options?)', 'gradient(type, id, stops, options?)',
     'style(cssText)', 'raw(svgCode)',
     'render(w, h)', 'save_svg(path, w, h)', 'save_png(path, w, h, background?)',
-    'measure_text(content, font_px, options = {})',
-    'layout_text(content, font_px, options = {})',
-    'text_box(x, y, w, h, content, options = {})',
-    'canvas(width, height, options = {})',
-    'surface(width, height, options = {})',
-    'load_image(path)',
-    'begin_path()',
-    'rounded_rect_path(x, y, w, h, radius)',
-    'polyline_path(points, closed = false)',
-    'fit_rect(source_w, source_h, x, y, w, h, options = {})',
-    'inset_rect(rect, insets)',
     'parse_color(color)',
-    'linear_gradient(x1, y1, x2, y2, stops)',
     'supersample_rgba(x, y, sample)',
 ];
 const SESI_MATH_EXPORTS = new Map([
     ...SESI_MATH_CONSTANTS.map(name => [name, { signature: `${name} (number)`, constant: true }]),
     ...Object.entries(SESI_MATH_FUNCTION_SIGNATURES).map(([name, signature]) => [name, { signature }]),
 ]);
-const SESI_DRAW_CONSTANTS = {
-    "TRANSPARENT": "transparent",
-    "NO_PAINT": "none",
-    "SOURCE_OVER": "source-over",
-    "REPLACE": "replace",
-    "FILL_EVEN_ODD": "evenodd",
-    "FILL_NONZERO": "nonzero",
-    "FILTER_NEAREST": "nearest",
-    "FILTER_BILINEAR": "bilinear",
-    "FIT_CONTAIN": "contain",
-    "FIT_COVER": "cover",
-    "TEXT_ANCHOR_TOP": "top",
-    "TEXT_ANCHOR_BASELINE": "baseline"
-};
 const SESI_DRAW_EXPORTS = new Map([
     ...SESI_DRAW_FUNCTION_SIGNATURES.map(signature => [signature.split('(')[0], { signature }]),
-    ...Object.entries(SESI_DRAW_CONSTANTS).map(([name, value]) => [name, { signature: `${name} = ${JSON.stringify(value)}`, constant: true }]),
 ]);
 const SESI_WEB_EXPORTS = new Map(Object.entries({
     element: { signature: 'element(tag, props = null, children = [])', description: 'Describe an HTML element with attributes, event handlers, and child views.', example: 'Web.element("h1", {}, ["Weather"])' },
@@ -2045,18 +2018,6 @@ function resolveImportedSymbolAtPosition(document, position, workspaceRoot) {
     };
 }
 
-function drawMemberGroup(target) {
-    if (target?.specifier !== 'std/draw') return null;
-    switch (target.makeName) {
-        case 'canvas': return 'canvas';
-        case 'surface': return 'surface';
-        case 'begin_path':
-        case 'rounded_rect_path':
-        case 'polyline_path': return 'path';
-        default: return null;
-    }
-}
-
 function getNamespaceExports(document, position, workspaceRoot, docs = {}) {
     const prefix = document.lineAt(position.line).text.slice(0, position.character);
     const member = /(?<![\w.])([a-zA-Z_]\w*)\.\w*$/.exec(prefix);
@@ -2068,7 +2029,7 @@ function getNamespaceExports(document, position, workspaceRoot, docs = {}) {
     if (imported?.specifier === 'std/math') return SESI_MATH_EXPORTS;
     if (imported?.specifier === 'std/draw') return SESI_DRAW_EXPORTS;
     if (!imported) {
-        const group = token && drawMemberGroup(getMakeMemberTargetAtToken(tokens, tokenScopes, undefined, token));
+        const group = token && getMakeMemberTargetAtToken(tokens, tokenScopes, undefined, token);
         if (!group) return null;
         return new Map(Object.entries(docs)
             .filter(([name]) => name.startsWith(`${group}.`))
@@ -2325,7 +2286,7 @@ function activate(context) {
         'drawing': {
             signature: 'drawing(modelName) {options} {brief} -> string',
             source: 'Sesi AI',
-            description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Supports canvas scenes, measured text, PNG placement, surfaces, and the module-level drawing APIs. Execute the returned source to render the requested PNG or SVG.',
+            description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Use drawing(brief) or drawing(options, brief) to select gpt-6.2-sol when OPENAI_API_KEY is set and gemini-4-hydrogen otherwise. Execute the returned source to render the requested PNG or SVG.',
             example: 'let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "scene.png"} {"A moonlit observatory."}\nshow source'
         },
         'image': {
@@ -3054,251 +3015,17 @@ function activate(context) {
             description: 'Blends a surface toward the haze color with exponential weighting. Negative distance and density are treated as zero.',
             example: 'allow "std/draw" in as Draw\nshow Draw.distance_haze("red", "white", 20, 0.05)'
         },
-        'measure_text': {
-            signature: 'measure_text(content, font_px, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Measure shaped advance, ink bounds, ascent, and descent in pixels.',
-            example: 'allow "std/draw" in as Draw\nshow Draw.measure_text("AV", 18)'
-        },
-        'layout_text': {
-            signature: 'layout_text(content, font_px, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Shape text or styled spans once for measurement and rendering.',
-            example: 'allow "std/draw" in as Draw\nlet label = Draw.layout_text("Dashboard", 18, {font: "mono"})'
-        },
-        'text_box': {
-            signature: 'text_box(x, y, w, h, content, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Paint pixel-sized text in the raster buffer with alignment, wrapping, and clipping.',
-            example: 'allow "std/draw" in as Draw\nDraw.text_box(8, 8, 180, 40, "Status", {font_px: 16, wrap: "word"})'
-        },
-        'canvas': {
-            signature: 'canvas(width, height, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Create a vector canvas with independent dimensions and state for PNG and SVG export.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(200, 120)'
-        },
-        'surface': {
-            signature: 'surface(width, height, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Create an independent surface with packed RGBA pixels.',
-            example: 'allow "std/draw" in as Draw\nlet pixels = Draw.surface(32, 32)'
-        },
-        'load_image': {
-            signature: 'load_image(path)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Decode a local PNG into a reusable image with intrinsic width and height.',
-            example: 'allow "std/draw" in as Draw\nlet logo = Draw.load_image("logo.png")'
-        },
-        'begin_path': {
-            signature: 'begin_path()',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Create a reusable path builder with move_to, line_to, cubic_to, and close.',
-            example: 'allow "std/draw" in as Draw\nlet icon = Draw.begin_path()\nicon.move_to(0, 0).line_to(10, 10)'
-        },
-        'rounded_rect_path': {
-            signature: 'rounded_rect_path(x, y, w, h, radius)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Create a rounded rectangle path for painting or clipping.',
-            example: 'allow "std/draw" in as Draw\nlet panel = Draw.rounded_rect_path(8, 8, 184, 104, 12)'
-        },
-        'polyline_path': {
-            signature: 'polyline_path(points, closed = false)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Create an open or closed path from [x, y] pairs.',
-            example: 'allow "std/draw" in as Draw\nlet plot = Draw.polyline_path([[0, 10], [5, 2], [10, 8]])'
-        },
-        'fit_rect': {
-            signature: 'fit_rect(source_w, source_h, x, y, w, h, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Calculate an aligned contain or cover rectangle.',
-            example: 'allow "std/draw" in as Draw\nshow Draw.fit_rect(16, 9, 0, 0, 120, 120, {fit: Draw.FIT_COVER})'
-        },
-        'inset_rect': {
-            signature: 'inset_rect(rect, insets)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Inset a rectangle by one number or separate sides.',
-            example: 'allow "std/draw" in as Draw\nshow Draw.inset_rect({x: 0, y: 0, w: 100, h: 70}, 8)'
-        },
         'parse_color': {
             signature: 'parse_color(color)',
             source: 'Drawing Standard Library (std/draw)',
             description: 'Return straight-alpha [r, g, b, a] with RGB from 0 to 255 and alpha from 0 to 1.',
             example: 'allow "std/draw" in as Draw\nshow Draw.parse_color("#48af")'
         },
-        'linear_gradient': {
-            signature: 'linear_gradient(x1, y1, x2, y2, stops)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Create a paint from user-space endpoints and ordered {offset, color} stops.',
-            example: 'allow "std/draw" in as Draw\nlet ink = Draw.linear_gradient(0, 0, 10, 0, [{offset: 0, color: "red"}, {offset: 1, color: "blue"}])'
-        },
         'supersample_rgba': {
             signature: 'supersample_rgba(x, y, sample)',
             source: 'Drawing Standard Library (std/draw)',
             description: 'Average four premultiplied samples and return straight-alpha RGBA.',
             example: 'allow "std/draw" in as Draw\nfn sample(x, y) { return [255, 128, 0, 0.5] }\nshow Draw.supersample_rgba(0, 0, sample)'
-        },
-        'canvas.with_state': {
-            signature: 'canvas.with_state(options, draw)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw through the callback canvas to scope a transform, clip, and group opacity.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nfn layer(scope) { scope.draw_path(Draw.rounded_rect_path(0, 0, 16, 16, 3)) }\nscene.with_state({opacity: 0.5}, layer)'
-        },
-        'canvas.draw_path': {
-            signature: 'canvas.draw_path(path, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw SVG geometry with fill, stroke, cap, join, dash, and winding settings.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nscene.draw_path(Draw.rounded_rect_path(0, 0, 16, 16, 3), {fill: "red"})'
-        },
-        'canvas.draw_text_layout': {
-            signature: 'canvas.draw_text_layout(layout, x, y, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Place stored glyphs using a top or first-baseline anchor.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(120, 30)\nscene.draw_text_layout(Draw.layout_text("Status", 16), 4, 4)'
-        },
-        'canvas.img': {
-            signature: 'canvas.img(source, x, y, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Place a loaded PNG or RGBA surface with optional cropping, sizing, and filtering.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nlet pixels = Draw.surface(2, 2, {background: "red"})\nscene.img(pixels, 0, 0, {width: 16, filter: Draw.FILTER_NEAREST})'
-        },
-        'canvas.save_png': {
-            signature: 'canvas.save_png(path)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Write the scene as a PNG.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nscene.save_png("scene.png")'
-        },
-        'canvas.save_svg': {
-            signature: 'canvas.save_svg(path)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Write the scene as a portable SVG.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nscene.save_svg("scene.svg")'
-        },
-        'canvas.encode_png': {
-            signature: 'canvas.encode_png(options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Return PNG bytes with optional compression_level.',
-            example: 'allow "std/draw" in as Draw\nlet scene = Draw.canvas(32, 32)\nshow len(scene.encode_png())'
-        },
-        'surface.write_pixels': {
-            signature: 'surface.write_pixels(x, y, w, h, rgba_bytes)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Replace an in-bounds rectangle with packed row-major RGBA bytes.',
-            example: 'allow "std/draw" in as Draw\nlet pixels = Draw.surface(2, 2)\npixels.write_pixels(0, 0, 1, 1, [255, 0, 0, 255])'
-        },
-        'surface.read_pixels': {
-            signature: 'surface.read_pixels(x, y, w, h)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Copy an in-bounds rectangle as packed row-major RGBA bytes.',
-            example: 'allow "std/draw" in as Draw\nlet pixels = Draw.surface(2, 2)\nshow pixels.read_pixels(0, 0, 2, 2)'
-        },
-        'surface.get_pixel': {
-            signature: 'surface.get_pixel(x, y)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Read the four RGBA bytes at an in-bounds point.',
-            example: 'allow "std/draw" in as Draw\nlet pixels = Draw.surface(2, 2)\nshow pixels.get_pixel(0, 0)'
-        },
-        'surface.blit': {
-            signature: 'surface.blit(source, x, y, options = {})',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Composite a surface or image with replacement or source-over mode.',
-            example: 'allow "std/draw" in as Draw\nlet pixels = Draw.surface(2, 2)\nlet layer = Draw.surface(1, 1, {background: "red"})\npixels.blit(layer, 0, 0, {mode: Draw.REPLACE})'
-        },
-        'path.move_to': {
-            signature: 'path.move_to(x, y)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Start a subpath.',
-            example: 'allow "std/draw" in as Draw\nlet icon = Draw.begin_path()\nicon.move_to(2, 2)'
-        },
-        'path.line_to': {
-            signature: 'path.line_to(x, y)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Add a line to the open subpath.',
-            example: 'allow "std/draw" in as Draw\nlet icon = Draw.begin_path()\nicon.move_to(2, 2).line_to(10, 10)'
-        },
-        'path.cubic_to': {
-            signature: 'path.cubic_to(cx1, cy1, cx2, cy2, x, y)',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Add a cubic Bézier curve to the open subpath.',
-            example: 'allow "std/draw" in as Draw\nlet icon = Draw.begin_path()\nicon.move_to(2, 2).cubic_to(2, 8, 10, 8, 10, 2)'
-        },
-        'path.close': {
-            signature: 'path.close()',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Close the open subpath.',
-            example: 'allow "std/draw" in as Draw\nlet icon = Draw.begin_path()\nicon.move_to(0, 0).line_to(10, 0).line_to(10, 10).close()'
-        },
-        'TRANSPARENT': {
-            signature: 'TRANSPARENT = "transparent"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "transparent".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.TRANSPARENT'
-        },
-        'NO_PAINT': {
-            signature: 'NO_PAINT = "none"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "none".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.NO_PAINT'
-        },
-        'SOURCE_OVER': {
-            signature: 'SOURCE_OVER = "source-over"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "source-over".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.SOURCE_OVER'
-        },
-        'REPLACE': {
-            signature: 'REPLACE = "replace"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "replace".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.REPLACE'
-        },
-        'FILL_EVEN_ODD': {
-            signature: 'FILL_EVEN_ODD = "evenodd"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "evenodd".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.FILL_EVEN_ODD'
-        },
-        'FILL_NONZERO': {
-            signature: 'FILL_NONZERO = "nonzero"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "nonzero".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.FILL_NONZERO'
-        },
-        'FILTER_NEAREST': {
-            signature: 'FILTER_NEAREST = "nearest"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "nearest".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.FILTER_NEAREST'
-        },
-        'FILTER_BILINEAR': {
-            signature: 'FILTER_BILINEAR = "bilinear"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "bilinear".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.FILTER_BILINEAR'
-        },
-        'FIT_CONTAIN': {
-            signature: 'FIT_CONTAIN = "contain"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "contain".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.FIT_CONTAIN'
-        },
-        'FIT_COVER': {
-            signature: 'FIT_COVER = "cover"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "cover".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.FIT_COVER'
-        },
-        'TEXT_ANCHOR_TOP': {
-            signature: 'TEXT_ANCHOR_TOP = "top"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "top".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.TEXT_ANCHOR_TOP'
-        },
-        'TEXT_ANCHOR_BASELINE': {
-            signature: 'TEXT_ANCHOR_BASELINE = "baseline"',
-            source: 'Drawing Standard Library (std/draw)',
-            description: 'Draw constant for "baseline".',
-            example: 'allow "std/draw" in as Draw\nshow Draw.TEXT_ANCHOR_BASELINE'
         },
         'supersample_rgb': {
             signature: 'supersample_rgb(x, y, sample)',
@@ -3990,9 +3717,7 @@ function activate(context) {
 
             const scopeAnalysis = getDocumentScopeAnalysis(document, workspaceRoot);
             const identifierToken = getIdentifierTokenAtPosition(scopeAnalysis.tokens, position);
-            const drawGroup = identifierToken && drawMemberGroup(
-                getMakeMemberTargetAtToken(scopeAnalysis.tokens, scopeAnalysis.tokenScopes, identifierToken)
-            );
+            const drawGroup = identifierToken && getMakeMemberTargetAtToken(scopeAnalysis.tokens, scopeAnalysis.tokenScopes, identifierToken);
             const drawItem = drawGroup && docs[`${drawGroup}.${word}`];
             const namespaceImport = getNamespaceImportAtToken(
                 scopeAnalysis.tokens,
@@ -4380,7 +4105,7 @@ function activate(context) {
                 const item = new vscode.CompletionItem('drawing', vscode.CompletionItemKind.Function);
                 item.detail = docs.drawing.signature;
                 item.documentation = docs.drawing.description;
-                item.insertText = new vscode.SnippetString('drawing(${1:modelName}) {${2:cache: false}} {"${3:Image description}"}');
+                item.insertText = new vscode.SnippetString('drawing("${1:Image description}")');
                 return [item];
             }
             return undefined;

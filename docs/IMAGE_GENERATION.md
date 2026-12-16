@@ -213,7 +213,9 @@ let cover = image("gpt-image-2.6-sunburst") {audio: {data: wav, mimeType: "audio
 
 ## Drawing Source Generation
 
-Use `drawing(modelName) {options} {brief}` to generate an editable Sesi drawing program. The model name can be a string, a variable, or an alias registered with `set_alias`. The options block is optional. Keep the contents of the options and brief blocks on their respective lines, following `model()` block syntax.
+Use `drawing(brief)` or `drawing(options, brief)` to generate an editable Sesi drawing program. The default model is `gpt-6.2-sol` when `OPENAI_API_KEY` is set. Otherwise, `drawing()` uses `gemini-4-hydrogen`, which requires `GEMINI_API_KEY`.
+
+Use `drawing(modelName) {options} {brief}` to choose a model explicitly. The model name can be a string, a variable, or an alias registered with `set_alias`. The options block is optional. Keep the contents of the options and brief blocks on their respective lines, following `model()` block syntax.
 
 ```sesi
 let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "observatory.png", thinkingLevel: "medium"} {"A moonlit observatory with mountain silhouettes."}

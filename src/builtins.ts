@@ -1797,6 +1797,24 @@ export function getBuiltins(interpreter?: any): Map<string, RuntimeFunction> {
     },
   });
 
+  builtins.set('drawing', {
+    type: 'function',
+    name: 'drawing',
+    params: [{ name: 'options_or_prompt' }, { name: 'prompt' }],
+    body: {} as any,
+    closure: {} as any,
+    isBuiltin: true,
+    builtin: (...args: RuntimeValue[]): Promise<RuntimeValue> => {
+      if (args.length === 1) return interpreter.callDrawing(undefined, args[0], null);
+      if (args.length !== 2) throw new Error('drawing() expects a prompt or an options object and a prompt.');
+      const [options, prompt] = args;
+      if (!options || typeof options !== 'object' || Array.isArray(options)) {
+        throw new Error('drawing() options must be an object.');
+      }
+      return interpreter.callDrawing(undefined, prompt, options);
+    },
+  });
+
   builtins.set('to_upper', {
     type: 'function',
     name: 'to_upper',

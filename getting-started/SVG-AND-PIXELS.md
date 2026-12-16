@@ -527,6 +527,18 @@ Draw.save_png("pixel_polygon.png", 100, 100)
 
 ---
 
+### Pixel Path — `Draw.pixel_path`
+
+Rasterizes SVG-style path data directly into the pixel buffer. It accepts `M`, `L`, `H`, `V`, `Q`, `T`, `C`, `S`, `A`, and `Z` commands, including lowercase relative forms. Multiple subpaths use even-odd fill. Set `filled` to `false` to draw only the path outline.
+
+```sesi
+allow "std/draw" in as Draw
+
+Draw.pixel_path("M 10 80 Q 50 10 90 80 L 10 80 Z", "#06d6a0", true)
+Draw.save_png("pixel_path.png", 100, 100)
+
+---
+
 ### Pixel Triangle — `Draw.pixel_triangle`
 
 Rasterizes a triangle into the pixel buffer.
@@ -888,6 +900,8 @@ Draw.edge_coverage(distance, width)
 Draw.project_camera(x, y, z, center_x, center_y, focal_px, near)
 Draw.distance_haze(surface, haze, distance, density)
 Draw.supersample_rgb(x, y, sample)
+Draw.supersample_rgba(x, y, sample)
+Draw.parse_color(color)
 
 // Math helpers for procedural drawing
 allow "std/math" in as Math
@@ -924,6 +938,7 @@ Draw.pixel_circle(cx, cy, r, color, filled = true)
 Draw.pixel_line(x1, y1, x2, y2, color)
 Draw.pixel_ellipse(cx, cy, rx, ry, color, filled = true)
 Draw.pixel_polygon(points, color, filled = true)
+Draw.pixel_path(d, color, filled = true)
 Draw.pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled = true)
 Draw.pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled = true)
 Draw.pixel_ring(cx, cy, radius, thickness, color)

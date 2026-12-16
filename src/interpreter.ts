@@ -1612,11 +1612,15 @@ export class Interpreter {
     return this.callDrawing(model, brief, config);
   }
 
-  public async callDrawing(model: RuntimeValue, brief: RuntimeValue, config: Record<string, RuntimeValue> | null): Promise<string> {
-    if (typeof model !== 'string' || model.trim() === '') {
+  public async callDrawing(model: RuntimeValue | undefined, brief: RuntimeValue, config: Record<string, RuntimeValue> | null): Promise<string> {
+    if (model !== undefined && (typeof model !== 'string' || model.trim() === '')) {
       throw new Error('drawing() expects a hosted model name string or alias.');
     }
-    const resolvedModel = this.resolveModelName(model.trim()).trim();
+    const resolvedModel = model === undefined
+      ? (process.env.OPENAI_API_KEY?.trim()
+        ? 'gpt-6.2-sol'
+        : process.env.ANTHROPIC_API_KEY?.trim() ? 'claude-sonnet-5-5' : 'gemini-4-hydrogen')
+      : this.resolveModelName(model.trim()).trim();
     const libraries = new Map([
       ['Draw', this.loadStdModule('std/draw')!],
       ['Math', this.loadStdModule('std/math')!],

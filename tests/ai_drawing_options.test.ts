@@ -44,6 +44,7 @@ async function main() {
   const originalCall = aiRuntime.callModel;
   const originalClient = aiRuntime['_client'];
   const originalPost = aiRuntime['postOpenAIResponses'];
+  const originalOpenAIKey = process.env.OPENAI_API_KEY;
   const requests: AIRequest[] = [];
   try {
     writeFileSync(first, 'first image');
@@ -55,7 +56,23 @@ async function main() {
     };
 
     for (const engine of ['interpreter', 'vm'] as const) {
+      const promptCall = 'let brief = "Draw the moon."\nlet source = drawing(brief)';
+      delete process.env.OPENAI_API_KEY;
+      assert.equal(await execute(promptCall, engine), generated);
+      assert.equal(requests.at(-1)?.model, 'gemini-4-hydrogen');
+      process.env.OPENAI_API_KEY = 'test-openai-key';
+      assert.equal(await execute(promptCall, engine), generated);
+      assert.equal(requests.at(-1)?.model, 'gpt-6.2-sol');
+      assert.equal(requests.at(-1)?.prompt, 'Draw the moon.');
+
+      const optionsCall = 'let options = {width: 1024, cache: false}\nlet source = drawing(options, "moon")';
+      assert.equal(await execute(optionsCall, engine), generated);
+      assert.equal(requests.at(-1)?.model, 'gpt-6.2-sol');
+      assert.equal(requests.at(-1)?.cache, false);
+      assert.ok(requests.at(-1)?.systemPrompt?.includes('Explicit canvas options: {"width":1024}'));
+
       assert.equal(await execute('let source = drawing("gemini-4-hydrogen") {images: "first.png", search: true} {"moon"}', engine), generated);
+      assert.equal(requests.at(-1)?.model, 'gemini-4-hydrogen');
       assert.deepEqual(requests.at(-1)?.images, [first]);
       assert.equal(requests.at(-1)?.search, true);
 
@@ -70,6 +87,12 @@ async function main() {
       assert.deepEqual(requests.at(-1)?.images, ['data:image/png;base64,YQ==']);
 
       const count = requests.length;
+      await assert.rejects(execute('let source = drawing()', engine), /expects a prompt/);
+      await assert.rejects(execute('let source = drawing([], "moon")', engine), /options must be an object/);
+      await assert.rejects(execute('let source = drawing({width: 0}, "moon")', engine), /positive integer/);
+      await assert.rejects(execute('let source = drawing("  ")', engine), /nonempty brief/);
+      await assert.rejects(execute('let source = drawing(null) {"moon"}', engine), /hosted model name/);
+      assert.equal(await execute('fn drawing(value) { return value + 1 }\nlet source = drawing(3)', engine), 4);
       for (const options of ['images: 42', 'images: ""', 'images: ["first.png", 4]', 'images: null', 'search: "true"']) {
         await assert.rejects(execute(`let source = drawing("gemini-4-hydrogen") {${options}} {"moon"}`, engine), /drawing\(\) (images|search) must be/);
       }
@@ -95,11 +118,13 @@ async function main() {
       assert.equal(await execute('let source = drawing("gpt-6.2-sol") {images: "first.png", search: true, cache: false} {"moon"}', engine), generated);
       await assert.rejects(execute('let source = drawing("gemini-4-hydrogen") {images: "missing.png", cache: false} {"moon"}', engine), /ENOENT/);
     }
-    console.log('drawing() image references and search passed in both runtimes and provider routes');
+    console.log('drawing() defaults, options, image references, and search passed in both runtimes');
   } finally {
     aiRuntime.callModel = originalCall;
     aiRuntime['_client'] = originalClient;
     aiRuntime['postOpenAIResponses'] = originalPost;
+    if (originalOpenAIKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalOpenAIKey;
     process.chdir(originalCwd);
     unlinkSync(first);
     unlinkSync(second);

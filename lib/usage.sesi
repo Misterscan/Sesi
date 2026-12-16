@@ -514,7 +514,7 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
   Notes:
   - Accepted keys are `model_name`, `thinkingLevel`, `max_tokens`, `images`, `cache`, `search`, `width`, `height`, `format`, and `filename`. Each supplied value is checked against its expected type.
   - The model defaults to `$SESI_DEFAULT_DRAWING_MODEL`, then `"gpt-6.2-sol"`. Other defaults are `"medium"` for `thinking`, `20000` for `max_tokens`, empty arrays for media and tools, `false` for `search`, 1024 for `width`, 1024 for `height`, `"png"` for `format`, and `"drawing.png"` for `filename`.
-  - Defaults use truthiness. In particular, `max_tokens: 0` resolves to `8192`.
+  - Defaults use truthiness. In particular, `max_tokens: 0` resolves to `20000`.
   - `config_used` is the actual configuration used, including resolved defaults. `duration` comes from `format_time`, and `cost` comes from `show_cost`.
   - An empty request raises `InvalidRequest`; invalid configuration raises `InvalidConfig`; errors from the model call are raised as `ModelError`.
 */

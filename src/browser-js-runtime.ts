@@ -170,6 +170,7 @@ export function browserJsRuntime(options: { assetsUrl?: string; workerUrl?: stri
   };
 
   const builtins: Record<string, (...args: any[]) => any> = Object.create(null);
+  builtins.drawing = () => { throw new Error('drawing() is only supported by the Node Sesi runtimes.'); };
   builtins.show = (...values: any[]) => { console.log(values.map(stringify).join(' ')); return null; };
   builtins.str = stringify;
   const number = (value: any): number | null => {
