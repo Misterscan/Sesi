@@ -823,8 +823,13 @@ Extract:
     - theme: The theme of the diagram, either "light" or "dark" (default is "light").
     - style: The style of the diagram (default is "minimalist").
     - ratio: The aspect ratio of the diagram (default is "standard").
+        - custom: Optional. An object specifying custom width and height for the diagram's aspect ratio (default is not set). Overrides aspect ratio preset if provided.
     - kind: The format of the diagram, either "svg" or "png" (default is "svg").
     - filename: The filename to save the generated diagram (default is "diagram_<timestamp>.svg").
+    - cached: Boolean flag indicating whether to use cached diagrams if available (default is false).
+    - images: An array of image file paths to use as references for the diagram (default is an empty array).
+    - search_enabled: Boolean flag indicating whether to enable search for additional resources (default is true).
+    - max_tokens: The maximum number of tokens to use for the diagram generation (default is 25000).
   - provider: The model provider to use (default is "gpt").
   - config: Boolean flag indicating whether to return detailed configuration and cost information (default is false).
 
@@ -838,6 +843,11 @@ Extract:
   ```
 
   Notes:
+  - Supported types are "auto", "flowchart", "architecture", "sequence", "erd", "class", "state", "network", "mindmap", "timeline", "infographic", and "illustration".
+  - Supported formats include "svg" and "png".
+  - Supported styles are "minimalist", "corporate", "editorial", "sketch", and "educational".
+  - Supported themes are "light" and "dark".
+  - Supported aspect ratios are "standard", "landscape", "portrait", "square", "banner", "ultra_wide", "document", "presentation", and "custom".
   - The diagram is automatically saved to disk with the specified filename.
   - The returned value is a base64 encoded string of the diagram unless `config` is set to true, in which case detailed information is returned.
 */
@@ -849,6 +859,14 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     let ratio = options.ratio | to_lower || "standard"
     let format = options.format | to_lower || "svg"
     let filename = options.filename || "diagram_" + time() + "." + format
+    let cached = options.cached || false
+    let tokens = options.max_tokens || 25000
+    if !is_number(tokens) { raise_error("ParameterError", "Invalid max_tokens parameter " + tokens + ". Expected an integer.") }
+    let images = options.images || []
+    let search_enabled = options.search_enabled || true
+    if !is_bool(search_enabled) { raise_error("ParameterError", "Invalid search_enabled parameter " + search_enabled + ". Expected a boolean.") }
+    if !is_array(images) { raise_error("ParameterError", "Invalid images parameter " + images + ". Expected an array.") }
+    for img in images { if !exists(img) { raise_error("FileError", img +" does not exist.") } }
 
     if theme != "light" && theme != "dark" { TERM.warning("Invalid theme specified. Defaulting to 'light'."); theme = "light" }
     let types = ["auto", "flowchart", "architecture", "sequence", "erd", "class", "state", "network", "mindmap", "timeline", "infographic", "illustration"]
@@ -870,10 +888,24 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
         banner: { width: 1600, height: 400 },
         ultra_wide: { width: 1920, height: 720 },
         document: { width: 1240, height: 1754 },
-        presentation: { width: 1920, height: 1080 }
-
+        presentation: { width: 1920, height: 1080 },
+        custom: { width: 0, height: 0 }
     }
-    if !includes(sizes | keys, ratio) { TERM.warning("Invalid diagram ratio specified. Defaulting to 'standard'."); ratio = "standard" }
+    if is_object(options.ratio.custom) {
+        let w = options.ratio.custom.width
+        let h = options.ratio.custom.height
+        if w && h {
+            sizes.custom.width = w
+            sizes.custom.height = h
+            ratio = "custom"
+        } else {
+            TERM.warning("Custom ratio specified but width and height not provided. Defaulting to 'standard'.")
+            ratio = "standard"
+        }
+    } else if !includes(sizes | keys, ratio) {
+        TERM.warning("Invalid diagram ratio specified. Defaulting to 'standard'.")
+        ratio = "standard"
+    }
     if get_ext(filename) != format { format = get_ext(filename) }
     if format != "svg" && format != "png" { raise_error("FormatError", "Invalid format specified. Only 'svg' and 'png' are supported.") }
     let modelName = ""
@@ -881,9 +913,16 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     else if provider == "claude" { modelName = "claude-opus-5-5" }
     else if provider == "gemini" { modelName = "gemini-4-hydrogen" }
     else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-4-hydrogen" }
-    style = styles[style | to_lower]
-    prompt illustration {"A professional, accurate, self-contained diagram ("type") based on the user's request. Theme: '"theme" mode'. Style: '"style"'.\n\nPrioritize:
+    style = style + ": " + styles[style | to_lower]
+    prompt illustration {"A professional, accurate, detailed self-contained diagram ("type") based on the user's request. Theme: '"theme" mode'. Style: '"style"'.\n\n# IMPORTANT:
+(For SVGs)
+- Include a valid viewBox.
+- Use reusable definitions and patterns.
+- Preserve text as text elements.
+- Include a title and description.
+(For Both SVG and PNG)
 - Conceptual and technical accuracy
+- Associative visual elements
 - Clear visual hierarchy
 - Readable typography
 - Consistent spacing and alignment
@@ -893,7 +932,6 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
 - No unintended overlapping elements
 - No clipped content
 - No text outside the canvas
-- No unnecessary decorative elements
 - Sufficient padding around content
 - All requested concepts are represented\n\nPreserve the user's terminology and do not invent unsupported relationships or technical details.\nUser Request: " promptText}
 if format == "svg" {
@@ -907,7 +945,11 @@ if format == "svg" {
             width: sizes[ratio].width,
             height: sizes[ratio].height,
             format: format,
-            filename: filename
+            images: images,
+            search: search_enabled,
+            filename: filename,
+            cache: cached,
+            max_tokens: tokens
         }
     )
     if !exists(filename) { raise_error("DiagramError", "An error occurred while generating the diagram:" + r) }
