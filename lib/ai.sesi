@@ -11,7 +11,7 @@ allow "string" in with {toPascal, toKebab, substring}
 allow "timestamp" in with {format_time, formattedTime, localTime, getDate}
 allow "refs" in as DOCS
 allow "ansi" in as TERM
-allow "usage" in with {track_model, track_structured_model, track_image}
+allow "usage" in with {track_model, track_structured_model, track_image, track_drawing}
 
 let _ = DOCS.BUILTINS + "\n" + DOCS.getAUDIO() + "\n" + DOCS.getSVG_PIXELS() + "\n" + DOCS.getVARIABLES() + "\n" + DOCS.getFUNCTIONS() + "\n" + DOCS.getMAKE() + "\n" + DOCS.getGUIDE()
 /**
@@ -88,10 +88,14 @@ export fn local(promptText: string) -> string {
   ```
 
   Notes:
-  - Uses the `gemini-3.5-flash-lite` model with web search capability enabled.
+  - Automatically selects the AI model based on available API keys: OpenAI, Anthropic, or Gemini, with web search capability enabled.
   - If `config` is true, the response will include configuration and cost details.
 */
 export fn onlineSearch(query: string, config = false) -> object {
+    let modelName = ""
+    if $OPENAI_API_KEY { modelName = "gpt-6-luna" }
+    else if $ANTHROPIC_API_KEY { modelName = "claude-haiku-5-5" }
+    else { modelName = "gemini-3.5-flash-lite" }
     prompt searchInstructions {"You have access to a search tool that can retrieve information from the web. Use this tool to find relevant information based on the user's query. Provide your findings, and include links to the sources."}
     let results = track_structured_model(
         "Search for the following query: " + query + "\nReturn only the relevant information and links to the sources.", {
@@ -100,7 +104,7 @@ export fn onlineSearch(query: string, config = false) -> object {
             links: "array"
         },
         {
-            model_name: "gemini-3.5-flash-lite",
+            model_name: modelName,
             system: searchInstructions,
             thinking: "medium",
             search: true,
@@ -154,15 +158,19 @@ export fn onlineSearch(query: string, config = false) -> object {
   ```
 
   Notes:
-  - Uses the `gemini-3.5-flash-lite` model configured with a calculator persona.
+  - Automatically selects the AI model based on available API keys: OpenAI, Anthropic, or Gemini.
   - If `config` is true, the response will include configuration and cost details.
 */
 export fn calculate(promptText: any, config = false) -> any {
+    let modelName = ""
+    if $OPENAI_API_KEY { modelName = "gpt-6-luna" }
+    else if $ANTHROPIC_API_KEY { modelName = "claude-haiku-5-5" }
+    else { modelName = "gemini-3.5-flash-lite" }
     prompt calculator {"You are a reliable and accurate calculator. You are tasked with performing calculations based on user input.
 If the input is a mathematical expression, evaluate it and provide the number only.
 If the input is a word problem or a question that requires calculations, break down the problem step by step in human-readable form and provide the final answer."}
     let r = track_model("Calculate the following: " + promptText | str, {
-            model_name: "gemini-3.5-flash-lite",
+            model_name: modelName,
             system: calculator,
             thinking: "medium",
             response: "full"
@@ -177,6 +185,52 @@ If the input is a word problem or a question that requires calculations, break d
             cost: r.cost,
             duration: r.duration,
             answer: r.response,
+            complete_log: r
+        }
+    }
+    return r.response
+}
+
+/**
+  Rewrites content for clarity, coherence, and style while preserving meaning and important details.
+
+  Parameters:
+  - promptText: The content to rewrite.
+  - provider: Optional. The AI provider to use for rewriting (default "gemini").
+  - config: Optional boolean to include configuration details in the response.
+
+  Returns:
+  - An object containing the rewritten content, and optionally configuration and cost if `config` is true.
+  - If `config` is false, only the rewritten content will be returned.
+
+  Example:
+  ```sesi
+  let rewritten = rewrite("The quick brown fox jumps over the lazy dog.")
+  show rewritten
+  ```
+*/
+export fn rewrite(promptText: string, provider: string = "gemini", config = false) -> any {
+    let modelName = ""
+    if provider == "gpt" { modelName = "gpt-6-luna" }
+    else if provider == "claude" { modelName = "claude-haiku-5-5" }
+    else { modelName = "gemini-3.5-flash-lite" }
+    prompt rewriter {"You are a professional content rewriter. Rewrite the following content based on user input. Optimize for clarity, coherence, and style. Do not alter the meaning of the content or remove any important information like names, dates, prices, or other critical details."}
+    let r = track_model("Rewrite the following content: " + promptText, {
+            model_name: modelName,
+            system: rewriter,
+            thinking: "medium",
+            response: "full"
+        }
+    )
+    if r.response | is_null { raise_error("RewriteError", "An error occurred while performing the rewrite:" + r) }
+    show "Time taken:" r.duration
+    if config {
+        return {
+            configuration: r.config_used,
+            request: promptText,
+            cost: r.cost,
+            duration: r.duration,
+            rewritten: r.response,
             complete_log: r
         }
     }
@@ -620,258 +674,7 @@ If a field doesn't require an entry, simply leave it empty.",
   - If `config` is set to false, only the improved prompt string will be returned.
 */
 export fn improvePrompt(promptText: string, maxTokens: number = 1024, sesiGuide: bool = false, modelName, config = false) -> any {
-    let ai_terms = [
-        {
-            "word_or_phrase": "delve (into)",
-            "cluster": "Academic",
-            "replacement": "look at, examine"
-        },
-        {
-            "word_or_phrase": "underscore / underscores",
-            "cluster": "Academic",
-            "replacement": "point to, show"
-        },
-        {
-            "word_or_phrase": "showcase / showcasing",
-            "cluster": "Academic",
-            "replacement": "present, demonstrate"
-        },
-        {
-            "word_or_phrase": "intricate",
-            "cluster": "Academic",
-            "replacement": "complex, detailed"
-        },
-        {
-            "word_or_phrase": "meticulous",
-            "cluster": "Academic",
-            "replacement": "careful, thorough"
-        },
-        {
-            "word_or_phrase": "comprehensive",
-            "cluster": "Academic",
-            "replacement": "full, complete"
-        },
-        {
-            "word_or_phrase": "notably",
-            "cluster": "Academic",
-            "replacement": "in particular"
-        },
-        {
-            "word_or_phrase": "crucial",
-            "cluster": "Academic",
-            "replacement": "important, key"
-        },
-        {
-            "word_or_phrase": "pivotal",
-            "cluster": "Academic",
-            "replacement": "central, key"
-        },
-        {
-            "word_or_phrase": "realm",
-            "cluster": "Academic",
-            "replacement": "area, field"
-        },
-        {
-            "word_or_phrase": "lens / through the lens of",
-            "cluster": "Academic",
-            "replacement": "viewpoint; in terms of"
-        },
-        {
-            "word_or_phrase": "exhibited",
-            "cluster": "Academic",
-            "replacement": "showed"
-        },
-        {
-            "word_or_phrase": "multifaceted",
-            "cluster": "Academic",
-            "replacement": "many-sided"
-        },
-        {
-            "word_or_phrase": "encompasses",
-            "cluster": "Academic",
-            "replacement": "covers, includes"
-        },
-        {
-            "word_or_phrase": "facilitates",
-            "cluster": "Academic",
-            "replacement": "helps, allows"
-        },
-        {
-            "word_or_phrase": "elucidates",
-            "cluster": "Academic",
-            "replacement": "explains"
-        },
-        {
-            "word_or_phrase": "discernible",
-            "cluster": "Academic",
-            "replacement": "visible, clear"
-        },
-        {
-            "word_or_phrase": "underpinning",
-            "cluster": "Academic",
-            "replacement": "supporting"
-        },
-        {
-            "word_or_phrase": "insights",
-            "cluster": "Academic",
-            "replacement": "findings, points"
-        },
-        {
-            "word_or_phrase": "within",
-            "cluster": "Academic",
-            "replacement": "in"
-        },
-        {
-            "word_or_phrase": "across",
-            "cluster": "Academic",
-            "replacement": "in, throughout"
-        },
-        {
-            "word_or_phrase": "particularly",
-            "cluster": "Academic",
-            "replacement": "especially"
-        },
-        {
-            "word_or_phrase": "noteworthy",
-            "cluster": "Academic",
-            "replacement": "worth mentioning"
-        },
-        {
-            "word_or_phrase": "leverage",
-            "cluster": "Business",
-            "replacement": "use"
-        },
-        {
-            "word_or_phrase": "utilize",
-            "cluster": "Business",
-            "replacement": "use"
-        },
-        {
-            "word_or_phrase": "streamline",
-            "cluster": "Business",
-            "replacement": "simplify"
-        },
-        {
-            "word_or_phrase": "elevate",
-            "cluster": "Business",
-            "replacement": "improve, raise"
-        },
-        {
-            "word_or_phrase": "unlock",
-            "cluster": "Business",
-            "replacement": "open up, make possible"
-        },
-        {
-            "word_or_phrase": "seamlessly",
-            "cluster": "Business",
-            "replacement": "smoothly, without extra steps"
-        },
-        {
-            "word_or_phrase": "cutting-edge",
-            "cluster": "Business",
-            "replacement": "new, recent"
-        },
-        {
-            "word_or_phrase": "robust",
-            "cluster": "Business",
-            "replacement": "solid, reliable"
-        },
-        {
-            "word_or_phrase": "innovative",
-            "cluster": "Business",
-            "replacement": "new"
-        },
-        {
-            "word_or_phrase": "results-driven",
-            "cluster": "Business",
-            "replacement": "effective"
-        },
-        {
-            "word_or_phrase": "actionable",
-            "cluster": "Business",
-            "replacement": "usable, practical"
-        },
-        {
-            "word_or_phrase": "groundbreaking",
-            "cluster": "Business",
-            "replacement": "new, original"
-        },
-        {
-            "word_or_phrase": "transformative",
-            "cluster": "Business",
-            "replacement": "significant, major"
-        },
-        {
-            "word_or_phrase": "state-of-the-art",
-            "cluster": "Business",
-            "replacement": "latest, newest"
-        },
-        {
-            "word_or_phrase": "additionally",
-            "cluster": "Transitional",
-            "replacement": "also, and"
-        },
-        {
-            "word_or_phrase": "furthermore",
-            "cluster": "Transitional",
-            "replacement": "also, and"
-        },
-        {
-            "word_or_phrase": "moreover",
-            "cluster": "Transitional",
-            "replacement": "also"
-        },
-        {
-            "word_or_phrase": "in order to",
-            "cluster": "Transitional",
-            "replacement": "to"
-        },
-        {
-            "word_or_phrase": "due to the fact that",
-            "cluster": "Transitional",
-            "replacement": "because"
-        },
-        {
-            "word_or_phrase": "a wide range of",
-            "cluster": "Transitional",
-            "replacement": "several, or the actual number"
-        },
-        {
-            "word_or_phrase": "today's fast-paced world",
-            "cluster": "Hedge / closer",
-            "replacement": "name the actual year or field"
-        },
-        {
-            "word_or_phrase": "notable works include",
-            "cluster": "Hedge / closer",
-            "replacement": "name the two or three that matter"
-        },
-        {
-            "word_or_phrase": "aims to explore",
-            "cluster": "Hedge / closer",
-            "replacement": "examines, tests"
-        },
-        {
-            "word_or_phrase": "it is worth noting",
-            "cluster": "Hedge / closer",
-            "replacement": "state the fact directly"
-        },
-        {
-            "word_or_phrase": "plays a vital role in",
-            "cluster": "Hedge / closer",
-            "replacement": "matters to, shapes"
-        },
-        {
-            "word_or_phrase": "serves as a testament to",
-            "cluster": "Hedge / closer",
-            "replacement": "shows, proves"
-        },
-        {
-            "word_or_phrase": "boasts",
-            "cluster": "Hedge / closer",
-            "replacement": "has, includes"
-        }
-    ]
+    let ai_terms = [{"word_or_phrase":"delve (into)","cluster":"Academic","replacement":"look at, examine"},{"word_or_phrase":"underscore / underscores","cluster":"Academic","replacement":"point to, show"},{"word_or_phrase":"showcase / showcasing","cluster":"Academic","replacement":"present, demonstrate"},{"word_or_phrase":"intricate","cluster":"Academic","replacement":"complex, detailed"},{"word_or_phrase":"meticulous","cluster":"Academic","replacement":"careful, thorough"},{"word_or_phrase":"comprehensive","cluster":"Academic","replacement":"full, complete"},{"word_or_phrase":"notably","cluster":"Academic","replacement":"in particular"},{"word_or_phrase":"crucial","cluster":"Academic","replacement":"important, key"},{"word_or_phrase":"pivotal","cluster":"Academic","replacement":"central, key"},{"word_or_phrase":"realm","cluster":"Academic","replacement":"area, field"},{"word_or_phrase":"lens / through the lens of","cluster":"Academic","replacement":"viewpoint; in terms of"},{"word_or_phrase":"exhibited","cluster":"Academic","replacement":"showed"},{"word_or_phrase":"multifaceted","cluster":"Academic","replacement":"many-sided"},{"word_or_phrase":"encompasses","cluster":"Academic","replacement":"covers, includes"},{"word_or_phrase":"facilitates","cluster":"Academic","replacement":"helps, allows"},{"word_or_phrase":"elucidates","cluster":"Academic","replacement":"explains"},{"word_or_phrase":"discernible","cluster":"Academic","replacement":"visible, clear"},{"word_or_phrase":"underpinning","cluster":"Academic","replacement":"supporting"},{"word_or_phrase":"insights","cluster":"Academic","replacement":"findings, points"},{"word_or_phrase":"within","cluster":"Academic","replacement":"in"},{"word_or_phrase":"across","cluster":"Academic","replacement":"in, throughout"},{"word_or_phrase":"particularly","cluster":"Academic","replacement":"especially"},{"word_or_phrase":"noteworthy","cluster":"Academic","replacement":"worth mentioning"},{"word_or_phrase":"leverage","cluster":"Business","replacement":"use"},{"word_or_phrase":"utilize","cluster":"Business","replacement":"use"},{"word_or_phrase":"streamline","cluster":"Business","replacement":"simplify"},{"word_or_phrase":"elevate","cluster":"Business","replacement":"improve, raise"},{"word_or_phrase":"unlock","cluster":"Business","replacement":"open up, make possible"},{"word_or_phrase":"seamlessly","cluster":"Business","replacement":"smoothly, without extra steps"},{"word_or_phrase":"cutting-edge","cluster":"Business","replacement":"new, recent"},{"word_or_phrase":"robust","cluster":"Business","replacement":"solid, reliable"},{"word_or_phrase":"innovative","cluster":"Business","replacement":"new"},{"word_or_phrase":"results-driven","cluster":"Business","replacement":"effective"},{"word_or_phrase":"actionable","cluster":"Business","replacement":"usable, practical"},{"word_or_phrase":"groundbreaking","cluster":"Business","replacement":"new, original"},{"word_or_phrase":"transformative","cluster":"Business","replacement":"significant, major"},{"word_or_phrase":"state-of-the-art","cluster":"Business","replacement":"latest, newest"},{"word_or_phrase":"additionally","cluster":"Transitional","replacement":"also, and"},{"word_or_phrase":"furthermore","cluster":"Transitional","replacement":"also, and"},{"word_or_phrase":"moreover","cluster":"Transitional","replacement":"also"},{"word_or_phrase":"in order to","cluster":"Transitional","replacement":"to"},{"word_or_phrase":"due to the fact that","cluster":"Transitional","replacement":"because"},{"word_or_phrase":"a wide range of","cluster":"Transitional","replacement":"several, or the actual number"},{"word_or_phrase":"today's fast-paced world","cluster":"Hedge / closer","replacement":"name the actual year or field"},{"word_or_phrase":"notable works include","cluster":"Hedge / closer","replacement":"name the two or three that matter"},{"word_or_phrase":"aims to explore","cluster":"Hedge / closer","replacement":"examines, tests"},{"word_or_phrase":"it is worth noting","cluster":"Hedge / closer","replacement":"state the fact directly"},{"word_or_phrase":"plays a vital role in","cluster":"Hedge / closer","replacement":"matters to, shapes"},{"word_or_phrase":"serves as a testament to","cluster":"Hedge / closer","replacement":"shows, proves"},{"word_or_phrase":"boasts","cluster":"Hedge / closer","replacement":"has, includes"}]
     let exclude = []
     for term in ai_terms { exclude | push("Instead of saying`" + term.word_or_phrase + "`, try working with `" + term.replacement + "` or similar alternatives") }
     if !modelName { modelName = "gemini-3.5-flash-lite" }
@@ -1008,6 +811,123 @@ Extract:
         }
     }
     return meta.response
+}
+
+/**
+  Generates a diagram based on a user prompt.
+
+  Parameters:
+  - promptText: Description or requirements of the diagram to generate.
+  - options: An object containing optional parameters for the diagram generation, such as:
+    - type: The type of diagram to generate (default is "auto").
+    - theme: The theme of the diagram, either "light" or "dark" (default is "light").
+    - style: The style of the diagram (default is "minimalist").
+    - ratio: The aspect ratio of the diagram (default is "standard").
+    - kind: The format of the diagram, either "svg" or "png" (default is "svg").
+    - filename: The filename to save the generated diagram (default is "diagram_<timestamp>.svg").
+  - provider: The model provider to use (default is "gpt").
+  - config: Boolean flag indicating whether to return detailed configuration and cost information (default is false).
+
+  Returns:
+  - A base64 encoded string of the generated diagram, or an object with detailed configuration and cost information if `config` is true.
+
+  Example:
+  ```sesi
+  let diagramData = diagram("User authentication for a web application", { type: "flowchart", theme: "dark", style: "corporate", ratio: "standard", kind: "png", filename: "auth_flow.png" })
+  show diagramData
+  ```
+
+  Notes:
+  - The diagram is automatically saved to disk with the specified filename.
+  - The returned value is a base64 encoded string of the diagram unless `config` is set to true, in which case detailed information is returned.
+*/
+export fn diagram(promptText: string, options: object, provider: string = "gpt", config = false) -> any {
+    if !is_object(options) && !is_null(options) { raise_error("ParameterError", "Invalid options parameter " + options + ". Expected an object.")}
+    let type = options.type | to_lower || "auto"
+    let theme = options.theme | to_lower || "light"
+    let style = options.style | to_lower || "educational"
+    let ratio = options.ratio | to_lower || "standard"
+    let format = options.format | to_lower || "svg"
+    let filename = options.filename || "diagram_" + time() + "." + format
+
+    if theme != "light" && theme != "dark" { TERM.warning("Invalid theme specified. Defaulting to 'light'."); theme = "light" }
+    let types = ["auto", "flowchart", "architecture", "sequence", "erd", "class", "state", "network", "mindmap", "timeline", "infographic", "illustration"]
+    let styles = {
+        minimalist: "Restrained palette, generous whitespace, simple geometry",
+        corporate: "Professional typography, structured grids, muted accent colors",
+        editorial: "Expressive typography, asymmetric composition, publication-style layout",
+        sketch: "Hand-drawn appearance, informal connectors, whiteboard aesthetic",
+        educational: "Clear annotations, explanatory labels, accessible visual hierarchy"
+    }
+    if !includes(types, type) { TERM.warning("Invalid diagram type specified. Defaulting to 'infographic'."); type = "infographic" }
+    if type == "auto" { type = "relevant to the user's request" }
+    if !includes(styles | keys, style) { TERM.warning("Invalid diagram style specified. Defaulting to 'minimalist'."); style = "minimalist" }
+    let sizes = {
+        standard: { width: 1024, height: 768 },
+        landscape: { width: 1600, height: 900 },
+        portrait: { width: 800, height: 1200 },
+        square: { width: 1024, height: 1024 },
+        banner: { width: 1600, height: 400 },
+        ultra_wide: { width: 1920, height: 720 },
+        document: { width: 1240, height: 1754 },
+        presentation: { width: 1920, height: 1080 }
+
+    }
+    if !includes(sizes | keys, ratio) { TERM.warning("Invalid diagram ratio specified. Defaulting to 'standard'."); ratio = "standard" }
+    if get_ext(filename) != format { format = get_ext(filename) }
+    if format != "svg" && format != "png" { raise_error("FormatError", "Invalid format specified. Only 'svg' and 'png' are supported.") }
+    let modelName = ""
+    if provider == "gpt" { modelName = "gpt-6.2-sol" }
+    else if provider == "claude" { modelName = "claude-opus-5-5" }
+    else if provider == "gemini" { modelName = "gemini-4-hydrogen" }
+    else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-4-hydrogen" }
+    style = styles[style | to_lower]
+    prompt illustration {"A professional, accurate, self-contained diagram ("type") based on the user's request. Theme: '"theme" mode'. Style: '"style"'.\n\nPrioritize:
+- Conceptual and technical accuracy
+- Clear visual hierarchy
+- Readable typography
+- Consistent spacing and alignment
+- Unambiguous connections and directional arrows
+- Appropriate use of color
+- Accessibility and contrast\n\nEnsure:
+- No unintended overlapping elements
+- No clipped content
+- No text outside the canvas
+- No unnecessary decorative elements
+- Sufficient padding around content
+- All requested concepts are represented\n\nPreserve the user's terminology and do not invent unsupported relationships or technical details.\nUser Request: " promptText}
+if format == "svg" {
+    illustration = illustration | swap("Prioritize:\n", "Prioritize:\n- Include a valid viewBox.
+- Use reusable definitions and patterns.
+- Preserve text as text elements.
+- Include a title and description.\n")
+}
+    let r = track_drawing(illustration, {
+            model_name: modelName,
+            width: sizes[ratio].width,
+            height: sizes[ratio].height,
+            format: format,
+            filename: filename
+        }
+    )
+    if !exists(filename) { raise_error("DiagramError", "An error occurred while generating the diagram:" + r) }
+    show "Time taken:" r.duration
+    if config {
+        return {
+            configuration: r.config_used,
+            request: promptText,
+            type: type,
+            theme: theme,
+            style: style,
+            ratio: sizes[ratio],
+            format: format,
+            cost: r.cost,
+            duration: r.duration,
+            filename: filename,
+            complete_log: r
+        }
+    }
+    return r
 }
 
 /**
@@ -2096,7 +2016,11 @@ export fn genSQL(promptText: string, modelName, config = false) -> any {
   ```
 */
 export fn genMarkdown(promptText: string, modelName, config = false) -> string? | any {
-    if !modelName { modelName = "gpt-6.1-terra" }
+    if !modelName {
+        if $ANTHROPIC_API_KEY { modelName = "claude-sonnet-5-5" }
+        else if $OPENAI_API_KEY { modelName = "gpt-6.1-terra" } 
+        else { modelName = "gemini-3.8-flash" }
+    }
     let r = ""
     prompt sys {"You are a professional and organized software developer. You are tasked with generating Markdown content based on user input."}
     prompt makeMarkdown {"Generate Markdown content for the following prompt: "promptText}
@@ -2343,12 +2267,11 @@ fn runModelStep(stepName: string, stepNumber: number, modelName: string, thinkin
   - Generation Steps:
     1. Draft the initial website structure and content.
     2. Apply styling and visual design.
-    3. Accessibility and semantic HTML validation.
-    4. Optimize the website for performance and responsiveness.
-    5. Enhance the website with additional features and improvements.
-    6. Final review and quality assurance of the website.
-    7. If necessary, iterate on previous steps to refine and improve the website based on feedback and evaluation.
-    8. If set to true, minify and prepare the final version of the website for deployment.
+    3. Optimize the website for performance and responsiveness.
+    4. Enhance the website with additional features and improvements.
+    5. Final review and quality assurance of the website.
+    6. If necessary, iterate on previous steps to refine and improve the website based on feedback and evaluation.
+    7. If set to true, minify and prepare the final version of the website for deployment.
 */
 export fn genHTML(promptText: string, purpose: string = "", minify: bool = false) -> string {
     let dir = "drafts/"; make_dir(dir)
@@ -2391,9 +2314,8 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     // Define system prompts for different aspects of website generation
     prompt sys1 {"You are a product-oriented frontend architect."}
     prompt sys2 {"You are a senior UI/visual designer specializing in production CSS."}
-    prompt sys3 {"You are an HTML semantics and accessibility specialist."}
-    prompt sys4 {"You are a responsive frontend engineer specializing in mobile layouts."}
-    prompt sys5 {"You are a senior vanilla JavaScript engineer focused on robust UI behavior."}
+    prompt sys3 {"You are a responsive frontend engineer specializing in mobile layouts."}
+    prompt sys4 {"You are a senior vanilla JavaScript engineer focused on robust UI behavior."}
     prompt eval {"You are a frontend QA engineer. Find defects. Do not redesign."}
     prompt makeSite {"Draft a website for the following purpose: "purpose" and based on the following prompt: "promptText"
     Return only the HTML/CSS template code for the website without any additional explanations or comments."}
@@ -2413,32 +2335,23 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     let step2 = runModelStep("styling", 2, "gpt-6.2-sol", "medium", sys2, step2Input)
     saveDraft(filename, step2, 2, "CSS Enhancement")
 
-    let logStep3 = "Step 3: Ensuring proper semantic tags and accessibility...\n"
+    let logStep3 = "Step 3: Ensuring the website is responsive and mobile-friendly...\n"
     TERM.info(logStep3)
-    prompt step3Input {"Ensure proper semantic tags without altering the existing design and functionality:
+    prompt step3Input {"Ensure the website is responsive and mobile-friendly without altering the existing design and functionality:
     " step2 "
-    Return only the optimized HTML/CSS code without any additional explanations or comments. DO NOT REMOVE ANY EXISTING FUNCTIONALITY, CONTENT, OR DESIGN ELEMENTS."}
-
-    let step3 = runModelStep("optimization", 3, "gpt-6.1-terra", "medium", sys3, step3Input)
-    saveDraft(filename, step3, 3, "Semantics and Accessibility")
-
-    let logStep4 = "Step 4: Ensuring the website is responsive and mobile-friendly...\n"
-    TERM.info(logStep4)
-    prompt step4Input {"Ensure the website is responsive and mobile-friendly without altering the existing design and functionality:
-    " step3 "
     Return only the responsive and mobile-friendly HTML/CSS code without any additional explanations or comments."}
 
-    let step4 = runModelStep("responsive", 4, "gemini-4-hydrogen", "medium", sys4, step4Input)
-    saveDraft(filename, step4, 4, "Responsive Check")
+    let step3 = runModelStep("responsive", 3, "gpt-6.1-terra", "medium", sys3, step3Input)
+    saveDraft(filename, step3, 3, "Responsive Check")
 
     let finalLog = "Final Step: Adding or enhancing present JavaScript functionality and interactivity...\n"
     TERM.info(finalLog)
     prompt finalInput {"Add or enhance present JavaScript functionality and interactive elements:
-    " step4 "
+    " step3 "
     Return only the final self-contained HTML/CSS/JS code for the website, without any additional explanations or comments."}
 
-    let finalStep = runModelStep("interactivity", 5, "gpt-6.1-terra", "medium", sys5, finalInput)
-    saveDraft(filename, finalStep, 5, "JS Functionality")
+    let finalStep = runModelStep("interactivity", 4, "gemini-4-hydrogen", "medium", sys4, finalInput)
+    saveDraft(filename, finalStep, 4, "JS Functionality")
 
     let evalLog = "Evaluation Step: Reviewing the final website for any defects, issues, or areas of improvement...\n"
     TERM.info(evalLog)
@@ -2470,14 +2383,14 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     " finalStep}
 
     // Run the evaluation step to review the final website for defects and issues.
-    let evalRaw = runModelStep("evaluation", 6, "gemini-3.5-flash-lite", "high", eval, evalInput, false)
+    let evalRaw = runModelStep("evaluation", 5, "gemini-3.5-flash-lite", "high", eval, evalInput, false)
     // Parse the evaluation output into a structured format.
     let evalStep = {}
     try {
         evalStep = structured_output({broken: string, semantic: string, accessibility: string, responsive: string, js: string, requirements: string})(evalRaw)
     } catch (error) {
         let errorText = to_json(error)
-        logSteps("evaluation_parse", 6, "gemini-3.5-flash-lite", "high", eval, evalInput, errorText, false, "failed")
+        logSteps("evaluation_parse", 5, "gemini-3.5-flash-lite", "high", eval, evalInput, errorText, false, "failed")
         raise_error("EvaluationParseFailed", errorText)
     }
 
@@ -2493,8 +2406,8 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
         " finalStep "
         Return only the fixed HTML/CSS/JS code without any additional explanations or commentse."}
 
-        let fixedStep = runModelStep("defect_fix", 7, "gpt-6.2-sol", "medium", defectFixer, fixedInput)
-        saveDraft(filename, fixedStep, 7, "Defect Revision")
+        let fixedStep = runModelStep("defect_fix", 6, "gpt-6.2-sol", "medium", defectFixer, fixedInput)
+        saveDraft(filename, fixedStep, 6, "Defect Revision")
         finalStep = fixedStep
     }
 
@@ -2502,7 +2415,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
         let minifyLog = "Minification Step: Minifying the final HTML for optimal performance...\n"
         TERM.info(minifyLog)
         let minifiedStep = minify_html(finalStep)
-        saveDraft(filename, minifiedStep, 8, "HTML Minification")
+        saveDraft(filename, minifiedStep, 7, "HTML Minification")
         finalStep = minifiedStep
     }
 
@@ -2983,12 +2896,8 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     prompt sys3 {"
     # REFERENCE:
     "contents"
-    You are an HTML semantics and accessibility specialist."}
-    prompt sys4 {"
-    # REFERENCE:
-    "contents"
     You are a responsive frontend engineer specializing in mobile layouts."}
-    prompt sys5 {"
+    prompt sys4 {"
     # REFERENCE:
     "contents"
     You are a senior vanilla JavaScript engineer focused on robust UI behavior."}
@@ -3018,32 +2927,23 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     let step2 = runModelStep("styling", 2, "gpt-6.2-sol", "medium", sys2, step2Input)
     saveDraft(filename, step2, 2, "CSS Enhancement")
 
-    let logStep3 = "Step 3: Ensuring proper semantic tags...\n"
+    let logStep3 = "Step 3: Ensuring the website is responsive and mobile-friendly...\n"
     TERM.info(logStep3)
-    prompt step3Input {"Ensure proper semantic tags are applied without altering the existing design and functionality:
+    prompt step3Input {"Ensure the website is responsive and mobile-friendly without altering the existing design and functionality:
     " step2 "
-    Return only the HTML/CSS code with the applied semantic tags without any additional explanations or comments. DO NOT REMOVE ANY EXISTING FUNCTIONALITY, CONTENT, OR DESIGN ELEMENTS."}
-
-    let step3 = runModelStep("semantics", 3, "gpt-6.1-terra", "medium", sys3, step3Input)
-    saveDraft(filename, step3, 3, "Semantics Tagging")
-
-    let logStep4 = "Step 4: Ensuring the website is responsive and mobile-friendly...\n"
-    TERM.info(logStep4)
-    prompt step4Input {"Ensure the website is responsive and mobile-friendly without altering the existing design and functionality:
-    " step3 "
     Return only the responsive and mobile-friendly HTML/CSS code without any additional explanations or comments."}
 
-    let step4 = runModelStep("responsive", 4, "gemini-4-hydrogen", "medium", sys4, step4Input)
-    saveDraft(filename, step4, 4, "Responsive Check")
+    let step3 = runModelStep("responsive", 3, "gemini-4-hydrogen", "medium", sys3, step3Input)
+    saveDraft(filename, step3, 3, "Responsive Check")
 
     let finalLog = "Final Step: Adding or enhancing present JavaScript functionality and interactivity...\n"
     TERM.info(finalLog)
     prompt finalInput {"Add or enhance present JavaScript functionality and interactive elements:
-    " step4 "
+    " step3 "
     Return only the final self-contained HTML/CSS/JS code for the website, without any additional explanations or comments."}
 
-    let finalStep = runModelStep("interactivity", 5, "gpt-6.1-terra", "medium", sys5, finalInput)
-    saveDraft(filename, finalStep, 5, "JS Functionality")
+    let finalStep = runModelStep("interactivity", 4, "gpt-6.1-terra", "medium", sys4, finalInput)
+    saveDraft(filename, finalStep, 4, "JS Functionality")
 
     let evalLog = "Evaluation Step: Reviewing the final website for any defects, issues, or areas of improvement...\n"
     TERM.info(evalLog)
@@ -3077,14 +2977,14 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " finalStep}
 
     // Run the evaluation step to check for defects in the final website implementation.
-    let evalRaw = runModelStep("evaluation", 6, "gemini-3.5-flash-lite", "high", eval, evalInput, false)
+    let evalRaw = runModelStep("evaluation", 5, "gemini-3.5-flash-lite", "high", eval, evalInput, false)
     // Parse the raw evaluation output into a structured JSON object.
     let evalStep = {}
     try {
         evalStep = structured_output({broken: string, semantic: string, accessibility: string, responsive: string, js: string, requirements: string})(evalRaw)
     } catch (error) {
         let errorText = to_json(error)
-        logSteps("evaluation_parse", 6, "gemini-3.5-flash-lite", "high", eval, evalInput, errorText, false, "failed")
+        logSteps("evaluation_parse", 5, "gemini-3.5-flash-lite", "high", eval, evalInput, errorText, false, "failed")
         raise_error("EvaluationParseFailed", errorText)
     }
 
@@ -3099,8 +2999,8 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
         " finalStep "
         Return only the fixed HTML/CSS/JS code without any additional explanations or commentse."}
 
-        let fixedStep = runModelStep("defect_fix", 7, "gpt-6.2-sol", "medium", defectFixer, fixedInput)
-        saveDraft(filename, fixedStep, 7, "Defect Revision")
+        let fixedStep = runModelStep("defect_fix", 6, "gpt-6.2-sol", "medium", defectFixer, fixedInput)
+        saveDraft(filename, fixedStep, 6, "Defect Revision")
         finalStep = fixedStep
     }
 
@@ -3108,7 +3008,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
         let minifyLog = "Minification Step: Minifying the final HTML for optimal performance...\n"
         TERM.info(minifyLog)
         let minifiedStep = minify_html(finalStep)
-        saveDraft(filename, minifiedStep, 8, "HTML Minification")
+        saveDraft(filename, minifiedStep, 7, "HTML Minification")
         finalStep = minifiedStep
     }
     TERM.success("Website generated!")
@@ -3173,11 +3073,11 @@ export fn genPkgJSON(name: string, description: string, author: string, config =
             description: description,
             author: author,
             license: "MIT",
-            package_json: generatedPkg.response,
+            package_json: generatedPkg.response | cleanAIResponse,
             complete_log: generatedPkg
         }
     }
-    return generatedPkg.response
+    return generatedPkg.response | cleanAIResponse
 }
 
 /**
@@ -3216,6 +3116,9 @@ export fn genReadMe(title: string, description: string, body: string, installati
 - Usage: "usage" <- Verify that the usage instructions are clear and accurate. If they are not, provide improved usage instructions.
 "}
 
+    let modelName = ""
+    if $ANTHROPIC_API_KEY { modelName = "claude-sonnet-5-5" }
+    else if $OPENAI_API_KEY { modelName = "gpt-6.1-terra" } 
     let generatedReadMe = ""
     try {
         generatedReadMe = track_structured_model(makeReadMe, {
@@ -3226,7 +3129,7 @@ export fn genReadMe(title: string, description: string, body: string, installati
                 readme: "string"
             },
             {
-                model_name: "gpt-6.1-terra",
+                model_name: modelName,
                 system: sys,
                 search: true,
                 response: "full"
@@ -3255,15 +3158,15 @@ export fn genReadMe(title: string, description: string, body: string, installati
             configuration: generatedReadMe.config_used,
             cost: generatedReadMe.cost,
             duration: generatedReadMe.duration,
-            title: generatedReadMe.title,
-            description: generatedReadMe.description,
-            installation: generatedReadMe.installation,
+            title: generatedReadMe.response.title,
+            description: generatedReadMe.response.description,
+            installation: generatedReadMe.response.installation,
             usage: generatedReadMe.usage,
-            readme: generatedReadMe.readme,
+            readme: generatedReadMe.response.readme,
             complete_log: generatedReadMe
         }
     }
-    return generatedReadMe.readme
+    return generatedReadMe.response.readme
 }
 
 /**
@@ -3314,11 +3217,11 @@ export fn genLicense(name: string, year: string, license: string, config = false
             copyright_holder: name,
             year: year,
             license_type: license,
-            license: generatedLicense.license | cleanAIResponse,
+            license: generatedLicense.response | cleanAIResponse,
             complete_log: generatedLicense
         }
     }
-    return generatedLicense.license | cleanAIResponse
+    return generatedLicense.response | cleanAIResponse
 }
 
 /**
@@ -3463,16 +3366,18 @@ export fn genEnvExample(purpose: string, config = false) -> any {
   - projectName: The PascalCased project name.
   - purpose: The core purpose or description of the project.
   - name: The author or creator name.
+  - year: The copyright year for the project license.
   - licenseType: The license type (defaults to MIT).
 
   Notes:
-  - Provides methods to initialize configuration (`start`), create the directory structure (`scaffold`), and generate all standard project files (`createFiles`).
+  - Provides methods to initialize configuration (`start`), create the directory structure (`scaffold`), generate all standard project files (`generateFiles`), preview generated files (`previewFiles`), and finalize the project setup (`createFiles`).
 */
 export make AIProject {
     let directory = ""
     let projectName = ""
     let purpose = ""
     let name = ""
+    let year = ""
     let licenseType = ""
     let config = false
 
@@ -3490,7 +3395,7 @@ export make AIProject {
     //
     // Notes:
     // - Formats project name as PascalCase and directory as kebab-case. Default license is MIT.
-    fn start(self, title: string = projectName, purpose: string, name: string,  directory: string, licenseType: string, config: bool = false) {
+    fn start(self, title: string = projectName, purpose: string, name: string, directory: string, licenseType: string = "MIT", year: string = "2027", config: bool = false) {
         self.name = name
         self.projectName = title | toPascal
         self.purpose = purpose
@@ -3499,6 +3404,7 @@ export make AIProject {
         if self.licenseType == "" || self.licenseType | is_null {
             self.licenseType = "MIT"
         }
+        self.year = year
         self.config = config
     }
 
@@ -3523,6 +3429,126 @@ export make AIProject {
         }
     }
 
+    fn generateFiles(self) {
+        let gitignore = ""
+        let README = ""
+        let requirements = ""
+        let envExample = ""
+        let pkgJSON = ""
+        let generatedContents = ""
+        try {// Generate project files
+            TERM.info("Generating README and LICENSE...")
+            README = genReadMeWithLicense(self.projectName, self.purpose, "", "", "", self.licenseType, self.name, self.year, true)
+            TERM.info("Generating requirements.txt...")
+            requirements = genRequirements(self.purpose, self.config)
+            TERM.info("Generating .env.example...")
+            envExample = genEnvExample(self.purpose, self.config)
+            TERM.info("Generating package.json...")
+            pkgJSON = genPkgJSON(self.projectName, self.purpose, self.name, self.config)
+            // Generate .gitignore file based on the project purpose
+            TERM.info("Generating .gitignore file based on the project purpose...")
+            // Tool for generating a .gitignore file based on the project purpose.
+            define_tool("generateGitIgnore", generateGitIgnore, "Generate a .gitignore file for a project based on the provided contents.")
+            // Use the AI model to generate the contents of the .gitignore file based on the project purpose and current workspace context.
+            generatedContents = track_structured_model("Use the generateGitIgnore tool for a project with the following purpose:
+" + self.purpose + "
+
+Here's the current workspace context:
+==== README.md ====
+" + README.readme + "
+==== LICENSE ====
+" + README.license + "
+==== requirements.txt ====
+" + requirements + "
+==== .env.example ====
+" + envExample + "
+==== package.json ====
+" + pkgJSON,
+                {
+                    gitignore: "string"
+                },
+                {
+                    model_name: "gemini-3.5-flash-lite",
+                    tools: [generateGitIgnore],
+                    max_tool_calls: 4,
+                    system: "You are a professional and organized software developer. You are tasked with generating a .gitignore file for a project.",
+                    response: "full",
+                    max_tokens: 1024
+                }
+            )
+            gitignore = generatedContents.response.gitignore
+        } catch (e) {
+            TERM.error("Error generating project files: " + e)
+        }
+        return {
+            README: README.readme,
+            LICENSE: README.license,
+            requirements: requirements,
+            envExample: envExample,
+            pkgJSON: pkgJSON,
+            gitignore: generatedContents
+        }
+    }
+
+    /**
+     * Display the basic metadata of a project instance.
+     *
+     * Parameters:
+     * - `self`: The `Project` instance to display.
+     *
+     * Returns:
+     * - None.
+     *
+     * Example:
+     * ```sesi
+     * let project = Project("Example", "Description", "Ada", "projects", "MIT")
+     * project.preview()
+     * ```
+     *
+     * Notes:
+     * - Information is written to standard output.
+     * - Generated file contents are not displayed by this method.
+     */
+    fn preview(self) {
+      show "Project Title: " self.title
+      show "Project Description: " self.description
+      show "Project Name: " self.projectName
+      show "Project Directory: " self.directory
+      show "License Type: " self.licenseType
+    }
+    /**
+     * Display the generated content of one project file.
+     *
+     * Parameters:
+     * - `self`: The `Project` instance containing generated files.
+     * - `file`: The project filename to preview, such as `"README.md"` or
+     *   `"package.json"`.
+     *
+     * Returns:
+     * - None.
+     *
+     * Example:
+     * ```sesi
+     * let project = Project("Example", "Description", "Ada", "projects", "MIT")
+     * project.previewFile("README.md")
+     * ```
+     *
+     * Notes:
+     * - Supported files are `README.md`, `LICENSE`, `.gitignore`,
+     *   `requirements.txt`, `.env.example`, and `package.json`.
+     * - Unknown filenames produce a not-found message.
+     */
+    fn previewFile(self, file: string) {
+      let files = generateFiles(self)
+      if file == "README.md" { show files.README.readme }
+      else if file == "LICENSE" { show files.LICENSE.license }
+      else if file == ".gitignore" { show files.gitignore }
+      else if file == "requirements.txt" { show files.requirements }
+      else if file == ".env.example" { show files.envExample }
+      else if file == "package.json" { show files.pkgJSON }
+      else { show "File not found in project scaffolding." }
+    }
+
     // Generates and writes all standard project documentation and configuration files.
     //
     // Parameters:
@@ -3535,79 +3561,29 @@ export make AIProject {
     // - Automatically generates README, LICENSE, requirements.txt, .env.example, package.json, and a custom .gitignore using AI tools.
     fn createFiles(self) {
         let projectPath = self.directory + "/" + self.projectName
-        let gitignore = ""
-
-        try {// Generate project files
-            TERM.info("Generating README...")
-            let README = genReadMe(self.projectName, self.purpose, "", "", "", self.config)
-            TERM.info("Generating LICENSE...")
-            let LICENSE = genLicense(self.name, "2026", self.licenseType, self.config)
-            TERM.info("Generating requirements.txt...")
-            let requirements = genRequirements(self.purpose, self.config)
-            TERM.info("Generating .env.example...")
-            let envExample = genEnvExample(self.purpose, self.config)
-            TERM.info("Generating package.json...")
-            let pkgJSON = genPkgJSON(self.projectName, self.purpose, self.name, self.config)
-
-            try {// Generate .gitignore file based on the project purpose
-                TERM.info("Generating .gitignore file based on the project purpose...")
-                // Tool for generating a .gitignore file based on the project purpose.
-                define_tool("generateGitIgnore", generateGitIgnore, "Generate a .gitignore file for a project based on the provided contents.")
-                // Use the AI model to generate the contents of the .gitignore file based on the project purpose and current workspace context.
-                let generatedContents = track_structured_model("Use the generateGitIgnore tool for a project with the following purpose:
-" + self.purpose + "
-
-Here's the current workspace context:
-==== README.md ====
-" + README + "
-==== LICENSE ====
-" + LICENSE + "
-==== requirements.txt ====
-" + requirements + "
-==== .env.example ====
-" + envExample + "
-==== package.json ====
-" + pkgJSON,
-                    {
-                        gitignore: "string"
-                    },
-                    {
-                        model_name: "gemini-3.5-flash-lite",
-                        tools: [generateGitIgnore],
-                        max_tool_calls: 4,
-                        system: "You are a professional and organized software developer. You are tasked with generating a .gitignore file for a project.",
-                        response: "full",
-                        max_tokens: 1024
-                    }
-                )
-                gitignore = generatedContents.response.gitignore
-            } catch (e1) {
-                TERM.error("Error generating .gitignore file: " + e1)
-                gitignore = ""
-            }
-
+        let jsonsPath = projectPath + "/jsons"
+        try {
+            let files = generateFiles(self)
             // Write the generated files to the project directory
-            if self.config {
-                Safe.json(projectPath + "/README.md", README | to_json)
-                Safe.json(projectPath + "/LICENSE", LICENSE | to_json)
-                Safe.json(projectPath + "/.gitignore", gitignore | to_json)
-                Safe.json(projectPath + "/requirements.txt", requirements | to_json)
-                Safe.json(projectPath + "/.env.example", envExample | to_json)
-                Safe.json(projectPath + "/package.json", pkgJSON | to_json)
-                write_file(projectPath + "/README.md", README.readme)
-                write_file(projectPath + "/LICENSE", LICENSE.license)
-                write_file(projectPath + "/.gitignore", gitignore.gitignore)
-                write_file(projectPath + "/requirements.txt", requirements.requirements)
-                write_file(projectPath + "/.env.example", envExample.env_example)
-                write_file(projectPath + "/package.json", pkgJSON.package_json)
+                if self.config {
+                Safe.json(jsonsPath + "/README.md", files.README | to_json)
+                Safe.json(jsonsPath + "/LICENSE.md", files.LICENSE | to_json)
+                Safe.json(jsonsPath + "/.gitignore", files.gitignore | to_json)
+                Safe.json(jsonsPath + "/requirements.txt", files.requirements | to_json)
+                Safe.json(jsonsPath + "/.env.example", files.envExample | to_json)
+                Safe.json(jsonsPath + "/package.json", files.pkgJSON | to_json)
+                write_file(projectPath + "/.gitignore", files.gitignore.gitignore)
+                write_file(projectPath + "/requirements.txt", files.requirements.requirements)
+                write_file(projectPath + "/.env.example", files.envExample.env_example)
+                write_file(projectPath + "/package.json", files.pkgJSON)
             } else {
-                write_file(projectPath + "/README.md", README)
-                write_file(projectPath + "/LICENSE", LICENSE)
-                write_file(projectPath + "/.gitignore", gitignore)
-                write_file(projectPath + "/requirements.txt", requirements)
-                write_file(projectPath + "/.env.example", envExample)
-                write_file(projectPath + "/package.json", pkgJSON)
+                write_file(projectPath + "/.gitignore", files.gitignore.gitignore)
+                write_file(projectPath + "/requirements.txt", files.requirements.requirements)
+                write_file(projectPath + "/.env.example", files.envExample.env_example)
+                write_file(projectPath + "/package.json", files.pkgJSON)
             }
+            write_file(projectPath + "/README.md", files.README.readme)
+            write_file(projectPath + "/LICENSE.md", files.LICENSE.license)
             TERM.success("Project files created successfully.")
         } catch (e2) {
             TERM.error("Error creating project files: " + e2)
@@ -3652,7 +3628,7 @@ export fn debugSesi(content: string, config = false) -> any {
                 system: fix,
                 thinking: "medium",
                 cache: true,
-                max_tokens: 10000,
+                max_tokens: 15000,
                 response: "full"
             }
         )
@@ -3664,7 +3640,7 @@ export fn debugSesi(content: string, config = false) -> any {
                     system: fix,
                     thinking: "medium",
                     cache: true,
-                    max_tokens: 10000,
+                    max_tokens: 20000,
                     response: "full"
                 }
             )
@@ -3691,7 +3667,7 @@ export fn debugSesi(content: string, config = false) -> any {
 
   Parameters:
   - file: Path to the Sesi source file to check and patch.
-  - modelChoice: The model to use for patching, either "gpt" or "gemini".
+  - provider: The model to use for patching, either "gpt" or "gemini".
   - config: Boolean flag indicating whether to include configuration details in the return value.
 
   Returns:
@@ -3712,7 +3688,7 @@ export fn debugSesi(content: string, config = false) -> any {
   - If the file could not be patched, the function will return `None`.
   - The `config` parameter allows users to obtain detailed information about the patching process, including the configuration used, cost, duration, and complete log.
 */
-export fn patchSesi(file: string, modelChoice: string = "gemini", config = false) -> any {
+export fn patchSesi(file: string, provider: string = "gemini", config = false) -> any {
     // Checks the correctness of a Sesi file by running it and returning the log output.
     //
     // Parameters:
@@ -3787,7 +3763,7 @@ Use the write_code tool to save the corrected code to disk.
 Otherwise, return 'No issues found!' exactly.
 Do not provide any explanations or commentary."}
 
-    if modelChoice == "gpt" {
+    if provider == "gpt" {
         try {
             s = track_model("Proceed.", {
                     model_name: "gpt-6.1-terra",
@@ -3815,7 +3791,7 @@ Do not provide any explanations or commentary."}
                 }
             )
         }
-    } else {
+    } else if provider == "gemini" {
         s = track_model("Proceed.", {
             model_name: "gemini-4-hydrogen",
             system: patcher,
@@ -3914,7 +3890,7 @@ export fn patchAllSesi(dir: string? = null, files: array<string>? = null, config
 
   Parameters:
   - `file`: Path to the target Sesi source file.
-  - `modelName`: Name of the AI provider to use for generating documentation. Defaults to "gemini".
+  - `provider`: Name of the AI provider to use for generating documentation. Defaults to "gemini".
   - `config`: Optional configuration flag for the documentation generation process. Defaults to false.
 
   Returns:
@@ -3934,7 +3910,7 @@ export fn patchAllSesi(dir: string? = null, files: array<string>? = null, config
   - If the returned code contains errors, it's passed to the patchSesi() function for automatic correction.
   - The detailed logs object contains information about the documentation generation and application process, and the final applied comments.
 */
-export fn autoDoc(file: string, modelName: string = "gemini", config = false) -> any {
+export fn autoDoc(file: string, provider: string = "gemini", config = false) -> any {
     let contents = read_file(file)
     // Generate function comments for the given source file
     prompt docQuery {"## SESI REFERENCE:
@@ -4016,12 +3992,34 @@ Return the final output with the applied comments.
     try {
         TERM.info("Generating documentation for " + file + " ...")
         let docs = ""
-        if modelName == "gpt" {
+        if provider == "gpt" {
             try {
                 docs = track_model(contents, {
                         model_name: "gpt-6.1-terra",
                         system: docQuery,
                         thinking: "low",
+                        cache: true,
+                        response: "full"
+                    }
+                )
+            } catch (e) {
+                TERM.warning(e.message)
+                TERM.warning("Retrying with a more capable model...")
+                docs = track_model(contents, {
+                        model_name: "gemini-3.8-flash",
+                        system: docQuery,
+                        thinking: "low",
+                        cache: true,
+                        response: "full"
+                    }
+                )
+            }
+        } else if provider == "claude" {
+            try {
+                docs = track_model(contents, {
+                        model_name: "claude-sonnet-5-5",
+                        system: docQuery,
+                        thinking: "medium",
                         cache: true,
                         response: "full"
                     }
