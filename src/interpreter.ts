@@ -3819,7 +3819,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           gray: [128, 128, 128, 255], grey: [128, 128, 128, 255], orange: [255, 165, 0, 255],
           purple: [128, 0, 128, 255],
         };
-        if (named[color]) return named[color];
+        if (Object.prototype.hasOwnProperty.call(named, color)) return named[color];
 
         const hex = color.match(/^#([0-9a-f]{3,8})$/i)?.[1];
         if (hex && [3, 4, 6, 8].includes(hex.length)) {
@@ -3844,6 +3844,11 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         }
 
         throw new Error(`Unsupported pixel color: ${color}`);
+      };
+
+      const parseColor = (color: RuntimeValue): number[] => {
+        const [r, g, b, a] = parsePixelColor(color);
+        return [r, g, b, a / 255];
       };
 
       const colorByte = (value: number): number => Math.round(clamp(finite(value, 'color'), 0, 255));
@@ -3925,22 +3930,26 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         const weight = 1 - Math.exp(-Math.max(distance, 0) * Math.max(density, 0));
         return blend(surface, haze, weight);
       };
-      const supersampleRgb = async (x: number, y: number, sample: RuntimeValue): Promise<string> => {
-        finite(x, 'supersample_rgb'); finite(y, 'supersample_rgb');
+      const supersample = async (x: number, y: number, sample: RuntimeValue, components: 3 | 4): Promise<number[]> => {
+        const name = components === 3 ? 'supersample_rgb' : 'supersample_rgba';
+        finite(x, name); finite(y, name);
         if (!sample || typeof sample !== 'object' || !('type' in sample) || sample.type !== 'function') {
-          throw new Error('supersample_rgb expects a sampling function');
+          throw new Error(`${name} expects a sampling function`);
         }
-        let red = 0, green = 0, blue = 0;
+        let red = 0, green = 0, blue = 0, alpha = 0;
         for (const dy of [-0.25, 0.25]) {
           for (const dx of [-0.25, 0.25]) {
             const value = await this.invokeNativeCallback(sample as RuntimeFunction, [x + dx, y + dy], true);
-            const [r, g, b] = colorComponents(value, 3, 'supersample_rgb');
-            red += r;
-            green += g;
-            blue += b;
+            const [r, g, b, a = 1] = colorComponents(value, components, name);
+            const weight = clamp(a);
+            red += r * weight;
+            green += g * weight;
+            blue += b * weight;
+            alpha += weight;
           }
         }
-        return rgb(red * 0.25, green * 0.25, blue * 0.25);
+        if (alpha === 0) return [0, 0, 0, 0];
+        return [red / alpha, green / alpha, blue / alpha, alpha * 0.25];
       };
       const drawHelpers: Record<string, { params: string[]; call: Function }> = {
         rgb: { params: ['r', 'g', 'b'], call: rgb },
@@ -3958,7 +3967,13 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         warped_noise: { params: ['x', 'y', 'strength', 'seed'], call: warpedNoise },
         project_camera: { params: ['x', 'y', 'z', 'center_x', 'center_y', 'focal_px', 'near'], call: projectCamera },
         distance_haze: { params: ['surface', 'haze', 'distance', 'density'], call: distanceHaze },
-        supersample_rgb: { params: ['x', 'y', 'sample'], call: supersampleRgb },
+        supersample_rgb: { params: ['x', 'y', 'sample'], call: async (x: number, y: number, sample: RuntimeValue) => {
+          const [r, g, b] = await supersample(x, y, sample, 3);
+          return rgb(r, g, b);
+        } },
+        supersample_rgba: { params: ['x', 'y', 'sample'], call: (x: number, y: number, sample: RuntimeValue) =>
+          supersample(x, y, sample, 4) },
+        parse_color: { params: ['color'], call: parseColor },
       };
       for (const [name, helper] of Object.entries(drawHelpers)) {
         exports.set(name, {
