@@ -302,16 +302,16 @@ config_entry := (STRING | identifier) ':' expression
 Example:
 
 ```sesi
-let result = model("gemini-3.8-flash") {images: "scan.png", thinkingLevel: "low"} {"Transcribe all visible text."}
+let result = model("gemini-helium") {images: "scan.png", thinkingLevel: "low"} {"Transcribe all visible text."}
 let transcript = model("gemini-3.6-flash") {audio: "recording.wav"} {"Transcribe this audio."}
 let geminiArt = image("gemini-3.1-flash-image") {audio: "recording.wav", ratio: "1:1"} {"Create cover art based on this recording."}
 let openaiArt = image("gpt-image-2") {audio: "recording.mp3", ratio: "1:1"} {"Create cover art based on this recording."}
-let output = model("gemini-3.8-flash") {thinkingLevel: "medium"} {prompt}
+let output = model("gemini-helium") {thinkingLevel: "medium"} {prompt}
 ```
 
 Audio files are read and Base64-encoded at request time. Gemini model and image calls receive inline audio with the detected MIME type. For OpenAI `model()` and `image()` calls, Sesi currently transcribes WAV or MP3 input through OpenAI first and appends the transcript to the model or image prompt. The selected provider model must support the requested operation.
 
-Video input requires a Gemini model that accepts video, such as `gemini-4-hydrogen` for text output or `gemini-3.1-flash-image` for image output. OpenAI and local models reject video input; Sesi does not automatically extract frames. See [video input](REASONING.md#passing-videos-as-input) for formats, size limits, and examples.
+Video input requires a Gemini model that accepts video, such as `gemini-helium` for text output or `gemini-3.1-flash-image` for image output. OpenAI and local models reject video input; Sesi does not automatically extract frames. See [video input](REASONING.md#passing-videos-as-input) for formats, size limits, and examples.
 
 #### Convert Expression
 
@@ -403,7 +403,7 @@ The tool invocation is synchronous and executes the registered function within t
 Registered functions can also be orchestrated automatically by a model call:
 
 ```sesi
-let answer = model("gemini-3.8-flash") {tools: list_tools(), max_tool_calls: 4} {"What is 8% tax on $125?"}
+let answer = model("gemini-helium") {tools: list_tools(), max_tool_calls: 4} {"What is 8% tax on $125?"}
 ```
 
 `tools` accepts registered tool names, registered function values, provider schemas, or `true` for every registered tool. For registered tools, Sesi derives parameter schemas from type annotations, maps model-supplied named arguments to function parameters, executes the function, and resumes the model with the result. This repeats until the model returns text. `max_tool_calls` defaults to `8`; exceeding it raises a runtime error. Automated calls to sensitive system functions remain forbidden.
@@ -758,7 +758,7 @@ Model calls can take optional configuration parameters (written on a single line
 
 ```sesi
 // Model call with native thinking effort level
-let response = model("gemini-3.8-flash") {thinkingLevel: "low"} {"Say hello"}
+let response = model("gemini-helium") {thinkingLevel: "low"} {"Say hello"}
 show response  // Returns string
 
 let logo = image("gemini-3.1-flash-image") {ratio: "1:1", size: "512"} {"A vector logo"}
@@ -840,7 +840,7 @@ show x + y  // Output: 30
 
 ```sesi
 let text = "Reasoning is transforming industries!"
-fn analyzeText(text: string) -> string {return model("gemini-3.8-flash") {thinkingLevel: "low"} {"Analyze this text and return key insights: "text}}
+fn analyzeText(text: string) -> string {return model("gemini-helium") {thinkingLevel: "low"} {"Analyze this text and return key insights: "text}}
 show analyzeText()
 ```
 

@@ -24,9 +24,9 @@ Draw.raw("<title>Moon</title>")
 Draw.circle(center, 10, 5, "#f1cd87")
 Draw.save_svg("scene.svg", 32, 20)`;
 
-const defaultCall = 'let source = drawing("gemini-4-hydrogen") {"Draw the moon."}';
+const defaultCall = 'let source = drawing("gemini-helium") {"Draw the moon."}';
 const aliasCall = `
-set_alias("sketch", "gemini-4-hydrogen")
+set_alias("sketch", "gemini-helium")
 let model_name = "sketch"
 let source = drawing(model_name) {width: 32, height: 20, cache: false, filename: "scene.svg", max_tokens: 500, thinkingLevel: "medium"} {"Draw the moon in a 400 px PNG."}
 let usage = model_usage()
@@ -89,7 +89,7 @@ async function main() {
   const highlight = grammar.repository.builtins.patterns.find((rule: any) => rule.name === 'support.function.builtin.reasoning.sesi');
   assert.ok(new RegExp(highlight.match).test('drawing("sketch")'));
   const toolingSource = `fn sketch(brief) {
-  let source = drawing("gemini-4-hydrogen") {width: 320, cache: false} {brief}
+  let source = drawing("gemini-helium") {width: 320, cache: false} {brief}
   return source
 }
 show sketch("A forest")`;
@@ -141,7 +141,7 @@ show sketch("A forest")`;
   assert.ok(reference.includes('Give loops terminating conditions'));
   for (const call of ['model', 'drawing']) {
     for (const blocks of ['{\nwidth: 32\n} {"moon"}', '{"moon"\n}', '{width: 32,} {"moon"}']) {
-      const parser = new Parser(new Lexer(`let source = ${call}("gemini-4-hydrogen") ${blocks}`).scanTokens(), false);
+      const parser = new Parser(new Lexer(`let source = ${call}("gemini-helium") ${blocks}`).scanTokens(), false);
       parser.parse();
       assert.ok(parser.errors.length > 0, `${call} should reject unsupported block formatting`);
     }
@@ -194,7 +194,7 @@ show sketch("A forest")`;
       assert.equal((get('usage') as { total_tokens: number }).total_tokens, 50);
       assert.deepEqual(readdirSync(tempDirectory), []);
       const { model, prompt, cache, maxTokens, thinkingLevel, systemPrompt } = requests[requests.length - 1];
-      assert.equal(model, 'gemini-4-hydrogen');
+      assert.equal(model, 'gemini-helium');
       assert.equal(prompt, 'Draw the moon in a 400 px PNG.');
       assert.equal(cache, false);
       assert.equal(maxTokens, 500);
@@ -227,9 +227,9 @@ show sketch("A forest")`;
       await assert.rejects(execute(aliasCall, engine), /export (width|height|format|filename) must match/);
       const requestCount = requests.length;
       await assert.rejects(execute('let out = drawing("local") {"moon"}', engine), /hosted model/);
-      await assert.rejects(execute('let out = drawing("gemini-4-hydrogen") {width: 0} {"moon"}', engine), /positive integer/);
-      await assert.rejects(execute('let out = drawing("gemini-4-hydrogen") {filename: "path/moon.jpg"} {"moon"}', engine), /extension/);
-      await assert.rejects(execute('let out = drawing("gemini-4-hydrogen") {filename: "path/moon.svg", format: "png"} {"moon"}', engine), /extension/);
+      await assert.rejects(execute('let out = drawing("gemini-helium") {width: 0} {"moon"}', engine), /positive integer/);
+      await assert.rejects(execute('let out = drawing("gemini-helium") {filename: "path/moon.jpg"} {"moon"}', engine), /extension/);
+      await assert.rejects(execute('let out = drawing("gemini-helium") {filename: "path/moon.svg", format: "png"} {"moon"}', engine), /extension/);
       assert.equal(requests.length, requestCount);
       assert.deepEqual(readdirSync(tempDirectory), []);
 
@@ -243,7 +243,7 @@ show sketch("A forest")`;
           const source = original.replace(/"drawing\.png"|"scene\.svg"/, JSON.stringify(filename));
           responseText = source;
           const options = configured ? `{filename: ${JSON.stringify(filename)}} ` : '';
-          const generated = (await execute(`let source = drawing("gemini-4-hydrogen") ${options}{"moon"}`, engine))('source');
+          const generated = (await execute(`let source = drawing("gemini-helium") ${options}{"moon"}`, engine))('source');
           assert.equal(generated, source);
           if (configured) assert.ok(requests[requests.length - 1].systemPrompt?.includes(JSON.stringify(filename)));
           await execute(source, engine);
@@ -253,13 +253,13 @@ show sketch("A forest")`;
           unlinkSync(filename);
         }
         responseText = png.replace('"drawing.png"', '"../outside.png"');
-        assert.equal((await execute('let source = drawing("gemini-4-hydrogen") {filename: "../outside.png"} {"moon"}', engine))('source'), responseText);
+        assert.equal((await execute('let source = drawing("gemini-helium") {filename: "../outside.png"} {"moon"}', engine))('source'), responseText);
         await assert.rejects(execute(responseText, engine), /Security Violation/);
         const externalDirectory = mkdtempSync(join(tmpdir(), 'sesi-drawing-external-'));
         const externalFile = join(externalDirectory, 'external.png');
         try {
           responseText = png.replace('"drawing.png"', JSON.stringify(externalFile));
-          assert.equal((await execute(`let source = drawing("gemini-4-hydrogen") {filename: ${JSON.stringify(externalFile)}} {"moon"}`, engine))('source'), responseText);
+          assert.equal((await execute(`let source = drawing("gemini-helium") {filename: ${JSON.stringify(externalFile)}} {"moon"}`, engine))('source'), responseText);
           await assert.rejects(execute(responseText, engine), /Security Violation/);
           await execute(responseText, engine, true);
           assert.equal(readFileSync(externalFile).toString('hex', 0, 8), '89504e470d0a1a0a');
@@ -287,7 +287,7 @@ fn drawing(x) { return x + 1 }
 let result = drawing(3)
 let branch = false
 if drawing(3) { branch = true }
-let ordinary_model = model("gemini-4-hydrogen") {"hello"}
+let ordinary_model = model("gemini-helium") {"hello"}
 `, engine);
       assert.equal(existing('result'), 4);
       assert.equal(existing('branch'), true);
@@ -310,7 +310,7 @@ let ordinary_model = model("gemini-4-hydrogen") {"hello"}
       };
     };
     aiRuntime['_client'] = { models: { generateContent: async (params: any) => {
-      assert.equal(params.model, 'models/gemini-4-hydrogen');
+      assert.equal(params.model, 'models/gemini-helium');
       assert.equal(params.config.responseMimeType, undefined);
       assert.equal(params.config.responseJsonSchema, undefined);
       return {
@@ -320,7 +320,7 @@ let ordinary_model = model("gemini-4-hydrogen") {"hello"}
     } } };
     try {
       for (const engine of ['interpreter', 'vm'] as const) {
-        for (const model of ['gpt-6.2-sol', 'gemini-4-hydrogen']) {
+        for (const model of ['gpt-6.2-sol', 'gemini-helium']) {
           const get = await execute(`let source = drawing("${model}") {cache: false} {"Draw the moon."}`, engine);
           assert.equal(get('source'), png);
           assert.deepEqual(readdirSync(tempDirectory), []);

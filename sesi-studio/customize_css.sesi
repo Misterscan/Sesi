@@ -46,7 +46,7 @@ let updatedStyle = ""
 if new == "y" || new == "new" {
   updatedStyle = model("gemini-3.5-flash-lite") {thinking: "medium", maxT: 1024, cache: false} {"Enhance the following style description for an IDE theme to be more specific and detailed, while keeping it concise: "style". Return only the enhanced style description without any extra text."}
 } else {
-  updatedStyle = model("gemini-3.1-flash-lite") {thinking: "medium", maxT: 1024} {"Enhance the following style description for an IDE theme to be more specific and detailed, while keeping it concise: "style". Return only the enhanced style description without any extra text."}
+  updatedStyle = model("gemini-3.5-flash-lite") {thinking: "medium", maxT: 1024} {"Enhance the following style description for an IDE theme to be more specific and detailed, while keeping it concise: "style". Return only the enhanced style description without any extra text."}
 }
 style = updatedStyle
 show "Generating a custom theme for Sesi Studio based on the following style description:
@@ -104,7 +104,7 @@ show "Retrieving CSS...
 */
 let css = ""
 set_alias("gpt", "gpt-6.2-sol") // Change to your preferred GPT model
-set_alias("gemini", "gemini-4-hydrogen") // Change to your preferred Gemini model
+set_alias("gemini", "gemini-helium") // Change to your preferred Gemini model
 let gpt = $OPENAI_API_KEY != ""
 if new == "y" || new == "new" {
   if gpt { css = model("gpt") {system: sys, thinkingLevel: "medium", max_tokens: 15000, cache: true} {"User theme need: "need".\nOnly output CSS."} }

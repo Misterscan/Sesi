@@ -57,11 +57,11 @@ fn list_tools_description(tools) {
   ```
 
   Notes:
-  - If `model_name` is an empty string, the function defaults to using `"gemini-4-hydrogen"`.
+  - If `model_name` is an empty string, the function defaults to using `"gemini-helium"`.
   - Otherwise, it uses the specified `model_name` for the model call.
 */
 fn call_model_helper(model_name: string, thinking: string, search_flag: bool, stream_val: any, cache_flag: bool, max_tokens_val: any, prompt_val: string) -> string {
-  if model_name == "" { return model("gemini-4-hydrogen") {thinkingLevel: thinking, search: search_flag, stream: stream_val, cache: cache_flag, max_tokens: max_tokens_val} {prompt_val} }
+  if model_name == "" { return model("gemini-helium") {thinkingLevel: thinking, search: search_flag, stream: stream_val, cache: cache_flag, max_tokens: max_tokens_val} {prompt_val} }
   else { return model(model_name) {thinkingLevel: thinking, search: search_flag, stream: stream_val, cache: cache_flag, max_tokens: max_tokens_val} {prompt_val} }
 }
 /**

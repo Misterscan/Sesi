@@ -911,8 +911,8 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     let modelName = ""
     if provider == "gpt" { modelName = "gpt-6.2-sol" }
     else if provider == "claude" { modelName = "claude-opus-5-5" }
-    else if provider == "gemini" { modelName = "gemini-4-hydrogen" }
-    else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-4-hydrogen" }
+    else if provider == "gemini" { modelName = "gemini-helium" }
+    else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-helium" }
     style = style + ": " + styles[style | to_lower]
     prompt illustration {"A professional, accurate, detailed self-contained diagram ("type") based on the user's request. Theme: '"theme" mode'. Style: '"style"'.\n\n# IMPORTANT:
 (For SVGs)
@@ -949,7 +949,8 @@ if format == "svg" {
             search: search_enabled,
             filename: filename,
             cache: cached,
-            max_tokens: tokens
+            max_tokens: tokens,
+            full: true
         }
     )
     if !exists(filename) { raise_error("DiagramError", "An error occurred while generating the diagram:" + r) }
@@ -2061,7 +2062,7 @@ export fn genMarkdown(promptText: string, modelName, config = false) -> string? 
     if !modelName {
         if $ANTHROPIC_API_KEY { modelName = "claude-sonnet-5-5" }
         else if $OPENAI_API_KEY { modelName = "gpt-6.1-terra" } 
-        else { modelName = "gemini-3.8-flash" }
+        else { modelName = "gemini-helium" }
     }
     let r = ""
     prompt sys {"You are a professional and organized software developer. You are tasked with generating Markdown content based on user input."}
@@ -2242,7 +2243,7 @@ fn logSteps(stepName: string, stepNumber: number, modelName: string, thinkingLev
   Parameters:
   - stepName: Human-readable name of the generation step.
   - stepNumber: Numeric order of the step within the generation process.
-  - modelName: Name of the AI model to call. If not specified, the environment variable `DEFAULT_AI_MODEL` or `"gemini-4-hydrogen"` will be used.
+  - modelName: Name of the AI model to call. If not specified, the environment variable `DEFAULT_AI_MODEL` or `"gemini-helium"` will be used.
   - thinkingLevel: Reasoning level passed to the model.
   - systemPrompt: System instruction for the model.
   - input: Prompt or source content supplied to the model.
@@ -2266,7 +2267,7 @@ fn runModelStep(stepName: string, stepNumber: number, modelName: string, thinkin
     try {
         // Run the AI model with the specified parameters and capture the output.
         let output = track_model(input, {
-                model_name: env("DEFAULT_AI_MODEL") || modelName || "gemini-4-hydrogen",
+                model_name: env("DEFAULT_AI_MODEL") || modelName || "gemini-helium",
                 system: systemPrompt,
                 thinking: thinkingLevel,
                 max_tokens: 25000,
@@ -2365,7 +2366,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     // Generate the website in multiple steps, including drafting, styling, optimizing, enhancing interactivity, evaluating for defects, fixing defects if found, and minifying the final output.
     let logStep1 = "Step 1: Drafting the initial website structure and content based on the prompt...\n"
     TERM.info(logStep1)
-    let step1 = runModelStep("draft", 1, "gemini-4-hydrogen", "low", sys1, makeSite)
+    let step1 = runModelStep("draft", 1, "gemini-helium", "low", sys1, makeSite)
     saveDraft(filename, step1, 1, "Initial Draft")
 
     let logStep2 = "Step 2: Improving the CSS styling and JS logic...\n"
@@ -2392,7 +2393,7 @@ export fn genHTML(promptText: string, purpose: string = "", minify: bool = false
     " step3 "
     Return only the final self-contained HTML/CSS/JS code for the website, without any additional explanations or comments."}
 
-    let finalStep = runModelStep("interactivity", 4, "gemini-4-hydrogen", "medium", sys4, finalInput)
+    let finalStep = runModelStep("interactivity", 4, "gemini-helium", "medium", sys4, finalInput)
     saveDraft(filename, finalStep, 4, "JS Functionality")
 
     let evalLog = "Evaluation Step: Reviewing the final website for any defects, issues, or areas of improvement...\n"
@@ -2557,7 +2558,7 @@ with the purpose to:
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             pass1 = track_model(makeSite, {
-                    model_name: "gemini-3.8-flash",
+                    model_name: "gemini-helium",
                     system: sys1,
                     thinking: "medium"
                 }
@@ -2577,7 +2578,7 @@ with the purpose to:
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             review = track_model("Enhance the following CSS and make sure the JS logic is functional rather than placeholder:\n" + cleanAIResponse(pass1.response) + "\n\nReturn only the complete code for the website without any additional explanations or comments.", {
-                    model_name: "gemini-3.8-flash",
+                    model_name: "gemini-helium",
                     system: sys2,
                     thinking: "medium"
                 }
@@ -2619,7 +2620,7 @@ with the purpose to:
                 TERM.warning(e.message)
                 TERM.warning("Retrying with a more capable model...")
                 final = track_model(fixedInput, {
-                        model_name: "gemini-4-hydrogen",
+                        model_name: "gemini-helium",
                         system: defectFixer,
                         thinking: "medium"
                     }
@@ -2763,7 +2764,7 @@ with the purpose to:
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             pass1 = track_model(makeSite, {
-                    model_name: "gemini-3.8-flash",
+                    model_name: "gemini-helium",
                     system: sys1,
                     thinking: "medium"
                 }
@@ -2783,7 +2784,7 @@ with the purpose to:
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             review = track_model("Enhance the following CSS and make sure the JS logic is functional rather than placeholder:\n" + cleanAIResponse(pass1.response) + "\n\nReturn only the complete code for the website without any additional explanations or comments.", {
-                    model_name: "gemini-3.8-flash",
+                    model_name: "gemini-helium",
                     system: sys2,
                     thinking: "medium"
                 }
@@ -2825,7 +2826,7 @@ with the purpose to:
                 TERM.warning(e.message)
                 TERM.warning("Retrying with a more capable model...")
                 final = track_model(fixedInput, {
-                        model_name: "gemini-4-hydrogen",
+                        model_name: "gemini-helium",
                         system: defectFixer,
                         thinking: "medium"
                     }
@@ -2957,7 +2958,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     // Generate the website in multiple steps, including drafting, styling, optimizing, enhancing interactivity, evaluating for defects, fixing defects if found, and minifying the final output.
     let logStep1 = "Step 1: Drafting the initial website structure and content based on the prompt...\n"
     TERM.info(logStep1)
-    let step1 = runModelStep("draft", 1, "gemini-4-hydrogen", "low", sys1, makeSite)
+    let step1 = runModelStep("draft", 1, "gemini-helium", "low", sys1, makeSite)
     saveDraft(filename, step1, 1, "Initial Draft")
 
     let logStep2 = "Step 2: Improving the CSS styling and JS logic...\n"
@@ -2975,7 +2976,7 @@ export fn genHTMLWithRef(promptText: string, purpose: string, filenames: array<s
     " step2 "
     Return only the responsive and mobile-friendly HTML/CSS code without any additional explanations or comments."}
 
-    let step3 = runModelStep("responsive", 3, "gemini-4-hydrogen", "medium", sys3, step3Input)
+    let step3 = runModelStep("responsive", 3, "gemini-helium", "medium", sys3, step3Input)
     saveDraft(filename, step3, 3, "Responsive Check")
 
     let finalLog = "Final Step: Adding or enhancing present JavaScript functionality and interactivity...\n"
@@ -3143,7 +3144,7 @@ export fn genPkgJSON(name: string, description: string, author: string, config =
   ```
 
   Notes:
-  - Attempts generation using `gpt-6.1-terra`, falling back to `gemini-3.8-flash`.
+  - Attempts generation using `gpt-6.1-terra`, falling back to `gemini-helium`.
   - The requested parameters and generated parameters are isolated, useful for debugging and understanding how the final README content was derived.
   - If `config` is true, the returned object will include the complete generation log under `complete_log`.
   - If `config` is false, only the generated README content as a string will be returned.
@@ -3188,7 +3189,7 @@ export fn genReadMe(title: string, description: string, body: string, installati
                 readme: "string"
             },
             {
-                model_name: "gemini-3.8-flash",
+                model_name: "gemini-helium",
                 system: sys,
                 search: true,
                 response: "full"
@@ -3653,7 +3654,7 @@ Here's the current workspace context:
   ```
 
   Notes:
-  - The function attempts to debug the Sesi code using the "gpt-6.2-sol" model first. If it fails, it falls back to the "gemini-4-hydrogen" model.
+  - The function attempts to debug the Sesi code using the "gpt-6.2-sol" model first. If it fails, it falls back to the "gemini-helium" model.
   - Any errors encountered during the debugging process will be returned as error messages.
   - If config is true, the returned result will also include detailed configuration and debugging information.
 */
@@ -3678,7 +3679,7 @@ export fn debugSesi(content: string, config = false) -> any {
     } catch (e) {
         try {
             debugged = track_model(c, {
-                    model_name: "gemini-4-hydrogen",
+                    model_name: "gemini-helium",
                     system: fix,
                     thinking: "medium",
                     cache: true,
@@ -3723,7 +3724,7 @@ export fn debugSesi(content: string, config = false) -> any {
   ```
 
   Notes:
-  - The function uses the "gpt-6.1-terra" model to verify and patch the Sesi code, falling back to the "gemini-4-hydrogen" model if necessary.
+  - The function uses the "gpt-6.1-terra" model to verify and patch the Sesi code, falling back to the "gemini-helium" model if necessary.
   - It relies on the "verify" and "view" tools to identify and understand issues in the Sesi file.
   - *11/29/2026*: Updated `verify` to attempt execution of the Sesi code to catch runtime errors. Update your configuration to prevent multiple runs if already performing Sesi execution within your own workflows.
   - The function will attempt to patch the file in place using the specified model and configuration, creating a backup.
@@ -3822,7 +3823,7 @@ Do not provide any explanations or commentary."}
             TERM.warning(e.message)
             TERM.warning("Retrying with a more capable model...")
             s = track_model("Proceed.", {
-                    model_name: "gemini-4-hydrogen",
+                    model_name: "gemini-helium",
                     system: patcher,
                     tools: [check, read, write],
                     max_tool_calls: 7,
@@ -3835,7 +3836,7 @@ Do not provide any explanations or commentary."}
         }
     } else if provider == "gemini" {
         s = track_model("Proceed.", {
-            model_name: "gemini-4-hydrogen",
+            model_name: "gemini-helium",
             system: patcher,
             tools: [check, read, write],
             max_tool_calls: 7,
@@ -4048,7 +4049,7 @@ Return the final output with the applied comments.
                 TERM.warning(e.message)
                 TERM.warning("Retrying with a more capable model...")
                 docs = track_model(contents, {
-                        model_name: "gemini-3.8-flash",
+                        model_name: "gemini-helium",
                         system: docQuery,
                         thinking: "low",
                         cache: true,
@@ -4070,7 +4071,7 @@ Return the final output with the applied comments.
                 TERM.warning(e.message)
                 TERM.warning("Retrying with a more capable model...")
                 docs = track_model(contents, {
-                        model_name: "gemini-3.8-flash",
+                        model_name: "gemini-helium",
                         system: docQuery,
                         thinking: "low",
                         cache: true,
@@ -4080,7 +4081,7 @@ Return the final output with the applied comments.
             }
         } else {
             docs = track_model(contents, {
-                    model_name: "gemini-3.8-flash",
+                    model_name: "gemini-helium",
                     system: docQuery,
                     thinking: "low",
                     cache: true,

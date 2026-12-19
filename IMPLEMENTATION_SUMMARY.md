@@ -146,7 +146,7 @@ let result = tool_call(functionName)(model(gemini-3.5-flash-lite) {"Your prompt 
 
 fn calculateTax(amount: number, rate: number) -> number {return amount * rate}
 define_tool("calculateTax", calculateTax, "Calculate tax")
-let answer = model("gemini-3.8-flash") {tools: list_tools(), max_tool_calls: 4} {"What is 8% tax on $125?"}
+let answer = model("gemini-helium") {tools: list_tools(), max_tool_calls: 4} {"What is 8% tax on $125?"}
 ```
 
 Registered tools are converted to provider schemas automatically. Model-selected calls are dispatched with named arguments, their results are returned to the model, and the cycle continues until final text is produced or the configured call limit is reached.

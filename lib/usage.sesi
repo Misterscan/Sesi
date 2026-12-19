@@ -495,7 +495,7 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
   - config: The configuration object for the drawing request.
 
   Returns:
-  - An object containing the actual configuration used (`config_used`), the original prompt (`prompt`), timestamps for when the task started and finished (`task_started_at` and `task_finished_at`), the duration of the task (`duration`), the cost (`cost`), and either the base64-encoded image data (`image_data`) or the results (`results`) depending on the response type.
+  - An object containing `config_used`, `prompt`, `response`, `duration`, and `cost`.
 
   Example:
   ```sesi
@@ -523,7 +523,7 @@ export fn track_drawing(request: string, config: object) {
   if !is_object(config) { raise_error("InvalidConfig", "Config must be an object.") }
   let config_keys = keys(config)
   for key in config_keys {
-    if !includes(drawingOpts, key) { raise_error("InvalidConfig", "Unexpected config key: " + key) }
+    if !includes(drawingOpts, key) && key != "full" { raise_error("InvalidConfig", "Unexpected config key: " + key) }
     if key == "model_name" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "model_name must be a string.") }
       if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") && !starts_with(config[key], "claude-") { raise_error("InvalidProvider", "Only Google Gemini, OpenAI GPT, and Anthropic Claude models are supported.") }
@@ -540,6 +540,7 @@ export fn track_drawing(request: string, config: object) {
     if key == "height" && !is_number(config[key]) { raise_error("InvalidConfig", "height must be a number.") }
     if key == "format" && !is_string(config[key]) { raise_error("InvalidConfig", "format must be a string.") }
     if key == "filename" && !is_string(config[key]) { raise_error("InvalidConfig", "filename must be a string.") }
+    if key == "full" && !is_bool(config[key]) { raise_error("InvalidConfig", "full must be a boolean.") }
   }
   let model_name = config["model_name"] || $SESI_DEFAULT_DRAWING_MODEL || "gpt-6.2-sol"
   let thinking = config["thinkingLevel"] || "medium"
@@ -556,7 +557,11 @@ export fn track_drawing(request: string, config: object) {
   let start = time()
   let readable_start = Time.format(time())
   try { r = drawing(model_name) {thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
-  catch (e) { raise_error("ModelError", "An error occurred while processing the model request: " + e) }
+  catch (e1) {
+    show "An error occurred while processing the model request:" e1 "\nRetrying..." 
+    try { r = drawing(model_name) {thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
+    catch (e2) { raise_error("RetryError", str(e2)) }
+  }
   let readable_end = Time.format(time())
   let end = time()
   let duration = format_time(end - start)
@@ -566,11 +571,11 @@ export fn track_drawing(request: string, config: object) {
   try {
     write_file(scriptFile, r)
     sesi(scriptFile)
-  } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e) }
+    if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
+  } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e + "'\n" + r) }
   let render_end = time()
   let render_duration = format_time(render_end - render_start)
-  if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
   let actual_config = {model_name: model_name, thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, imagePath: filename, scriptPath: scriptFile, cache: cache, search: search}
-  if config { return {config_used: actual_config, "prompt": request, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration} }
+  if config.full { return {config_used: actual_config, "prompt": request, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration} }
   else { return {"prompt": request, size: {width: width, height: height}, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration, script: scriptFile, base64: read_file(filename, "base64")} }
 }

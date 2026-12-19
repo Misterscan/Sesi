@@ -59,7 +59,7 @@ async function main() {
       const promptCall = 'let brief = "Draw the moon."\nlet source = drawing(brief)';
       delete process.env.OPENAI_API_KEY;
       assert.equal(await execute(promptCall, engine), generated);
-      assert.equal(requests.at(-1)?.model, 'gemini-4-hydrogen');
+      assert.equal(requests.at(-1)?.model, 'gemini-helium');
       process.env.OPENAI_API_KEY = 'test-openai-key';
       assert.equal(await execute(promptCall, engine), generated);
       assert.equal(requests.at(-1)?.model, 'gpt-6.2-sol');
@@ -71,8 +71,8 @@ async function main() {
       assert.equal(requests.at(-1)?.cache, false);
       assert.ok(requests.at(-1)?.systemPrompt?.includes('Explicit canvas options: {"width":1024}'));
 
-      assert.equal(await execute('let source = drawing("gemini-4-hydrogen") {images: "first.png", search: true} {"moon"}', engine), generated);
-      assert.equal(requests.at(-1)?.model, 'gemini-4-hydrogen');
+      assert.equal(await execute('let source = drawing("gemini-helium") {images: "first.png", search: true} {"moon"}', engine), generated);
+      assert.equal(requests.at(-1)?.model, 'gemini-helium');
       assert.deepEqual(requests.at(-1)?.images, [first]);
       assert.equal(requests.at(-1)?.search, true);
 
@@ -94,9 +94,9 @@ async function main() {
       await assert.rejects(execute('let source = drawing(null) {"moon"}', engine), /hosted model name/);
       assert.equal(await execute('fn drawing(value) { return value + 1 }\nlet source = drawing(3)', engine), 4);
       for (const options of ['images: 42', 'images: ""', 'images: ["first.png", 4]', 'images: null', 'search: "true"']) {
-        await assert.rejects(execute(`let source = drawing("gemini-4-hydrogen") {${options}} {"moon"}`, engine), /drawing\(\) (images|search) must be/);
+        await assert.rejects(execute(`let source = drawing("gemini-helium") {${options}} {"moon"}`, engine), /drawing\(\) (images|search) must be/);
       }
-      await assert.rejects(execute('let source = drawing("gemini-4-hydrogen") {images: "../outside.png"} {"moon"}', engine), /Security Violation/);
+      await assert.rejects(execute('let source = drawing("gemini-helium") {images: "../outside.png"} {"moon"}', engine), /Security Violation/);
       assert.equal(requests.length, count);
     }
 
@@ -114,9 +114,9 @@ async function main() {
     };
 
     for (const engine of ['interpreter', 'vm'] as const) {
-      assert.equal(await execute('let source = drawing("gemini-4-hydrogen") {images: ["first.png", "second.jpg"], search: true, cache: false} {"moon"}', engine), generated);
+      assert.equal(await execute('let source = drawing("gemini-helium") {images: ["first.png", "second.jpg"], search: true, cache: false} {"moon"}', engine), generated);
       assert.equal(await execute('let source = drawing("gpt-6.2-sol") {images: "first.png", search: true, cache: false} {"moon"}', engine), generated);
-      await assert.rejects(execute('let source = drawing("gemini-4-hydrogen") {images: "missing.png", cache: false} {"moon"}', engine), /ENOENT/);
+      await assert.rejects(execute('let source = drawing("gemini-helium") {images: "missing.png", cache: false} {"moon"}', engine), /ENOENT/);
     }
     console.log('drawing() defaults, options, image references, and search passed in both runtimes');
   } finally {

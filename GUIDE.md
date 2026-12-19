@@ -599,7 +599,7 @@ show response
 
 ```sesi
 // Config block comes between model name and prompt block
-let result = model("gemini-3.8-flash") {thinkingLevel: "medium", max_tokens: 500} {"Analyze this:" doc}
+let result = model("gemini-helium") {thinkingLevel: "medium", max_tokens: 500} {"Analyze this:" doc}
 ```
 
 > Config keys are **unquoted identifiers** (schema objects).
@@ -620,7 +620,7 @@ let result = model("gemini-3.8-flash") {thinkingLevel: "medium", max_tokens: 500
 
 ```sesi
 // Vision
-let desc = model("gemini-3.8-flash") {images: "photo.png"} {"Describe this image."}
+let desc = model("gemini-helium") {images: "photo.png"} {"Describe this image."}
 
 // Audio understanding (use an audio-capable model)
 let transcript = model("gemini-3.6-flash") {audio: "meeting.wav"} {"Transcribe this recording."}
@@ -844,8 +844,8 @@ These are always available — no imports needed:
 | `model_usage()` | Inspect actual usage from the latest model call |
 
 ```sesi
-let planned = estimate_cost("gemini-3.8-flash", prompt, 1000)
-let answer = model("gemini-3.8-flash") {max_tokens: 1000} {prompt}
+let planned = estimate_cost("gemini-helium", prompt, 1000)
+let answer = model("gemini-helium") {max_tokens: 1000} {prompt}
 let actual = model_usage()
 show actual.total_tokens actual.total_cost_usd
 ```
@@ -1154,7 +1154,7 @@ import { fn1, fn2 } from "mymodule"
 try { let data = read_file("f.json") } catch (err) { show "Error:" err }
 
 // AI
-let r = model("gemini-3.8-flash") {thinkingLevel: "low"} {"Question:" q}
+let r = model("gemini-helium") {thinkingLevel: "low"} {"Question:" q}
 let img = image("gemini-3.1-flash-image-lite") {ratio: "1:1"} {"A forest"}
 write_image("out.png", img)
 

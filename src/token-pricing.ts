@@ -115,7 +115,7 @@ const PRICING_RULES: PricingRule[] = [
     source: GEMINI_PRICING_SOURCE,
   },
   {
-    models: ['gemini-4-hydrogen'],
+    models: ['gemini-4-hydrogen', 'gemini-helium'],
     standard: { inputPerMillion: 1.50, outputPerMillion: 7.50 },
     source: GEMINI_PRICING_SOURCE,
   },

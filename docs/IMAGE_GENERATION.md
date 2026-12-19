@@ -213,7 +213,7 @@ let cover = image("gpt-image-2.6-sunburst") {audio: {data: wav, mimeType: "audio
 
 ## Drawing Source Generation
 
-Use `drawing(brief)` or `drawing(options, brief)` to generate an editable Sesi drawing program. The default model is `gpt-6.2-sol` when `OPENAI_API_KEY` is set. Otherwise, `drawing()` uses `gemini-4-hydrogen`, which requires `GEMINI_API_KEY`.
+Use `drawing(brief)` or `drawing(options, brief)` to generate an editable Sesi drawing program. The default model is `gpt-6.2-sol` when `OPENAI_API_KEY` is set. Otherwise, `drawing()` uses `gemini-helium`, which requires `GEMINI_API_KEY`.
 
 Use `drawing(modelName) {options} {brief}` to choose a model explicitly. The model name can be a string, a variable, or an alias registered with `set_alias`. The options block is optional. Keep the contents of the options and brief blocks on their respective lines, following `model()` block syntax.
 
@@ -257,7 +257,7 @@ Explicit canvas options take precedence over the brief. The brief supplies omitt
 For reference-guided drawing, pass a local image (or an array of image paths) and optionally enable search:
 
 ```sesi
-let source = drawing("gemini-4-hydrogen") {images: "references/garden.png", search: true, cache: false, filename: "garden.png"} {"Draw a garden in the reference image's style, informed by current planting ideas."}
+let source = drawing("gemini-helium") {images: "references/garden.png", search: true, cache: false, filename: "garden.png"} {"Draw a garden in the reference image's style, informed by current planting ideas."}
 let script = "garden.sesi"
 write_file(script, source)
 sesi(script)
@@ -345,7 +345,7 @@ show caption
 ```sesi
 let frames = ["take_a.jpg", "take_b.jpg"]
 
-let notes = model("gemini-4-hydrogen") {images: frames} {"These are two alternate takes of the same scene. List the differences in composition and lighting."}
+let notes = model("gemini-helium") {images: frames} {"These are two alternate takes of the same scene. List the differences in composition and lighting."}
 
 show notes
 ```

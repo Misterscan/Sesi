@@ -36,8 +36,8 @@ if GPT {
   set_alias("image", "gpt-image-2.6-sunburst")
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
-  set_alias("agent", "gemini-4-hydrogen")
-  set_alias("search", "gemini-3.8-flash")
+  set_alias("agent", "gemini-helium")
+  set_alias("search", "gemini-helium")
   set_alias("image", "gemini-nano-banana-3")
 }
 

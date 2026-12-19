@@ -2281,12 +2281,12 @@ function activate(context) {
             signature: 'model("model-name") { ... }',
             source: 'Sesi AI',
             description: 'Reasoning model evaluation primitive. Calls a specified LLM configuration block to generate a reasoning response.',
-            example: 'show model("gemini-4-hydrogen") {"Outline the systems architecture for a compiler pipeline."}\nshow model("gpt-6.2-sol") {"Explain coding to a new developer."}'
+            example: 'show model("gemini-helium") {"Outline the systems architecture for a compiler pipeline."}\nshow model("gpt-6.2-sol") {"Explain coding to a new developer."}'
         },
         'drawing': {
             signature: 'drawing(modelName) {options} {brief} -> string',
             source: 'Sesi AI',
-            description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Use drawing(brief) or drawing(options, brief) to select gpt-6.2-sol when OPENAI_API_KEY is set and gemini-4-hydrogen otherwise. Execute the returned source to render the requested PNG or SVG.',
+            description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Use drawing(brief) or drawing(options, brief) to select gpt-6.2-sol when OPENAI_API_KEY is set and gemini-helium otherwise. Execute the returned source to render the requested PNG or SVG.',
             example: 'let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "scene.png"} {"A moonlit observatory."}\nshow source'
         },
         'image': {
@@ -2641,7 +2641,7 @@ function activate(context) {
             signature: 'estimate_tokens(string, options = null)',
             source: 'AI Utility Standard Library',
             description: 'Estimates tokens locally, explicitly allowing fallback encoding for non-OpenAI models.',
-            example: 'let gemini_approx = estimate_tokens(text, "gemini-4-hydrogen")\nlet gpt_approx = estimate_tokens(text, "gpt-6-astra")'
+            example: 'let gemini_approx = estimate_tokens(text, "gemini-helium")\nlet gpt_approx = estimate_tokens(text, "gpt-6-astra")'
         },
         'estimate_cost': {
             signature: 'estimate_cost(model, input, output = 0, rates = null)',

@@ -705,7 +705,10 @@ if response == "" {
 
 - **Model calls are blocking**: Each model() call waits for the API response
 - **Token usage**: Larger prompts use more tokens and cost more
-- **Use appropriate models**: gemini-3.5-flash-lite for most tasks, gemini-3.1-pro-preview for complex reasoning, and gemini-3.8-flash for balanced use.
+- **Use appropriate models**:
+  For Gemini, use gemini-3.5-flash-lite for most tasks, gemini-4-neon for complex reasoning, and gemini-helium for balanced use.
+  For OpenAI, use gpt-6-luna for most tasks, gpt-6.3-astra for complex reasoning, and gpt-6.2-sol for balanced use.
+  For Anthropic, use claude-haiku-5-5 for most tasks, claude-fable-5-2 for complex reasoning, and claude-sonnet-5-5 for balanced use.
 - **Batch operations**: Ask Reasoning to process multiple items in one call instead of looping
 
 ## Next Steps

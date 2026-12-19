@@ -112,10 +112,10 @@ Controls how much reasoning effort the model applies before responding:
 let r1 = model("gemini-3.1-pro-preview") {thinkingLevel: "minimal"} {"Summarize in one sentence:" text}
 
 // Balanced
-let r2 = model("gemini-3.8-flash") {thinkingLevel: "low"} {"Analyze this code:" code}
+let r2 = model("gemini-helium") {thinkingLevel: "low"} {"Analyze this code:" code}
 
 // Deep reasoning
-let r3 = model("gemini-3.8-flash") {thinkingLevel: "medium"} {"Solve this step by step:" problem}
+let r3 = model("gemini-helium") {thinkingLevel: "medium"} {"Solve this step by step:" problem}
 ```
 
 ---
@@ -204,9 +204,9 @@ let fresh = model("gemini-3-flash-preview") {cache: false} {"What time is it?"}
 Multiple keys are comma-separated on one line:
 
 ```sesi
-let result = model("gemini-3.8-flash") {thinkingLevel: "medium", max_tokens: 500} {"Analyze this document:" doc}
+let result = model("gemini-helium") {thinkingLevel: "medium", max_tokens: 500} {"Analyze this document:" doc}
 
-let scan = model("gemini-3.8-flash") {images: "receipt.png", thinkingLevel: "low"} {"Extract all line items as JSON."}
+let scan = model("gemini-helium") {images: "receipt.png", thinkingLevel: "low"} {"Extract all line items as JSON."}
 ```
 
 ---
@@ -269,7 +269,7 @@ write_file("generated_media/product.mp4", clip, "base64")
 let r = model("gemini-3.5-flash-lite") {"Hello"}
 
 // thinkingLevel
-let r = model("gemini-3.8-flash") {thinkingLevel: "low"} {"Summarize:" text}
+let r = model("gemini-helium") {thinkingLevel: "low"} {"Summarize:" text}
 
 // max_tokens
 let r = model("gemini-3.6-flash") {max_tokens: 200} {"Explain this."}
@@ -288,7 +288,7 @@ let r = model("gemini-3.1-flash-lite") {stream: onChunk} {"Tell a story."}
 let r = model("gemini-3.1-flash-lite") {cache: false} {"What's trending?"}
 
 // Combined
-let r = model("gemini-3.8-flash") {thinkingLevel: "medium", max_tokens: 500, images: "doc.png"} {"Analyze this."}
+let r = model("gemini-helium") {thinkingLevel: "medium", max_tokens: 500, images: "doc.png"} {"Analyze this."}
 
 // image()
 let img = image("gemini-2.5-flash-image") {ratio: "16:9", size: "1K"} {"A sunset over the ocean"}

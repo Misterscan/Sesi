@@ -471,7 +471,7 @@ The returned names can be passed directly to `model()` to enable automatic orche
 fn summarize(text: string) -> string {return "Summary: " + text}
 define_tool("summarize", summarize, "Summarize supplied text")
 
-let answer = model("gemini-3.8-flash") {tools: list_tools(), max_tool_calls: 4} {"Summarize the user's text."}
+let answer = model("gemini-helium") {tools: list_tools(), max_tool_calls: 4} {"Summarize the user's text."}
 ```
 
 Sesi derives JSON parameter schemas from the registered functions, executes model-selected calls, and sends each result back to the model until it produces final text. `tools: true` exposes every registered tool; an array of names exposes only those tools. `max_tool_calls` defaults to `8`. Sensitive system functions cannot be invoked through automatic orchestration.
@@ -543,7 +543,7 @@ Count request tokens with the model provider's native counting endpoint.
 
 ```sesi
 let count = count_tokens("Summarize this text.", "gpt-5.6-sol")
-let gemini_count = count_tokens(text, "gemini-3.8-flash")
+let gemini_count = count_tokens(text, "gemini-helium")
 let local_count = text | count_tokens("local")
 ```
 
@@ -560,7 +560,7 @@ key.
 Estimate tokens locally without making a provider request. The options match `tokenize`; unknown and non-OpenAI model names explicitly fall back to `o200k_base`.
 
 ```sesi
-let approximate = estimate_tokens(long_text, "gemini-3.8-flash")
+let approximate = estimate_tokens(long_text, "gemini-helium")
 let guess = longer_prompt | estimate_tokens("gpt-5.6-sol")
 ```
 
@@ -575,7 +575,7 @@ Use this only when an offline approximation is acceptable. For native Gemini cou
 Estimate paid-tier text-token cost in USD. `input` and `output` may each be a token count or text.
 
 ```sesi
-let planned = estimate_cost("gemini-3.8-flash", prompt, 2000)
+let planned = estimate_cost("gemini-helium", prompt, 2000)
 
 show planned.input_tokens
 show planned.total_cost_usd
@@ -1939,7 +1939,7 @@ seq.render_midi("beat.mid")
 
 ### Generate a drawing script with `drawing()`
 
-Pass a drawing prompt as the only required argument. Without an explicit model, `drawing()` uses `gpt-6.2-sol` when `OPENAI_API_KEY` is set and `gemini-4-hydrogen` otherwise. You can pass an options object before the prompt, or supply a model name or alias using block syntax.
+Pass a drawing prompt as the only required argument. Without an explicit model, `drawing()` uses `gpt-6.2-sol` when `OPENAI_API_KEY` is set and `gemini-helium` otherwise. You can pass an options object before the prompt, or supply a model name or alias using block syntax.
 
 ```sesi
 let files = ["mountains.sesi", "mountains_1280x720.sesi", "mountains_svg.sesi"]
@@ -2721,7 +2721,7 @@ let faviconSchema = {
     size: "number"
   }
 }
-let result = structured_output(faviconSchema)(model("gemini-3.8-flash") {"Describe a boombox favicon."})
+let result = structured_output(faviconSchema)(model("gemini-helium") {"Describe a boombox favicon."})
 
 show result.metadata.shape
 ```
@@ -2737,7 +2737,7 @@ let sentiment = structured_output({
   sentiment: string,
   confidence: number,
   keywords: array
-})(model("gemini-3.8-flash") {"Analyze sentiment for: " review})
+})(model("gemini-helium") {"Analyze sentiment for: " review})
 
 show sentiment.sentiment
 show sentiment.confidence

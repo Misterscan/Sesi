@@ -67,7 +67,7 @@ show response
 ### Model Configuration
 
 ```sesi
-let creative = model("gemini-3.8-flash") {thinkingLevel: "low"} {"Write a creative poem about technology."}
+let creative = model("gemini-helium") {thinkingLevel: "low"} {"Write a creative poem about technology."}
 show creative
 
 // Config options:
@@ -106,7 +106,7 @@ or `minimal`. Sesi validates provider-level names; the provider validates the
 chosen model's supported subset.
 
 ```sesi
-let analysis = model("gemini-4-hydrogen") {thinking: "high"} {"Analyze this design."}
+let analysis = model("gemini-helium") {thinking: "high"} {"Analyze this design."}
 let review = model("gpt-6.2-sol") {thinking: "xhigh"} {"Review this design."}
 let deepReview = model("gpt-6.2-sol") {thinking: "max"} {"Check this design for subtle failures."}
 ```
@@ -153,13 +153,13 @@ Stream model output chunk-by-chunk in real time using the `stream` config key.
 
 ```sesi
 // Option 1: Stream directly to stdout
-let resp = model("gemini-3.8-flash") {stream: true} {"Explain how compilers work in detail."}
+let resp = model("gemini-helium") {stream: true} {"Explain how compilers work in detail."}
 
 // Option 2: Handle chunks with a callback
 fn onChunk(chunk) {
   show "chunk:" chunk
 }
-let resp2 = model("gemini-3.8-flash") {stream: onChunk} {"Write a short story about a robot."}
+let resp2 = model("gemini-helium") {stream: onChunk} {"Write a short story about a robot."}
 ```
 
 > **Note:** Both modes return the full accumulated response string when complete, so the return value can still be used for file I/O or further processing.
@@ -188,7 +188,7 @@ let smart = model("gemini-3.1-pro-preview") {"Analyze this code for bugs: "code}
 
 // Efficient model for many calls
 let item = "Programming Languages"
-let cheap = model("gemini-3.8-flash") {thinkingLevel: "low"} {"Classify: "item}
+let cheap = model("gemini-helium") {thinkingLevel: "low"} {"Classify: "item}
 
 show quick
 show smart
@@ -199,6 +199,7 @@ show cheap
 
 #### Gemini 4 Models
 
+- `gemini-helium` - Faster general-purpose model for coding and agentic workflows. We recommend migrating from `gemini-4-hydrogen` for new projects.
 - `gemini-4-hydrogen` - Fast general-purpose model for coding and agentic workflows.
 - `gemini-4-argon` - Efficient frontier reasoning model for complex coding and science. **Deprecated, migrate to `gemini-4-neon`**
 - `gemini-4-carbon` - Successor to `gemini-4-argon`, offering deeper reasoning for complex coding and scientific tasks.
@@ -313,7 +314,7 @@ show diff
 
 // Mixed with other config keys
 let scannedDocument = "doc_scan.jpg"
-let result = model("gemini-3.8-flash") {images: scannedDocument, thinkingLevel: "low", max_tokens: 4096} {"Transcribe all text visible in this scan."}
+let result = model("gemini-helium") {images: scannedDocument, thinkingLevel: "low", max_tokens: 4096} {"Transcribe all text visible in this scan."}
 write_file("transcript.txt", result)
 ```
 
@@ -324,13 +325,13 @@ See [Image Generation & Input](IMAGE_GENERATION.md) for the full reference.
 Use `videos` (or the alias `video`) with a Gemini model that supports video input:
 
 ```sesi
-let summary = model("gemini-4-hydrogen") {videos: "clip.mp4", cache: false} {"Summarize the events in this video."}
+let summary = model("gemini-helium") {videos: "clip.mp4", cache: false} {"Summarize the events in this video."}
 show summary
 
-let comparison = model("gemini-4-hydrogen") {videos: ["before.mp4", "after.mp4"]} {"What changed between these clips?"}
+let comparison = model("gemini-helium") {videos: ["before.mp4", "after.mp4"]} {"What changed between these clips?"}
 show comparison
 
-let linked = model("gemini-4-hydrogen") {video: "https://www.youtube.com/watch?v=UTdfxFyOQTI"} {"Describe this video."}
+let linked = model("gemini-helium") {video: "https://www.youtube.com/watch?v=UTdfxFyOQTI"} {"Describe this video."}
 show linked
 ```
 
@@ -377,7 +378,7 @@ show bookInfo.title
 
 ```sesi
 let listText = "eggs, milk, bread, cheese, fruit, vegetables"
-let output = structured_output({items: string})(model("gemini-3.8-flash") {thinkingLevel: "low"} {"Return JSON with items array containing: "listText})
+let output = structured_output({items: string})(model("gemini-helium") {thinkingLevel: "low"} {"Return JSON with items array containing: "listText})
 
 // Validate
 if type(output.items) == "array" {show "Got" output.items | len | str "items"} // Got 6 items
@@ -487,7 +488,7 @@ show "Summarized:" summarizeMemory(conversation)
 let categories = "fruit, vegetable, grain"
 let item = "banana"
 fn classify(item: string, categories: string) -> string {
-  return model("gemini-3.8-flash") {thinkingLevel: "low"} {"Classify this item into one category. Categories: "categories" 
+  return model("gemini-helium") {thinkingLevel: "low"} {"Classify this item into one category. Categories: "categories" 
   Item: "item" 
   Return only the category name."}
 }
@@ -500,7 +501,7 @@ show "Category: " classify(item, categories) //fruit
 ```sesi
 let text = "Elon Musk is the CEO of Tesla and SpaceX."
 fn extractEntities(text: string) -> object {
-  let result = structured_output({people: string, places: string, organizations: string})(model("gemini-3.8-flash") {thinkingLevel: "low"} {"Extract named entities from: "text})
+  let result = structured_output({people: string, places: string, organizations: string})(model("gemini-helium") {thinkingLevel: "low"} {"Extract named entities from: "text})
   show "Name(s) found: result"
   return result
 }
@@ -560,7 +561,7 @@ GPT image models work here too, so you can use `image("gpt-image*")` with the sa
 ```sesi
 let requirement = "Write a function that reverses a string."
 fn generateCode(requirement: string) -> string {
-  return model("gemini-3.8-flash") {thinkingLevel: "low"} {"Generate JavaScript code for: "requirement" 
+  return model("gemini-helium") {thinkingLevel: "low"} {"Generate JavaScript code for: "requirement" 
   Only provide code, no explanation."}
 }
 show "Code generation:"
@@ -742,7 +743,7 @@ fn smartSummarize(text: string) -> string {
   let keyPoints = model("gemini-3.5-flash-lite") {thinkingLevel: "low"} {"Extract 5 key points from: " text}
 
   // Step 2: Analyze topics
-  let topics = structured_output({topics: string})(model("gemini-4-hydrogen") {thinkingLevel: "low"} {"Identify topics in: "keyPoints})
+  let topics = structured_output({topics: string})(model("gemini-helium") {thinkingLevel: "low"} {"Identify topics in: "keyPoints})
 
   // Step 3: Generate summary
   let summary = model("gemini-3-flash-preview") {"Summarize with topics "topics": "keyPoints}

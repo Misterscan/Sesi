@@ -6,7 +6,7 @@ allow "shell-automation" in with {run_command}
 allow "ai_agent" in as Agent
 
 // Set model alias for agent execution
-set_alias("agent", "gemini-3.8-flash")
+set_alias("agent", "gemini-helium")
 
 show "Initializing Coding Assistant Agent..."
 

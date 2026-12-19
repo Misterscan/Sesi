@@ -22,7 +22,7 @@ if GPT {
   set_alias("image", "gpt-image-2.6-sunburst")
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
-  set_alias("search", "gemini-3.8-flash")
+  set_alias("search", "gemini-helium")
   set_alias("image", "gemini-nano-banana-3")
 }
 
@@ -422,10 +422,10 @@ export fn drawPicture(args) {
       try {
         imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", cache: true, width: w, height: h, format: "png", filename: path})
       } catch (e) {
-        imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
       }
     } else {
-      imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
+      imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
     }
     show "Time taken:" imageData.duration
     write_file(path | swap(".png", ".json"), imageData | to_json)
@@ -493,10 +493,10 @@ export fn drawSVG(args) {
       try {
         imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", cache: true, width: w, height: h, format: "svg", filename: path})
       } catch (e) {
-        imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
       }
     } else {
-      imageData = track_drawing(user_prompt, {model_name: "gemini-4-hydrogen", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
+      imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
     }
     show "Time taken:" imageData.duration
     write_file(path | swap(".svg", ".json"), imageData | to_json)
