@@ -102,6 +102,71 @@ try {
         error: result.error ? result.error.message : null
       }
       break
+    case 'start_node_profiled': {
+      const host = require('node:process')
+      // Packaged Sesi rewrites a literal 'node' command to its own executable.
+      // Resolve the actual Node installation when running from that executable.
+      let nodeExecutable = host.execPath
+      if (host.pkg) {
+        const executableName = host.platform === 'win32' ? 'node.exe' : 'node'
+        nodeExecutable = (host.env.PATH || '').split(path.delimiter)
+          .filter(Boolean)
+          .map(directory => path.resolve(directory, executableName))
+          .find(candidate => fs.existsSync(candidate))
+        if (!nodeExecutable) throw new Error('Node.js executable was not found on PATH')
+      }
+      function runProfiled() {
+        const fs = require('node:fs')
+        const path = require('node:path')
+        const metricsPath = process.argv[1]
+        const script = path.resolve(process.argv[2])
+        process.argv = [process.execPath, script, ...process.argv.slice(3)]
+        const started = require('node:perf_hooks').performance.now()
+        process.on('exit', exitCode => {
+          const usage = process.resourceUsage()
+          const metrics = {
+            exitCode,
+            duration: (require('node:perf_hooks').performance.now() - started) / 1000,
+            peakMemoryBytes: usage.maxRSS * 1024,
+            userCPUTime: usage.userCPUTime / 1000000,
+            systemCPUTime: usage.systemCPUTime / 1000000
+          }
+          fs.writeFileSync(metricsPath + '.tmp', JSON.stringify(metrics))
+          fs.renameSync(metricsPath + '.tmp', metricsPath)
+        })
+        require(script)
+      }
+      const stdout = fs.openSync(request.stdout, 'w')
+      const stderr = fs.openSync(request.stderr, 'w')
+      try {
+        const bootstrap = '(' + runProfiled.toString() + ')()'
+        const args = ['-e', bootstrap, path.resolve(request.metrics), request.script, ...request.arguments]
+        const process = child.spawn(nodeExecutable, args, {
+          cwd: request.cwd || undefined,
+          env: {...host.env, PKG_EXECPATH: '', ...request.environment},
+          stdio: ['ignore', stdout, stderr],
+          windowsHide: true,
+          shell: false
+        })
+        process.on('error', error => fs.writeFileSync(request.stderr, error.message))
+        process.unref()
+        if (!process.pid) throw new Error('Failed to start profiled process')
+        value = process.pid
+      } finally {
+        fs.closeSync(stdout)
+        fs.closeSync(stderr)
+      }
+      break
+    }
+    case 'process_running':
+      try {
+        require('node:process').kill(request.pid, 0)
+        value = true
+      } catch (error) {
+        if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error
+        value = error.code === 'EPERM'
+      }
+      break
     default:
       throw new Error('Unknown OS operation')
   }
@@ -432,6 +497,18 @@ export fn os_run(command: string, arguments: array = [], cwd = null, timeout: nu
     "cwd": cwd,
     "timeout": timeout
   })
+}
+
+/** Starts a Node script in a separate process and writes CPU time in seconds,
+    peak RSS in bytes, wall time in seconds, and exit code to the metrics file on exit. Output is captured
+    in the supplied stdout and stderr paths. Returns the child process ID. */
+export fn os_start_node_profiled(script: string, arguments: array, metrics: string, stdout: string, stderr: string, cwd = null, environment: object = {}) {
+  return os_request({action: "start_node_profiled", script: script, arguments: arguments, metrics: metrics, stdout: stdout, stderr: stderr, cwd: cwd, environment: environment})
+}
+
+/** Returns whether an operating-system process with the supplied PID exists. */
+export fn os_process_running(pid: number) -> bool {
+  return os_request({action: "process_running", pid: pid})
 }
 
 /**

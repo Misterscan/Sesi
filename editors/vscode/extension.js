@@ -2286,7 +2286,7 @@ function activate(context) {
         'drawing': {
             signature: 'drawing(modelName) {options} {brief} -> string',
             source: 'Sesi AI',
-            description: 'Generates and validates editable Sesi drawing source using std/draw and std/math. Use drawing(brief) or drawing(options, brief) to select gpt-6.2-sol when OPENAI_API_KEY is set and gemini-helium otherwise. Execute the returned source to render the requested PNG or SVG.',
+            description: 'Generates editable Sesi drawing source using std/draw and std/math. Invalid or incomplete output gets 2 repair retries by default on the same provider: gpt-6-luna, gemini-3.5-flash-lite, or claude-haiku-5-5. Warnings pass through. model_usage() totals include each model\'s cost and attempts lists request usage. Options: retries (nonnegative integer), validate (boolean; false returns source directly), width, height, format, filename, cache, max_tokens, thinkingLevel, images, search. Exhausted repairs throw DrawingError with data.source, data.diagnostics, and data.attempts. Use drawing(brief) or drawing(options, brief) for the default model. Execute the returned source to render the requested PNG or SVG.',
             example: 'let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "scene.png"} {"A moonlit observatory."}\nshow source'
         },
         'image': {
@@ -3146,6 +3146,12 @@ function activate(context) {
             source: 'Drawing Standard Library (std/draw)',
             description: 'Draws a raster polygon in the pixel buffer.',
             example: 'allow "std/draw" in as Draw\nDraw.pixel_polygon([[0,0],[10,0],[5,10]], "#ff00ff")'
+        },
+        'pixel_path': {
+            signature: 'pixel_path(d, color, filled = true)',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Rasterizes SVG-style path commands into the pixel buffer. Supports lines, curves, arcs, and multiple subpaths.',
+            example: 'allow "std/draw" in as Draw\nDraw.pixel_path("M 2 14 Q 8 2 14 14 Z", "#ff00ff")'
         },
         'pixel_triangle': {
             signature: 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled = true)',

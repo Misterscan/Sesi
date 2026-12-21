@@ -6,7 +6,7 @@
 */
 allow "helpers/html-minify" in with {minify_html}
 allow "helpers/safe" in as Safe
-allow "misc" in with {generateGitIgnore, getLines}
+allow "misc" in with {generateGitIgnore, getLines, get_media_type}
 allow "string" in with {toPascal, toKebab, substring}
 allow "timestamp" in with {format_time, formattedTime, localTime, getDate}
 allow "refs" in as DOCS
@@ -814,6 +814,310 @@ Extract:
 }
 
 /**
+  Generates an asset based on the user's request and specified options.
+
+  Parameters:
+  - request: The user's request for the asset.
+  - options: An object specifying asset options such as:
+    - type: The type of asset. Defaults to "auto".
+    - theme: The theme of the asset (e.g., "light", "dark").
+    - style: The style of the asset (e.g., "modern", "professional", "retro", "minimalist", and "expressive").
+    - ratio: The aspect ratio of the asset (e.g., "small", "medium", "large", or a `custom` object specifying width and height).
+    - kind: The file format of the asset (e.g., "svg" or "png").
+    - filename: The desired filename for the asset. If not specified, it will be automatically generated.
+    - cached: A boolean indicating whether to use cached assets. Defaults to false.
+    - images: An array of image references to be used in asset generation. Defaults to an empty array.
+  - provider: The AI provider to use (default is "gpt").
+  - config: A boolean indicating whether to return configuration details (default is false).
+
+  Returns:
+  - If config is true, returns an object containing configuration details and metadata about the generated asset.
+  - Otherwise, returns the raw response from the AI provider.
+
+  Example:
+  ```
+  let banner = asset("A bakery based in Paris", {
+      type: "banner",
+      theme: "dark",
+      style: "modern",
+      ratio: "medium",
+      kind: "png",
+      filename: "bakery-banner.png",
+      cached: true
+    },
+    "gpt",
+    true
+  )
+  write_file("bakery-banner.json", to_json(banner))
+  ```
+
+  Notes:
+  - The function will raise errors if the provided options are invalid.
+  - The filename will be automatically generated if not specified.
+  - The aspect ratio will be calculated based on the specified ratio or custom dimensions.
+*/
+export fn asset(request: string, options: object, provider: string = "gpt", config = false) {
+    if !is_object(options) { raise_error("TypeError", "Options must be an object.") }
+    if !is_string(request) { raise_error("TypeError", "Request must be a string.") }
+    else if request == "" { raise_error("ValueError", "Request cannot be empty.") }
+    let type = options.type || "auto"
+    if type == "auto" { type = "asset relevant to the request" }
+    let theme = options.theme || "light"
+    if theme != "light" && theme != "dark" { raise_error("ValueError", "Invalid theme.") }
+    let style = options.style || "modern"
+    if style != "modern" && style != "professional" && style != "retro" && style != "minimalist" && style != "expressive" { raise_error("ValueError", "Invalid style.") }
+    let ratio = options.ratio || "small"
+    if !is_object(ratio) { raise_error("ValueError", "Ratio must be an object with width and height.") }
+    let w = ratio.width
+    let h = ratio.height
+    if !is_number(w) || !is_number(h) { raise_error("TypeError", "Custom ratio must have numeric width and height.") }
+    if w <= 0 || h <= 0 { raise_error("ValueError", "Custom ratio must have positive width and height.") }
+    ratio = w + "x" + h
+    let aspect_ratio = ratio | split("x")
+    let w = aspect_ratio[0] | num
+    let h = aspect_ratio[1] | num
+    let format = options.kind || "svg"
+    if format != "svg" && format != "png" { raise_error("ValueError", "Invalid format.") }
+    let filename = options.filename || style + "_asset_" + time() + "." + format
+    let cached = options.cached || false
+    if cached != true && cached != false { raise_error("ValueError", "Invalid cached flag.") }
+    let images = options.images || []
+    if !is_array(images) { raise_error("TypeError", "Images must be an array.") }
+    if images != [] { for img in images { if !exists(img) { raise_error("FileError", "Image file does not exist: " + img) } } }
+    let tokens = options.max_tokens || 25000
+    let transparent = options.transparent || false
+    if !is_number(tokens) { raise_error("TypeError", "Max tokens must be an integer.") }
+    if !is_bool(transparent) { raise_error("ValueError", "Invalid transparent flag.") }
+    let modelName = ""
+    if provider == "gpt" { modelName = "gpt-6.2-sol" }
+    else if provider == "claude" { modelName = "claude-opus-5-5" }
+    else if provider == "gemini" { modelName = "gemini-helium" }
+    else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-helium" }
+    prompt illustration {"A "style" ("type") based on the user's request. Theme: '"theme"'.\n\n# IMPORTANT:
+(For SVGs)
+- Use reusable definitions and patterns.
+- Include a title and description.
+- You MUST include a viewBox attribute.
+(For Both SVG and PNG)
+- Clear visual hierarchy
+- Readable typography
+- Consistent spacing and alignment
+- Appropriate use of color
+- Accessibility and contrast\n\nEnsure:
+- No unintended overlapping elements
+- No clipped content
+- No text
+- Sufficient padding around content
+
+User Request: "request}
+    if transparent { illustration = illustration + "\nTransparent background." }
+    show "Creating your" theme style type to_upper(format) "for" request "at" ratio + ".."
+    let r = track_drawing(illustration, {
+        model_name: modelName,
+        format: format,
+        filename: filename,
+        cache: cached,
+        images: images,
+        max_tokens: tokens,
+        width: w,
+        height: h,
+        full: true
+    })
+    if !exists(filename) {
+        try { write_file(filename, r.data.source); sesi(filename | swap("." + format, ".sesi")) }
+        catch (e) { TERM.error("Failed to save asset: " + e) }
+    }
+    show "Time taken:" r.duration
+    if config {
+        return {
+            configuration: r.config_used,
+            request: request,
+            type: type,
+            theme: theme,
+            style: style,
+            ratio: ratio,
+            format: format,
+            transparent: transparent,
+            cost: r.cost,
+            duration: r.duration,
+            filename: filename,
+            complete_log: r
+        }
+    }
+    return r
+}
+
+/**
+  Builds a logo brief and submits it to track_drawing. Each call produces
+  one logo in the selected type and saves a JSON generation log alongside it.
+
+  Parameters:
+  - request: The user's logo request, expressed as text.
+  - config: Logo content, output settings, and optional reference paths.
+    - brand_name: Exact brand name to use when the logo type calls for it.
+    - tagline: Optional exact tagline. Leave empty to omit it.
+    - initials: Optional exact letters for a lettermark or monogram.
+    - logo_type: "auto", "wordmark", "lettermark", "monogram", "pictorial", "abstract", "mascot", "emblem", or "combination".  Defaults to "auto", which selects a type from the request.
+    - theme: Visual direction; defaults to "clean and distinctive".
+    - palette: Optional array of color descriptions.
+    - notes: Optional usage notes, motifs, or design constraints.
+    - background: Background treatment; defaults to "transparent".
+    - references: Optional array of reference file paths. Text files are included in the brief; non-text paths are passed to the drawing helper.
+    - width, height: Canvas dimensions; each defaults to 1024.
+    - format: "svg" or "png"; defaults to "png".
+    - filename: Output filename; defaults to "logo_" plus a timestamp and the configured extension. Use a fresh filename for a new design.
+    - model_name: Drawing model; defaults to "gpt-6.2-sol".
+    - cache: Whether to cache model requests; defaults to false.
+    - enhance: Whether to refine the brief before drawing; defaults to false.
+
+  Returns:
+  - The metadata object containing details about the generated logo, including the filename, brand name, logo type, any enhancement applied, and the drawing result.
+
+  Example:
+  ```sesi
+    logo("A neighborhood bakery specializing in rye sourdough", {
+      brand_name: "North Rye",
+      logo_type: "combination",
+      theme: "warm and understated",
+      palette: ["deep brown", "oat"],
+      notes: "Use a single rye stem beside the lettering.",
+      width: 512,
+      height: 512,
+      filename: "north-rye-combination.png"
+    })
+  ```
+
+  Notes:
+  - The generated logo will be saved to the specified filename.
+  - A JSON log containing the generation details will be saved alongside the logo.
+  - If config.enhance is true, the brief may be refined before drawing.
+  - Ensure that the output filename does not conflict with existing files.
+*/
+export fn logo(request, config) {
+  let brandName = config.brand_name || ""
+  let tagline = config.tagline || ""
+  let initials = config.initials || ""
+  let logoType = to_lower(trim(config.logo_type || "auto"))
+  let theme = config.theme || "clean and distinctive"
+  let palette = config.palette || []
+  let notes = config.notes || ""
+  let transparent = config.transparent || true
+  let references = config.references || []
+  let modelName = config.model_name || "gpt-6.2-sol"
+  let width = config.width || 1024
+  let height = config.height || 1024
+  let format = to_lower(config.format || "png")
+  let cache = config.cache || false
+  let search_enabled = false
+  let filename = config.filename || "logo_" + time() + "." + format
+  let variations = config.variations || 1
+  let refs = []
+  let imgs = []
+  let refinement = null
+  let res = null
+  let typeBriefs = {
+    auto: "Choose a single logo type that fits the request. If the request specifies a type, follow it.",
+    wordmark: "Make the brand name the mark. Focus on distinctive lettering, spacing, and legibility. Do not add a standalone symbol.",
+    lettermark: "Build a typographic mark from the supplied initials, or derive them from the brand name if needed. Keep each letter recognizable.",
+    monogram: "Combine the supplied initials, or initials derived from the brand name, into one cohesive form. Keep the letters distinguishable.",
+    pictorial: "Create one recognizable symbol based on the requested subject. Simplify it into a distinct silhouette. Omit text.",
+    abstract: "Create one nonliteral symbol with a distinctive silhouette and deliberate negative space. Omit text.",
+    mascot: "Create a recognizable brand character with a simple silhouette and a clear expression. Use a compact pose and avoid scene details.",
+    emblem: "Integrate the symbol and any requested lettering into one badge or seal. Keep borders simple and text legible.",
+    combination: "Pair a distinctive symbol with the exact brand name in one balanced lockup. Keep the symbol recognizable on its own."
+  }
+  if !includes(keys(typeBriefs), logoType) { raise_error("LogoError", "Unsupported logo type: " + logoType + ". Choose from: " + join(keys(typeBriefs), ", ") + ".") }
+  if format != "svg" && format != "png" { raise_error("LogoError", "Output format must be svg or png.") }
+  let extension = "." + format
+  if !ends_with(filename, extension) { raise_error("LogoError", "Output filename must end with " + extension + ".") }
+  let stem = slice(filename, 0, len(filename) - len(extension))
+  if variations > 1 { filename = stem + "_ver" + str(variations) + extension }
+  let scriptFile = filename | swap(extension, ".sesi")
+  if exists(filename) || exists(scriptFile) { raise_error("LogoError", "Output artwork or drawing script already exists. Choose a fresh filename.")}
+  if references != [] {
+    for ref in references {
+      if !exists(ref) { raise_error("FileError", ref + " doesn't exist, make sure you're passing the correct filename.") }
+      if get_media_type(ref) != "text" { imgs | push(ref) }
+      else { refs | push({filename: ref, context: read_file(ref)}) }
+    }
+  }
+  let typeBrief = typeBriefs[logoType]
+  prompt promptText {"An original, crafty logo for the user's request.
+User Request: "request"
+Brand Name: "brandName"
+Tagline: "tagline"
+Initials: "initials"
+Logo Type: "logoType"
+Type Direction: "typeBrief"
+Theme: "theme"
+Color Palette: "join(palette, ", ")"
+Transparent Background: "str(transparent)"
+Additional Requirements: "notes"
+
+# IMPORTANT:
+Use clean contours, deliberate spacing, and enough clear space around the mark. Keep the main form recognizable at small sizes and in one color. Preserve the exact spelling and case of any supplied lettering. Use the tagline only if it is supplied and the selected type allows supporting text. Do not invent copy. Deliver the logo alone, without mockups, presentation panels, or unrelated decoration.
+(For SVGs)
+- Use reusable definitions and patterns.
+- Include a title and description.
+- You MUST include a viewBox attribute."}
+  if refs != [] { promptText = promptText + "\nText References:\n" + to_json_str(refs) }
+  if config.enhance {
+    refinement = improvePrompt("Return only a concise, refined logo brief. Preserve the user's requirements, logo type, exact lettering, palette, background, and relevant reference details. Clarify the design direction without adding unrelated details, claims, or copy.\nUser Request: " + request, 2048)
+    if refinement {
+      if is_string(refinement.response) {
+        let refined = trim(refinement.response)
+        if refined != "" { promptText = promptText + "\n\nRefined Design Direction:\n" + refined }
+      }
+    }
+  }
+  try {
+    show "Creating" logoType to_upper(format) "logo for '" + (brandName || request) + "'..."
+    if variations > 1 {
+      let i = 0
+      while i < variations {
+        show "Generating variation" (i + 1) "of" variations "..."
+        res = track_drawing(promptText, {
+          model_name: modelName,
+          width: width,
+          height: height,
+          format: format,
+          images: imgs,
+          filename: filename,
+          search: search_enabled,
+          cache: cache,
+          full: true
+        })
+        i = i + 1
+      }
+    } else {
+      res = track_drawing(promptText, {
+        model_name: modelName,
+        width: width,
+        height: height,
+        format: format,
+        images: imgs,
+        filename: filename,
+        search: search_enabled,
+        cache: cache,
+        full: true
+      })
+    }
+  } catch (e) { raise_error("LogoError", str(e)) }
+  if !exists(filename) { raise_error("LogoError", "The drawing did not produce the expected logo: " + filename) }
+  let metadataFile = stem + ".json"
+  let meta = {
+    filename: filename,
+    brand_name: brandName,
+    logo_type: logoType,
+    enhancement: refinement,
+    drawing: res
+  }
+  write_file(metadataFile, meta | to_json)
+  if exists(metadataFile) { TERM.success("Logo metadata and generation log saved to '" + metadataFile + "'") }
+  return meta
+}
+
+/**
   Generates a diagram based on a user prompt.
 
   Parameters:
@@ -891,9 +1195,9 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
         presentation: { width: 1920, height: 1080 },
         custom: { width: 0, height: 0 }
     }
-    if is_object(options.ratio.custom) {
-        let w = options.ratio.custom.width
-        let h = options.ratio.custom.height
+    if is_object(options.ratio) {
+        let w = options.ratio.width
+        let h = options.ratio.height
         if w && h {
             sizes.custom.width = w
             sizes.custom.height = h
@@ -916,10 +1220,10 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     style = style + ": " + styles[style | to_lower]
     prompt illustration {"A professional, accurate, detailed self-contained diagram ("type") based on the user's request. Theme: '"theme" mode'. Style: '"style"'.\n\n# IMPORTANT:
 (For SVGs)
-- Include a valid viewBox.
 - Use reusable definitions and patterns.
 - Preserve text as text elements.
 - Include a title and description.
+- You MUST include a viewBox attribute.
 (For Both SVG and PNG)
 - Conceptual and technical accuracy
 - Associative visual elements
@@ -934,12 +1238,7 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
 - No text outside the canvas
 - Sufficient padding around content
 - All requested concepts are represented\n\nPreserve the user's terminology and do not invent unsupported relationships or technical details.\nUser Request: " promptText}
-if format == "svg" {
-    illustration = illustration | swap("Prioritize:\n", "Prioritize:\n- Include a valid viewBox.
-- Use reusable definitions and patterns.
-- Preserve text as text elements.
-- Include a title and description.\n")
-}
+    show "Creating your" theme style type to_upper(format) "for" promptText "at" sizes[ratio].width + "x" + sizes[ratio].height + "..."
     let r = track_drawing(illustration, {
             model_name: modelName,
             width: sizes[ratio].width,
@@ -971,6 +1270,122 @@ if format == "svg" {
         }
     }
     return r
+}
+
+/**
+  Builds a poster brief from a user request and configuration, then submits
+  it to `track_drawing` with a fixed 1080-by-1440 canvas.
+
+  Parameters:
+  - request: The user's poster request, expressed as text.
+  - config: An object containing poster content, generation settings, and
+    optional reference file paths.
+    - title: Optional poster title; defaults to an empty string.
+    - subtitle: Optional subtitle; defaults to an empty string.
+    - theme: Optional theme; defaults to `"dark"`.
+    - palette: Optional array of color descriptions; defaults to an empty
+        array and is joined with commas in the brief.
+    - content: Optional additional poster content; defaults to an
+        empty string.
+    - model_name: Optional drawing model name; defaults to
+        `"gpt-6.2-sol"`.
+    - references: Optional array of reference file paths; defaults to
+        an empty array. Each file is read as text.
+    - format: Optional output format; defaults to `"png"`.
+    - cache: Optional drawing cache setting; defaults to `false`.
+    - filename: Optional output filename; defaults to `"poster_"`
+        followed by a timestamp and the configured format extension.
+    - enhance: Optional truthy value that enables prompt enhancement.
+
+  Returns:
+  - None.
+
+  Example:
+  ```sesi
+  poster("A community garden opening", {
+    title: "Grow Together",
+    subtitle: "Join our opening day",
+    theme: "botanical",
+    palette: ["forest green", "cream", "gold"],
+    content: "Saturday at the community garden",
+    filename: "garden-poster.png"
+  })
+  ```
+
+  Notes:
+  - Reference files are represented in the prompt as JSON objects containing
+    `filename` and `context` fields.
+  - When enhancement is enabled, the enhanced request replaces the
+    previously assembled prompt.
+  - Errors from `track_drawing` are caught and raised as poster errors.
+*/
+export fn poster(request, config) {
+  let title = config.title || ""
+  let modelName = config.model_name || "gpt-6.2-sol"
+  let subtitle = config.subtitle || ""
+  let theme = config.theme || "dark"
+  let palette = config.palette || []
+  let content = config.content || ""
+  let references = config.references || []
+  let format = config.format || "png"
+  let cache = config.cache || false
+  let search_enabled = false
+  let filename = config.filename || "poster_" + time() + "." + format
+  let res = ""
+  let refs = []
+  let imgs = []
+  if references != [] {
+    for ref in references {
+      if !exists(ref) { raise_error("FileError", ref + " doesn't exist, make sure you're passing the correct filename.") }
+      if get_media_type(ref) != "text" { imgs | push(ref) }
+      else { refs | push({filename: ref, context: read_file(ref)}) }
+    }
+  }
+  prompt promptText {"A detailed and highly decorated poster for the user's request.\n\n# IMPORTANT:
+(For SVGs)
+- Use reusable definitions and patterns.
+- Preserve text as text elements.
+- Include a title and description.
+- You MUST include a viewBox attribute.
+(For Both SVG and PNG)
+- Conceptual and technical accuracy
+- Associative visual elements
+- Clear visual hierarchy
+- Readable typography
+- Consistent spacing and alignment
+- Unambiguous connections and directional arrows
+- Appropriate use of color
+- Accessibility and contrast\n\nEnsure:
+- No unintended overlapping elements
+- No clipped content
+- No text outside the canvas
+- Sufficient padding around content
+- All requested concepts are represented\n\nPreserve the user's terminology and do not invent unsupported relationships or technical details.
+User Request: "request"
+Title: "title"
+Subtitle: "subtitle"
+Use this theme: "theme"
+Color Palette:" join(palette, ", ")"
+Content:" content}
+  if refs != [] { promptText = promptText + "\nReferences:\n" + to_json_str(refs) }
+  if config.enhance { promptText = improvePrompt("Do not introduce details that are irrelevant to the user's initial request, only refine and improve detail and clarity to ensure prompt delivery to the next model.\nUser Request: " + request, 2048) }
+  try {
+    show "Creating poster for '" + title + "'..."
+    res = track_drawing(promptText, {
+      model_name: modelName,
+      width: 1080,
+      height: 1440,
+      format: format,
+      images: imgs,
+      filename: filename,
+      search: search_enabled,
+      cache: cache,
+      full: true
+    })
+  } catch (e) { raise_error("PosterError", str(e)) }
+  let JSON = filename | swap("." + format, ".json")
+  write_file(JSON, res | to_json)
+  if exists(JSON) { show "Poster metadata and generation log saved to '" + JSON + "'" }
 }
 
 /**

@@ -536,6 +536,7 @@ allow "std/draw" in as Draw
 
 Draw.pixel_path("M 10 80 Q 50 10 90 80 L 10 80 Z", "#06d6a0", true)
 Draw.save_png("pixel_path.png", 100, 100)
+```
 
 ---
 

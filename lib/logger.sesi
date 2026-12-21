@@ -1,0 +1,229 @@
+/**
+  Timestamped console logger module.
+
+  Provides leveled logging (DEBUG, INFO, WARN, ERROR) with UTC timestamps, optional scopes, and a configurable minimum level. Import it from another script with `allow "lib/logger" in as Log` or `allow "lib/logger" in with {info, warn, log_error, log_debug, set_level, log}`.
+
+  Notes:
+  - Level order from lowest to highest: DEBUG (0), INFO (1), WARN (2), ERROR (3), OFF (4).
+  - The default minimum level is INFO, so DEBUG entries are hidden until `set_level("DEBUG")` is called.
+  - Setting the level to OFF silences all output.
+  - Messages and scopes are collapsed to a single line so control characters cannot forge extra log lines.
+*/
+
+allow "std/time" in as Time
+
+/**
+  Current minimum severity rank that a log entry must reach to be printed.
+
+  Notes:
+  - Holds a number from 0 (DEBUG) to 4 (OFF); entries ranked below it are filtered out.
+  - Changed only through `set_level`.
+
+  Output:
+  - Starts at `1` (INFO) and is updated whenever `set_level` is called.
+*/
+let minimum_rank = 1
+
+/**
+  Converts a textual log level into its numeric severity rank.
+
+  Parameters:
+  - level: The level name in uppercase. Must be exactly "DEBUG", "INFO", "WARN", "ERROR", or "OFF"; no trimming or case conversion is done here.
+
+  Returns:
+  - The rank as a number: DEBUG = 0, INFO = 1, WARN = 2, ERROR = 3, OFF = 4.
+
+  Example:
+  ```sesi
+  let rank = level_rank("WARN")
+  show rank // 2
+  ```
+  Notes:
+  - This function is internal and not exported.
+  - Any unrecognized level raises an error through `raise_error`, which can be caught with `try`/`catch`.
+*/
+fn level_rank(level: string) -> number {
+  if level == "DEBUG" { return 0 }
+  if level == "INFO" { return 1 }
+  if level == "WARN" { return 2 }
+  if level == "ERROR" { return 3 }
+  if level == "OFF" { return 4 }
+  raise_error("Invalid log level. Use DEBUG, INFO, WARN, ERROR, or OFF.")
+}
+
+/**
+  Sets the minimum severity level that the logger will print.
+
+  Parameters:
+  - level: The level name ("DEBUG", "INFO", "WARN", "ERROR", or "OFF"). Surrounding whitespace is trimmed and case is ignored.
+
+  Returns:
+  - None.
+
+  Example:
+  ```sesi
+  allow "lib/logger" in with {set_level, log_debug}
+
+  set_level("debug")
+  log_debug("Verbose output is now visible", "startup")
+  ```
+  Notes:
+  - Raises an error if the level is invalid, leaving the previous level unchanged.
+  - Use "OFF" to disable all logging.
+*/
+export fn set_level(level: string) { minimum_rank = level_rank(to_upper(trim(level))) }
+
+/**
+  Collapses text into a single line by replacing control characters with spaces.
+
+  Parameters:
+  - text: The string to sanitize.
+
+  Returns:
+  - The sanitized string, where each run of control characters (including newlines, tabs, and the Unicode line/paragraph separators U+2028 and U+2029) is replaced by one space.
+
+  Example:
+  ```sesi
+  let clean = single_line("first line
+second line")
+  show clean // first line second line
+  ```
+  Notes:
+  - This function is internal and not exported.
+  - Leading and trailing replacement spaces are not trimmed here; callers such as `log` trim the scope separately.
+*/
+fn single_line(text: string) -> string { return join(regex("[\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]+", text, {mode: "split"}), " ") }
+
+/**
+  Prints one timestamped log line if its level passes the current minimum level.
+
+  The output format is `[<date time> UTC] [LEVEL] [scope] message`; the scope segment appears only when a non-empty scope is given.
+
+  Parameters:
+  - level: The level of this entry ("DEBUG", "INFO", "WARN", "ERROR"). Trimmed and case-insensitive. "OFF" is a valid level name but entries logged with it are never printed.
+  - message: The text to log. Control characters and newlines are replaced with spaces so the entry stays on one line.
+  - scope: Optional label identifying the subsystem or component, such as "db" or "api". Defaults to an empty string, which omits the scope segment.
+
+  Returns:
+  - `true` if the line was printed, or `false` if it was filtered out because its rank is below the minimum level or the level is OFF.
+
+  Example:
+  ```sesi
+  allow "lib/logger" in with {log, set_level}
+
+  set_level("INFO")
+  let printed = log("warn", "Disk space is low", "storage")
+  show printed // true
+  // Prints: [<date>, <time> UTC] [WARN] [storage] Disk space is low
+
+  let hidden = log("debug", "Not shown")
+  show hidden // false
+  ```
+  Notes:
+  - Raises an error if `level` is not a valid level name.
+  - Timestamps are always formatted in UTC using the short date style and medium time style.
+  - The line is written to standard output with `show`.
+*/
+export fn log(level: string, message: string, scope: string = "") -> bool {
+  let label = to_upper(trim(level))
+  let rank = level_rank(label)
+  if rank == 4 || rank < minimum_rank { return false }
+  let stamp = Time.format(time(), {timeZone: "UTC", dateStyle: "short", timeStyle: "medium"})
+  let prefix = "[" + stamp + " UTC] [" + label + "]"
+  let clean_scope = trim(single_line(scope))
+  if clean_scope != "" { prefix = prefix + " [" + clean_scope + "]" }
+  let line = prefix + " " + single_line(message)
+  show line
+  return true
+}
+
+/**
+  Logs a message at the DEBUG level.
+
+  Parameters:
+  - message: The text to log.
+  - scope: Optional label for the component producing the message. Defaults to an empty string.
+
+  Returns:
+  - `true` if the entry was printed, or `false` if it was filtered out by the minimum level.
+
+  Example:
+  ```sesi
+  allow "lib/logger" in with {log_debug, set_level}
+
+  set_level("DEBUG")
+  log_debug("Cache lookup started", "cache")
+  ```
+  Notes:
+  - DEBUG entries are hidden under the default INFO level; call `set_level("DEBUG")` first.
+  - Named `log_debug` rather than `debug` to avoid clashing with the built-in `debug` function.
+*/
+export fn log_debug(message: string, scope: string = "") -> bool { return log("DEBUG", message, scope) }
+
+/**
+  Logs a message at the INFO level.
+
+  Parameters:
+  - message: The text to log.
+  - scope: Optional label for the component producing the message. Defaults to an empty string.
+
+  Returns:
+  - `true` if the entry was printed, or `false` if it was filtered out by the minimum level.
+
+  Example:
+  ```sesi
+  allow "lib/logger" in with {info}
+
+  info("Server started on port 8080", "http")
+  ```
+  Notes:
+  - INFO is the default minimum level, so these entries print unless the level is raised above INFO.
+*/
+export fn info(message: string, scope: string = "") -> bool { return log("INFO", message, scope) }
+
+/**
+  Logs a message at the WARN level.
+
+  Parameters:
+  - message: The text to log.
+  - scope: Optional label for the component producing the message. Defaults to an empty string.
+
+  Returns:
+  - `true` if the entry was printed, or `false` if it was filtered out by the minimum level.
+
+  Example:
+  ```sesi
+  allow "lib/logger" in with {warn}
+
+  warn("Using default configuration", "config")
+  ```
+  Notes:
+  - Entries print unless the minimum level is ERROR or OFF.
+*/
+export fn warn(message: string, scope: string = "") -> bool { return log("WARN", message, scope) }
+
+/**
+  Logs a message at the ERROR level.
+
+  Parameters:
+  - message: The text to log.
+  - scope: Optional label for the component producing the message. Defaults to an empty string.
+
+  Returns:
+  - `true` if the entry was printed, or `false` if logging is turned OFF.
+
+  Example:
+  ```sesi
+  allow "lib/logger" in with {log_error}
+
+  try {
+    read_file("missing.txt")
+  } catch (e) {
+    log_error("Could not read file: " + str(e), "io")
+  }
+  ```
+  Notes:
+  - Named `log_error` rather than `error` to avoid confusion with error-related built-ins.
+  - ERROR is the highest severity, so entries print at every level except OFF.
+*/
+export fn log_error(message: string, scope: string = "") -> bool { return log("ERROR", message, scope) }

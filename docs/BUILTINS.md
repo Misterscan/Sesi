@@ -1960,7 +1960,9 @@ for script in scripts {
 
 `drawing()` returns checked Sesi source. Every script imports `std/draw` and `std/math`. Run the returned script separately to save its single PNG or SVG to the requested path. Both runtimes support `drawing()`.
 
-The options accept `width`, `height`, `format` (`"png"` or `"svg"`), `filename`, `cache`, `max_tokens`, `thinkingLevel`, `images` (reference image path or paths), and `search` (boolean). Canvas options take precedence over the brief. The default is a 1024 × 1024 PNG saved as `drawing.png`. A filename may include a path and must have an extension matching its format. Parent directories must exist, and normal filesystem restrictions apply.
+The options accept `width`, `height`, `format` (`"png"` or `"svg"`), `filename`, `cache`, `max_tokens`, `thinkingLevel`, `images` (reference image path or paths), `search` (boolean), `retries` (nonnegative integer, default 2), and `validate` (boolean, default true). Canvas options take precedence over the brief. The default is a 1024 × 1024 PNG saved as `drawing.png`. A filename may include a path and must have an extension matching its format. Parent directories must exist, and normal filesystem restrictions apply.
+
+Invalid or incomplete source gets up to `retries` additional repair requests; warnings pass through. Repairs stay with the original provider and use `gpt-6-luna` for OpenAI, `gemini-3.5-flash-lite` for Gemini, or `claude-haiku-5-5` for Claude. Set `retries: 0` to disable repair, or `validate: false` to receive source directly and handle checking in the caller. After exhausted repairs, catch `DrawingError` to access `err.data.source`, `err.data.diagnostics`, and `err.data.attempts`. All completed requests contribute to `model_usage()` at their respective model rates; its `attempts` array provides each request's usage when repairs occur. Generation does not execute the source.
 
 ### Color and procedural helpers
 

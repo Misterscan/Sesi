@@ -133,6 +133,8 @@ allow "std/math" in as Math
 
 Draw.clear()
 
+If requested a JSON object by the user, you are allowed to generate and return a JSON object representing the drawing instructions and metadata, instead of directly producing an image file. The user must supply a 'script' or 'code' field in the request. If omitted, provide 'script' with any other supplied fields as necessary.
+
 ${readLanguageReference()}
 
 Complete std/draw API:
@@ -143,6 +145,7 @@ ${describeLibrary('Math', math)}
 
 Use these two modules, local functions, and these global helpers: ${Array.from(drawingHelpers).join(', ')}.
 The program creates one image.
+For raster pixel scenes, construct the artwork with Draw.pixel and the raster drawing primitives. Compute color, coverage, shading, texture, and compositing as needed for the requested scene and aesthetic. A PNG export alone does not satisfy a request for pixel-based construction: do not substitute layers of SVG-style path data through pixel_path for the requested raster scene. That is LAZY BEHAVIOR. Do NOT default to path silhouettes and flat layered fills across subjects out of convenience. ONLY SVG requests use vectors explicitly in their workflow.
 For PNGs, end with Draw.save_png(path, width, height, background?) with literal dimensions. For text, use pixel_text or create custom typography relating to the users' request. Include exactly one final file export. Use a literal filename with the matching extension. Preserve an explicitly requested path exactly and escape backslashes in Sesi string literals. Canvas options override the brief.
 - You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata. THIS EXTENDS TO WEB DESIGN.
 - FOCUS ON GENERATING ACTUAL IMAGE CONTENT. No em-dashes, no forward slashes, no backslashes, and no other special punctuation outside of standard ASCII characters in image content.

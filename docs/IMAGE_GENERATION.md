@@ -251,6 +251,22 @@ This writes the image to the specified path, relative to the working directory i
 | `cache` | Boolean | Enable cached generation, which is on by default, or use `false` for a fresh request. |
 | `images` | String or array of strings | Supply reference images to the code-generation model. Local paths are subject to filesystem restrictions; GPT models also accept HTTP(S) and image data URLs. |
 | `search` | Boolean | Enable web search grounding when supported by the model. Defaults to off. |
+| `retries` | Nonnegative integer | Additional repair attempts after invalid or incomplete source, using a cheaper model from the same provider. Defaults to 2; use 0 to disable repair. Every attempt contributes to `model_usage()`. |
+| `validate` | Boolean | Defaults to true. Use false to receive generated source directly, including incomplete source, and handle checking and repair in the caller. |
+
+If checking still fails after the repair attempts, `drawing()` throws a catchable `DrawingError`. Its `data.source` contains the last generated program, `data.diagnostics` contains the validation failures, and `data.attempts` reports the number of requests attempted. Warnings do not trigger repair. Source generation does not execute the drawing program.
+
+The initial request uses your selected model. Repairs use `gpt-6-luna` for OpenAI, `gemini-3.5-flash-lite` for Gemini, and `claude-haiku-5-5` for Claude. Repairs retain the drawing instructions, reference images, and token budget. When repairs occur, `model_usage().attempts` lists each completed request's model, token usage, and estimated cost; the top-level totals include all attempts at their respective model rates.
+
+```sesi
+try {
+  let source = drawing("gpt-6.2-sol") {retries: 2} {"A moonlit observatory."}
+  write_file("observatory.sesi", source)
+} catch (err) {
+  if err.type == "DrawingError" { write_file("observatory-draft.sesi", err.data.source) }
+  show err.message
+}
+```
 
 Explicit canvas options take precedence over the brief. The brief supplies omitted values. When both leave a value unspecified, the fallback is a 1024 × 1024 PNG named `drawing.png`. SVG output uses `drawing.svg` when no filename is specified. A filename option can supply the format through its extension and can include directories, such as `path/to/scene.png`. Paths outside permitted directories require the usual local filesystem access.
 

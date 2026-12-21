@@ -13,6 +13,7 @@ import type { AIRequest } from '../src/types';
 import { VM } from '../src/vm';
 import { spawnSync } from 'node:child_process';
 import { drawingReference } from '../src/drawing-reference';
+import { estimateTokenCost } from '../src/token-pricing';
 
 const imports = 'allow "std/draw" in as Draw\nallow "std/math" in as Math\n';
 const png = `${imports}let shade = Draw.rgb(Math.round(240.4), 80, 30)
@@ -118,6 +119,8 @@ show sketch("A forest")`;
   const reference = drawingReference(drawLibrary, mathLibrary);
   assert.ok(reference.includes('NOT presentation frames with metadata. THIS EXTENDS TO WEB DESIGN.'));
   assert.ok(reference.includes('FOCUS ON GENERATING ACTUAL IMAGE CONTENT.'));
+  const rasterSceneInstruction = 'For raster pixel scenes, construct the artwork with Draw.pixel and the raster drawing primitives.';
+  assert.ok(reference.includes(rasterSceneInstruction));
   for (const file of ['VARIABLES.md', 'FUNCTIONS.md', 'SVG-AND-PIXELS.md']) {
     const documentation = readFileSync(join(__dirname, '..', 'getting-started', file), 'utf8');
     assert.ok(reference.includes(documentation), `${file} must be passed in full`);
@@ -134,7 +137,6 @@ show sketch("A forest")`;
   assert.ok(reference.includes('This includes string concatenation with +'));
   assert.ok(reference.includes('Parentheses and function calls do not enable expression continuation'));
   assert.ok(reference.includes('Inline anonymous fn(...) { ... } expressions are invalid'));
-  assert.ok(reference.includes('Use scene.draw_path(path, options) for a drawing action'));
   const formattingExample = reference.match(/let fragment = "<defs>"\n[\s\S]*?Draw\.raw\(fragment\)/)?.[0];
   assert.ok(formattingExample);
   parse(imports + formattingExample);
@@ -152,15 +154,94 @@ show sketch("A forest")`;
   const requests: AIRequest[] = [];
   let responseText = '';
   let finishReason = 'STOP';
+  const responses: Array<{ text: string; finishReason?: string } | Error> = [];
   aiRuntime.callModel = async request => {
     requests.push(request);
-    return { text: responseText,
-      finishReason, usage: { inputTokens: 20, outputTokens: 30 } };
+    const response = responses.shift();
+    if (response instanceof Error) throw response;
+    return { text: response?.text ?? responseText,
+      finishReason: response?.finishReason ?? finishReason, usage: { inputTokens: 20, outputTokens: 30 } };
   };
 
   try {
     process.chdir(tempDirectory);
     for (const engine of ['interpreter', 'vm'] as const) {
+      const broken = png.replace('let shade', 'let =');
+      let beforeRepair = requests.length;
+      responses.push({ text: broken }, { text: broken }, { text: png });
+      const repaired = await execute(`${defaultCall}\nlet usage = model_usage()`, engine);
+      assert.equal(repaired('source'), png);
+      assert.equal((repaired('usage') as { total_tokens: number }).total_tokens, 150);
+      assert.equal(requests.length, beforeRepair + 3);
+      const repairRequest = requests.at(-1)!;
+      assert.equal(repairRequest.cache, false);
+      assert.equal(repairRequest.systemPrompt, requests[beforeRepair].systemPrompt);
+      assert.ok(requests[beforeRepair].systemPrompt?.includes(rasterSceneInstruction));
+      assert.ok(repairRequest.systemPrompt?.includes(rasterSceneInstruction));
+      assert.ok(repairRequest.prompt.includes(broken));
+      assert.ok(repairRequest.prompt.includes('Expected variable name'));
+      assert.equal(requests[beforeRepair].model, 'gemini-helium');
+      assert.equal(repairRequest.model, 'gemini-3.5-flash-lite');
+
+      for (const [generator, repair] of [
+        ['gpt-6.2-sol', 'gpt-6-luna'],
+        ['claude-opus-5-5', 'claude-haiku-5-5'],
+        ['models/gemini-helium', 'gemini-3.5-flash-lite'],
+      ]) {
+        beforeRepair = requests.length;
+        responses.push({ text: broken }, { text: broken }, { text: png });
+        const get = await execute(`set_alias("artist", "${generator}")\nlet source = drawing("artist") {cache: true, max_tokens: 40000, thinkingLevel: "high", images: ["data:image/png;base64,AA=="]} {"moon"}\nlet usage = model_usage()`, engine);
+        assert.equal(get('source'), png);
+        assert.equal(requests[beforeRepair].model, generator);
+        for (const attempt of requests.slice(beforeRepair + 1)) {
+          assert.equal(attempt.model, repair);
+          assert.equal(attempt.maxTokens, 40000);
+          assert.equal(attempt.thinkingLevel, 'high');
+          assert.deepEqual(attempt.images, ['data:image/png;base64,AA==']);
+          assert.equal(attempt.systemPrompt, requests[beforeRepair].systemPrompt);
+        }
+        const usage = get('usage') as any;
+        assert.equal(usage.total_tokens, 150);
+        assert.deepEqual(usage.attempts.map((entry: any) => entry.model), [generator.replace(/^models\//, ''), repair, repair]);
+        const expectedCost = estimateTokenCost(generator, 20, 30)!.totalCostUsd + 2 * estimateTokenCost(repair, 20, 30)!.totalCostUsd;
+        assert.ok(Math.abs(usage.total_cost_usd - expectedCost) < 1e-12, 'Each model must use its own token rates');
+      }
+
+      beforeRepair = requests.length;
+      responses.push({ text: broken }, { text: png });
+      assert.equal((await execute('let source = drawing("gemini-helium") {retries: 1} {"moon"}', engine))('source'), png);
+      assert.equal(requests.length, beforeRepair + 2);
+
+      responseText = broken;
+      for (const retries of [0, 1]) {
+        beforeRepair = requests.length;
+        const caught = (await execute(`let failure = null\ntry { let source = drawing("gemini-helium") {retries: ${retries}} {"moon"} } catch (e) { failure = e }`, engine))('failure') as any;
+        assert.equal(caught.type, 'DrawingError');
+        assert.equal(caught.data.source, broken);
+        assert.equal(caught.data.attempts, retries + 1);
+        assert.equal(caught.data.diagnostics.length, retries + 1);
+        assert.equal(requests.length, beforeRepair + retries + 1);
+      }
+      beforeRepair = requests.length;
+      finishReason = 'MAX_TOKENS';
+      assert.equal((await execute('let source = drawing("gemini-helium") {validate: false} {"moon"}', engine))('source'), broken);
+      assert.equal(requests.length, beforeRepair + 1);
+      finishReason = 'STOP';
+
+      responses.push({ text: broken }, new Error('provider unavailable'));
+      const failedRepair = (await execute('let failure = null\ntry { let source = drawing("gemini-helium") {"moon"} } catch (e) { failure = e }', engine))('failure') as any;
+      assert.equal(failedRepair.data.source, broken);
+      assert.match(failedRepair.message, /provider unavailable/);
+      assert.equal(responses.length, 0);
+      assert.deepEqual(readdirSync(tempDirectory), []);
+
+      responseText = png;
+      const warningOnly = png.replace('let shade', 'fn sample_color() { let unused_shade = 123; return 1 }\nlet shade');
+      assert.ok(runDryRunSemanticChecks(warningOnly).some(diagnostic => diagnostic.severity === 'warning'));
+      responseText = warningOnly;
+      const beforeWarning = requests.length;
+      assert.equal((await execute(defaultCall, engine))('source'), warningOnly);
+      assert.equal(requests.length, beforeWarning + 1, 'Warnings must not throw or trigger repair requests');
       responseText = png;
       for (const reason of ['STOP', 'COMPLETED', 'completed']) {
         finishReason = reason;
@@ -175,7 +256,7 @@ show sketch("A forest")`;
         responseText = `${imports}Draw.raw("<defs>" +${newline}  "</defs>")\nDraw.save_svg("drawing.svg", 1024, 1024)`;
         const before = requests.length;
         await assert.rejects(execute(defaultCall, engine), /at line 3: a line break after '\+' cannot continue an expression/);
-        assert.equal(requests.length, before + 1, 'Invalid output must not trigger a repair request');
+        assert.equal(requests.length, before + 3, 'Invalid output gets two repair attempts by default');
         assert.deepEqual(readdirSync(tempDirectory), [], 'Invalid returned text must not be saved or executed');
       }
       responseText = `${imports}${formattingExample}\nDraw.save_svg("drawing.svg", 1024, 1024)`;
@@ -207,6 +288,10 @@ show sketch("A forest")`;
         }
       }
 
+      // `any` is a valid dynamic initializer, including inside generated drawings.
+      responseText = png.replace('let shade = Draw.rgb(Math.round(240.4), 80, 30)', 'let shade = any\nshade = Draw.rgb(Math.round(240.4), 80, 30)');
+      assert.equal((await execute(defaultCall, engine))('source'), responseText);
+
       for (const [badSource, expectedError] of [
         [png.replace('allow "std/math" in as Math\n', ''), /std\/math/],
         [png.replace('allow "std/draw" in as Draw\n', ''), /std\/draw/],
@@ -228,6 +313,9 @@ show sketch("A forest")`;
       const requestCount = requests.length;
       await assert.rejects(execute('let out = drawing("local") {"moon"}', engine), /hosted model/);
       await assert.rejects(execute('let out = drawing("gemini-helium") {width: 0} {"moon"}', engine), /positive integer/);
+      await assert.rejects(execute('let out = drawing("gemini-helium") {retries: -1} {"moon"}', engine), /nonnegative integer/);
+      await assert.rejects(execute('let out = drawing("gemini-helium") {retries: 0.5} {"moon"}', engine), /nonnegative integer/);
+      await assert.rejects(execute('let out = drawing("gemini-helium") {validate: "false"} {"moon"}', engine), /validate must be a boolean/);
       await assert.rejects(execute('let out = drawing("gemini-helium") {filename: "path/moon.jpg"} {"moon"}', engine), /extension/);
       await assert.rejects(execute('let out = drawing("gemini-helium") {filename: "path/moon.svg", format: "png"} {"moon"}', engine), /extension/);
       assert.equal(requests.length, requestCount);
@@ -301,7 +389,7 @@ let ordinary_model = model("gemini-helium") {"hello"}
     aiRuntime.callModel = previousCallModel;
     let providerStatus = 'completed';
     aiRuntime['postOpenAIResponses'] = async body => {
-      assert.equal(body.model, 'gpt-6.2-sol');
+      assert.ok(['gpt-6.2-sol', 'gpt-6-luna'].includes(body.model));
       assert.equal(body.text, undefined);
       return {
         status: providerStatus,

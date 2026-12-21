@@ -66,7 +66,7 @@ import { createMpcModule } from './mpc';
 import type { Chunk } from './chunk';
 import { documentationSummary, normalizeDocumentation } from './documentation';
 import { desugarMakeStatement } from './make';
-import { drawingRequest, validateDrawing } from './drawing';
+import { drawingRepairModel, drawingRequest, drawingSource, validateDrawing } from './drawing';
 
 function getSharp(): typeof import('sharp') {
   // Core Text can fail to load fallback fonts in headless macOS processes.
@@ -1625,7 +1625,7 @@ export class Interpreter {
       ['Draw', this.loadStdModule('std/draw')!],
       ['Math', this.loadStdModule('std/math')!],
     ]);
-    const { request, canvas } = drawingRequest(resolvedModel, brief, config, libraries);
+    const { request, canvas, retries, validate } = drawingRequest(resolvedModel, brief, config, libraries);
     if (request.images) {
       request.images = request.images.map(image => {
         const source = image.trim();
@@ -1633,12 +1633,60 @@ export class Interpreter {
           ? source : ensureSafePath(image, this);
       });
     }
-    const response = await aiRuntime.callModel(request);
-    this.recordModelUsage(resolvedModel, response.usage, response.cached === true);
-    if (response.finishReason && !['STOP', 'COMPLETED'].includes(response.finishReason.toUpperCase())) {
-      throw new Error(`drawing() generation did not complete (finish reason: ${response.finishReason}).`);
+    let currentRequest = request;
+    let source = '';
+    const diagnostics: string[] = [];
+    const usageAttempts: Record<string, RuntimeValue>[] = [];
+    for (let attempt = 0; ; attempt++) {
+      let response;
+      try {
+        response = await aiRuntime.callModel(currentRequest);
+      } catch (error) {
+        if (attempt === 0) throw error;
+        throw new SesiRuntimeError('DrawingError', `drawing() repair request failed: ${(error as Error).message}`, {
+          source, diagnostics, attempts: attempt + 1,
+        });
+      }
+      this.recordModelUsage(currentRequest.model, response.usage, response.cached === true);
+      usageAttempts.push(this.modelUsageState.lastModelUsage as Record<string, RuntimeValue>);
+      if (usageAttempts.length > 1) {
+        const total: Record<string, RuntimeValue> = {
+          ...usageAttempts[0],
+          cached: usageAttempts.every(usage => usage.cached === true),
+          attempts: usageAttempts,
+          input_rate_per_million: null,
+          image_input_rate_per_million: null,
+          output_rate_per_million: null,
+        };
+        for (const field of ['input_tokens', 'image_input_tokens', 'output_tokens', 'thinking_tokens', 'billable_output_tokens', 'total_tokens', 'input_cost_usd', 'output_cost_usd', 'total_cost_usd']) {
+          total[field] = usageAttempts.every(usage => typeof usage[field] === 'number')
+            ? usageAttempts.reduce((sum, usage) => sum + (usage[field] as number), 0) : null;
+        }
+        this.modelUsageState.lastModelUsage = total;
+      }
+      source = drawingSource(response.text);
+      if (!validate) return source;
+      try {
+        if (response.finishReason && !['STOP', 'COMPLETED'].includes(response.finishReason.toUpperCase())) {
+          throw new Error(`drawing() generation did not complete (finish reason: ${response.finishReason}).`);
+        }
+        return validateDrawing(source, canvas, libraries);
+      } catch (error) {
+        const message = (error as Error).message;
+        diagnostics.push(message);
+        if (attempt >= retries) {
+          throw new SesiRuntimeError('DrawingError', message, {
+            source, diagnostics, attempts: attempt + 1,
+          });
+        }
+        currentRequest = {
+          ...request,
+          model: drawingRepairModel(resolvedModel),
+          cache: false,
+          prompt: `${request.prompt}\n\nRepair the following generated Sesi program. Preserve the requested image and correct the reported error. Return the complete corrected program only.\nDiagnostic: ${message}\nGenerated source:\n${source}`,
+        };
+      }
     }
-    return validateDrawing(response.text, canvas, libraries);
   }
 
   private async evaluateModelCall(

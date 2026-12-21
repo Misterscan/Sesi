@@ -6,7 +6,7 @@ import { Parser } from './parser';
 import { runTypeChecks } from './type-checker';
 import type { AIRequest, RuntimeValue, TokenType } from './types';
 
-const optionNames = new Set(['cache', 'max_tokens', 'thinkingLevel', 'width', 'height', 'format', 'filename', 'images', 'search']);
+const optionNames = new Set(['cache', 'max_tokens', 'thinkingLevel', 'width', 'height', 'format', 'filename', 'images', 'search', 'retries', 'validate']);
 const saveFunctions = new Set(['save_png', 'save_svg']);
 const moduleNames = new Map([['Draw', 'std/draw'], ['Math', 'std/math']]);
 const expressionOperators = new Set<TokenType>([
@@ -16,6 +16,13 @@ const expressionOperators = new Set<TokenType>([
 
 type DrawingFormat = 'png' | 'svg';
 type Libraries = ReadonlyMap<string, ReadonlyMap<string, RuntimeValue>>;
+
+export function drawingRepairModel(model: string): string {
+  const name = model.trim().replace(/^models\//i, '');
+  if (/^gpt-/i.test(name)) return 'gpt-6-luna';
+  if (/^claude-/i.test(name)) return 'claude-haiku-5-5';
+  return 'gemini-3.5-flash-lite';
+}
 
 interface CanvasOptions {
   width?: number;
@@ -40,6 +47,8 @@ function filenameFormat(value: RuntimeValue | undefined): DrawingFormat | undefi
 export function drawingRequest(model: string, brief: RuntimeValue, config: Record<string, RuntimeValue> | null, libraries: Libraries): {
   request: AIRequest;
   canvas: CanvasOptions;
+  retries: number;
+  validate: boolean;
 } {
   if (/^local(?::|$)/i.test(model)) throw new Error('drawing() requires a hosted model.');
   if (typeof brief !== 'string' || brief.trim() === '') throw new Error('drawing() requires a nonempty brief string.');
@@ -47,7 +56,9 @@ export function drawingRequest(model: string, brief: RuntimeValue, config: Recor
   for (const key of Object.keys(options)) {
     if (!optionNames.has(key)) throw new Error(`drawing() does not support the option "${key}".`);
   }
-  const { cache, max_tokens, thinkingLevel, width, height, format, filename, images, search } = options;
+  const { cache, max_tokens, thinkingLevel, width, height, format, filename, images, search, retries = 2, validate = true } = options;
+  if (typeof retries !== 'number' || !Number.isSafeInteger(retries) || retries < 0) throw new Error('drawing() retries must be a nonnegative integer.');
+  if (typeof validate !== 'boolean') throw new Error('drawing() validate must be a boolean.');
   if (cache !== undefined && typeof cache !== 'boolean') throw new Error('drawing() cache must be a boolean.');
   if (search !== undefined && typeof search !== 'boolean') throw new Error('drawing() search must be a boolean.');
   let imageList: string[] | undefined;
@@ -80,6 +91,8 @@ export function drawingRequest(model: string, brief: RuntimeValue, config: Recor
   };
   return {
     canvas,
+    retries,
+    validate,
     request: {
       model,
       prompt: brief,
@@ -104,10 +117,14 @@ function invalid(message: string, line?: number): never {
   throw new Error(`drawing() generated invalid Sesi${line ? ` at line ${line}` : ''}: ${message}`);
 }
 
-export function validateDrawing(output: string, canvas: CanvasOptions, libraries: Libraries): string {
+export function drawingSource(output: string): string {
   const trimmed = output.trim();
   const fence = /^```(?:sesi)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/i.exec(trimmed);
-  const source = (fence?.[1] ?? trimmed).trim();
+  return (fence?.[1] ?? trimmed).trim();
+}
+
+export function validateDrawing(output: string, canvas: CanvasOptions, libraries: Libraries): string {
+  const source = drawingSource(output);
   if (!source) invalid('the model returned empty source.');
 
   let tokens;
@@ -186,12 +203,15 @@ export function validateDrawing(output: string, canvas: CanvasOptions, libraries
       invalid(`${node.type} is outside the drawing language scope.`, line);
     }
     if (node.type === 'ReturnStatement' && !inFunction) invalid('return is only allowed inside functions.', line);
-    if (reserved(node.name) || reserved(node.variable) || reserved(node.catchParameter)) {
+    if ((node.type !== 'Identifier' && reserved(node.name)) || reserved(node.variable) || reserved(node.catchParameter)) {
       invalid('Draw and Math must be used through their named members and cannot be rebound.', line);
     }
 
     if (node.type === 'Assignment') {
-      const left = node.left as { object?: { type?: string; name?: string } };
+      const left = node.left as { type?: string; name?: string; object?: { type?: string; name?: string } };
+      if (left.type === 'Identifier' && reserved(left.name)) {
+        invalid('Draw and Math cannot be assigned.', line);
+      }
       if (left.object?.type === 'Identifier' && reserved(left.object.name)) {
         invalid('Draw and Math members cannot be assigned.', line);
       }
@@ -200,18 +220,19 @@ export function validateDrawing(output: string, canvas: CanvasOptions, libraries
       const object = node.object as { type: string; name?: string };
       if (object.type === 'Identifier' && reserved(object.name)) {
         const member = node.property as string;
-        if (!libraries.get(object.name)!.has(member)) invalid(`unknown API ${object.name}.${member}.`, line);
+        if (libraries.has(object.name) && !libraries.get(object.name)!.has(member)) invalid(`unknown API ${object.name}.${member}.`, line);
         if (object.name === 'Draw' && saveFunctions.has(member)) invalid('only the final drawing export is allowed.', line);
         return;
       }
     }
     for (const child of Object.values(node)) visit(child, inFunction || node.type === 'FunctionStatement');
   };
-  visit(program.statements.slice(moduleNames.size, -1));
+  visit(program.statements.slice(bodyStart, -1));
   visit(save.arguments[3]);
 
   const diagnostic = runDryRunSemanticChecks(source, undefined, {
-    builtins: drawingHelpers,
+    // The parser treats `any` as a language literal rather than a callable helper.
+    builtins: new Set([...drawingHelpers, 'any']),
     typeAnnotations: parser.typeAnnotationOffsets,
   })
     .find(entry => entry.severity === 'error') ?? runTypeChecks(program).find(entry => entry.severity === 'error');

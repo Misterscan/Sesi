@@ -306,6 +306,8 @@ export fn track_model(request: string, config: object) -> object {
 */
 export fn track_structured_model(request: string, schema: object, config: object) -> object {
   if request == "" { raise_error("InvalidRequest", "Request cannot be empty.") }
+  if !is_object(schema) { raise_error("InvalidRequest", "Schema must be an object.") }
+  for value in schema | values { if !is_string(value) { raise_error("InvalidSchema", "All schema values must be strings.") } }
   if !is_object(config) { raise_error("InvalidConfig", "Config must be an object.") }
   let config_keys = keys(config)
   for key in config_keys {
@@ -512,18 +514,18 @@ export fn track_image(request: string, config: object, auto_save: bool = false, 
   ```
 
   Notes:
-  - Accepted keys are `model_name`, `thinkingLevel`, `max_tokens`, `images`, `cache`, `search`, `width`, `height`, `format`, and `filename`. Each supplied value is checked against its expected type.
-  - The model defaults to `$SESI_DEFAULT_DRAWING_MODEL`, then `"gpt-6.2-sol"`. Other defaults are `"medium"` for `thinking`, `20000` for `max_tokens`, empty arrays for media and tools, `false` for `search`, 1024 for `width`, 1024 for `height`, `"png"` for `format`, and `"drawing.png"` for `filename`.
+  - Accepted keys are `model_name`, `thinkingLevel`, `max_tokens`, `images`, `cache`, `search`, `width`, `height`, `format`, `transparent`, and `filename`. Each supplied value is checked against its expected type.
+  - The model defaults to `$SESI_DEFAULT_DRAWING_MODEL`, then `"gpt-6.2-sol"`. Other defaults are `"medium"` for `thinking`, `20000` for `max_tokens`, empty arrays for media and tools, `false` for `search`, 1024 for `width`, 1024 for `height`, `"png"` for `format`, `false` for `transparent`, and `"drawing.png"` for `filename`.
   - Defaults use truthiness. In particular, `max_tokens: 0` resolves to `20000`.
   - `config_used` is the actual configuration used, including resolved defaults. `duration` comes from `format_time`, and `cost` comes from `show_cost`.
-  - An empty request raises `InvalidRequest`; invalid configuration raises `InvalidConfig`; errors from the model call are raised as `ModelError`.
+  - An empty request raises `InvalidRequest`; invalid schema raises `InvalidSchema`; invalid configuration raises `InvalidConfig`; errors from the model call are raised as `ModelError`.
 */
 export fn track_drawing(request: string, config: object) {
   if request == "" { raise_error("InvalidRequest", "Request cannot be empty.") }
   if !is_object(config) { raise_error("InvalidConfig", "Config must be an object.") }
   let config_keys = keys(config)
   for key in config_keys {
-    if !includes(drawingOpts, key) && key != "full" { raise_error("InvalidConfig", "Unexpected config key: " + key) }
+    if !includes(drawingOpts, key) && !includes(["full", "transparent"], key) { raise_error("InvalidConfig", "Unexpected config key: " + key) }
     if key == "model_name" {
       if !is_string(config[key]) { raise_error("InvalidConfig", "model_name must be a string.") }
       if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") && !starts_with(config[key], "claude-") { raise_error("InvalidProvider", "Only Google Gemini, OpenAI GPT, and Anthropic Claude models are supported.") }
@@ -541,6 +543,7 @@ export fn track_drawing(request: string, config: object) {
     if key == "format" && !is_string(config[key]) { raise_error("InvalidConfig", "format must be a string.") }
     if key == "filename" && !is_string(config[key]) { raise_error("InvalidConfig", "filename must be a string.") }
     if key == "full" && !is_bool(config[key]) { raise_error("InvalidConfig", "full must be a boolean.") }
+    if key == "transparent" && !is_bool(config[key]) { raise_error("InvalidConfig", "transparent must be a boolean.") }
   }
   let model_name = config["model_name"] || $SESI_DEFAULT_DRAWING_MODEL || "gpt-6.2-sol"
   let thinking = config["thinkingLevel"] || "medium"
@@ -550,32 +553,182 @@ export fn track_drawing(request: string, config: object) {
   let height = config["height"] || 1024
   let format = config["format"] || "png"
   let filename = config["filename"] || "drawing.png"
+  let scriptFile = filename | swap("." + format, ".sesi")
+  let cache = true
+  if (config["cache"] | str) == "false" { cache = false }
+  let search = config["search"] || false
+  let transparent = config["transparent"] || false
+  request = request + "\nTransparent background: " + (transparent | str)
+  let r = ""
+  let start = time()
+  let readable_start = Time.format(time())
+  try {
+    if config.retries || config.validate {
+      let retries = config.retries || 3
+      if !config.validate { r = drawing(model_name) {retries: retries, validate: config.validate, thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
+      else { r = drawing(model_name) {retries: retries, thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }    
+    } else { r = drawing(model_name) {thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
+  } catch (e1) {
+    show "An error occurred while processing the model request:" e1.message
+    if e1.type == "DrawingError" {
+      try { write_file(scriptFile, e1.data.source) } 
+      catch (e2) { show "Failed to write error script file:" e2 }
+    }
+    if !exists(scriptFile) { raise_error("DrawingError", "An error occurred while processing the drawing request: " + e1.message) }
+  }
+  let readable_end = Time.format(time())
+  let end = time()
+  let duration = format_time(end - start)
+  let c = show_cost()
+  let render_start = time()
+  if !exists(scriptFile) {
+    try {
+      write_file(scriptFile, r)
+      sesi(scriptFile)
+      if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
+    } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e + "'\n" + r) }
+  } else {
+    try {
+      sesi(scriptFile)
+      if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
+    } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e) }
+  }
+  let render_end = time()
+  let render_duration = format_time(render_end - render_start)
+  let actual_config = {model_name: model_name, thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, imagePath: filename, scriptPath: scriptFile, cache: cache, search: search}
+  if config.full { return {config_used: actual_config, "prompt": request, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration} }
+  else { return {"prompt": request, size: {width: width, height: height}, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration, script: scriptFile, base64: read_file(filename, "base64")} }
+}
+
+/**
+  Tracks the generation of a structured drawing based on the provided request, schema, and configuration.
+
+  Parameters:
+  - request: The textual description of the drawing to be generated.
+  - schema: The schema defining the structure of the expected output.
+  - config: The configuration options for the drawing generation.
+    - full: A boolean indicating whether to return the full response including configuration details.
+    - model_name: The name of the model to use for generation. Defaults to "gpt-6.2-sol"
+    - thinkingLevel: The thinking level to apply during generation. Defaults to "medium".
+    - max_tokens: The maximum number of tokens to generate. Defaults to 20000.
+    - images: An array of images to use as references. Defaults to an empty array.
+    - cache: A boolean indicating whether to use caching. Defaults to true.
+    - search: A boolean indicating whether to enable search functionality. Defaults to false.
+    - width: The width of the generated image. Defaults to 1024.
+    - height: The height of the generated image. Defaults to 1024.
+    - format: The format of the generated image (e.g., "png", "svg"). Defaults to "png".
+    - filename: The path where the generated image will be saved. Defaults to "drawing.png".
+    - transparent: A boolean indicating whether the generated image should have a transparent background. Defaults to false.
+
+  Returns:
+  - If full is true, returns the full response including configuration details. Otherwise, returns the generated image information.
+
+  Example:
+  ```sesi
+  let schema = {
+    title: "string",
+    description: "string",
+    script: "string"
+  }
+
+  let config = {
+    format: "png",
+    filename: "abstract_logo.png",
+    transparent: true,
+    full: true,
+  }
+  
+  let response = track_structured_drawing("An abstract logo featuring distinctive shapes and colors.", schema, config)
+  show to_json(response)
+  ```
+
+  Notes:
+  - The `schema` object must contain either a `script` or `code` property, and all values must be strings.
+  - Accepted keys are `model_name`, `thinkingLevel`, `max_tokens`, `images`, `cache`, `search`, `width`, `height`, `format`, `transparent`, and `filename`. Each supplied value is checked against its expected type.
+  - The model defaults to `$SESI_DEFAULT_DRAWING_MODEL`, then `"gpt-6.2-sol"`. Other defaults are `"medium"` for `thinking`, `20000` for `max_tokens`, empty arrays for media and tools, `false` for `search`, 1024 for `width`, 1024 for `height`, `"png"` for `format`, `false` for `transparent`, and `"drawing.png"` for `filename`.
+  - Defaults use truthiness. In particular, `max_tokens: 0` resolves to `20000`.
+  - `config_used` is the actual configuration used, including resolved defaults. `duration` comes from `format_time`, and `cost` comes from `show_cost`.
+  - An empty request raises `InvalidRequest`; invalid schema raises `InvalidSchema`; invalid configuration raises `InvalidConfig`; errors from the model call are raised as `ModelError`.
+*/
+export fn track_structured_drawing(request: string, schema: object, config: object) {
+  if request == "" { raise_error("InvalidRequest", "Request cannot be empty.") }
+  if !is_object(schema) { raise_error("InvalidSchema", "Schema must be an object.") }
+  for value in schema | values { if !is_string(value) { raise_error("InvalidSchema", "All schema values must be strings.") } }
+  if !schema.script { if !schema.code { raise_error("InvalidSchema", "Schema must have either a 'script' or 'code' property.") } }
+  request = request + "\nReturn a JSON object that conforms to the following schema: " + to_json_str(schema)
+  if !is_object(config) { raise_error("InvalidConfig", "Config must be an object.") }
+  let config_keys = keys(config)
+  for key in config_keys {
+    if !includes(drawingOpts, key) && !includes(["full", "transparent"], key) { raise_error("InvalidConfig", "Unexpected config key: " + key) }
+    if key == "model_name" {
+      if !is_string(config[key]) { raise_error("InvalidConfig", "model_name must be a string.") }
+      if !starts_with(config[key], "gemini-") && !starts_with(config[key], "gpt-") && !starts_with(config[key], "claude-") { raise_error("InvalidProvider", "Only Google Gemini, OpenAI GPT, and Anthropic Claude models are supported.") }
+    }
+    if key == "thinkingLevel" {
+      if !is_string(config[key]) { raise_error("InvalidConfig", "thinkingLevel must be a string.") }
+      if !includes(thinking_values, config[key]) { raise_error("InvalidConfig", "thinkingLevel must be one of: " + join(thinking_values, ", ") + ".") }
+    }
+    if key == "max_tokens" && !is_number(config[key]) { raise_error("InvalidConfig", "max_tokens must be a number.") }
+    if key == "images" && !is_array(config[key]) { raise_error("InvalidConfig", "images must be an array.") }
+    if key == "cache" && !is_bool(config[key]) { raise_error("InvalidConfig", "cache must be a boolean.") }
+    if key == "search" && !is_bool(config[key]) { raise_error("InvalidConfig", "search must be a boolean.") }
+    if key == "width" && !is_number(config[key]) { raise_error("InvalidConfig", "width must be a number.") }
+    if key == "height" && !is_number(config[key]) { raise_error("InvalidConfig", "height must be a number.") }
+    if key == "transparent" && !is_bool(config[key]) { raise_error("InvalidConfig", "transparent must be a boolean.") }
+    if key == "format" && !is_string(config[key]) { raise_error("InvalidConfig", "format must be a string.") }
+    if key == "filename" && !is_string(config[key]) { raise_error("InvalidConfig", "filename must be a string.") }
+    if key == "full" && !is_bool(config[key]) { raise_error("InvalidConfig", "full must be a boolean.") }
+  }
+  let model_name = config["model_name"] || $SESI_DEFAULT_DRAWING_MODEL || "gpt-6.2-sol"
+  let thinking = config["thinkingLevel"] || "medium"
+  let max_tokens = config["max_tokens"] || 20000
+  let images = config["images"] || []
+  let width = config["width"] || 1024
+  let height = config["height"] || 1024
+  let format = config["format"] || "png"
+  let filename = config["filename"] || "drawing.png"
+  let transparent = config["transparent"] || false
+  request = request + "\nTransparent background: " + (transparent | str)
+  let scriptFile = filename | swap("." + format, ".sesi")
   let cache = true
   if (config["cache"] | str) == "false" { cache = false }
   let search = config["search"] || false
   let r = ""
   let start = time()
   let readable_start = Time.format(time())
-  try { r = drawing(model_name) {thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
+  try { r = drawing(model_name) {retries: 0, validate: false, thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
   catch (e1) {
-    show "An error occurred while processing the model request:" e1 "\nRetrying..." 
-    try { r = drawing(model_name) {thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, filename: filename, cache: cache, search: search} {request} }
-    catch (e2) { raise_error("RetryError", str(e2)) }
+    show "An error occurred while processing the model request:" e1.message
+    if e1.type == "DrawingError" {
+      let code = from_json(e1.data.source.script || e1.data.source.code || e1.data.source)
+      try { write_file(scriptFile, code) } 
+      catch (e2) { show "Failed to write error script file:" e2 }
+    }
+    if !exists(scriptFile) { raise_error("DrawingError", "An error occurred while processing the drawing request: " + e1.message) }
   }
   let readable_end = Time.format(time())
   let end = time()
   let duration = format_time(end - start)
   let c = show_cost()
-  let scriptFile = filename | swap("." + format, ".sesi")
   let render_start = time()
-  try {
-    write_file(scriptFile, r)
-    sesi(scriptFile)
-    if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
-  } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e + "'\n" + r) }
+  r = r | from_json
+  let code = r.code || r.script
+  if !exists(scriptFile) {
+    try {
+      write_file(scriptFile, code)
+      sesi(scriptFile)
+      if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
+    } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e + "'\n" + r) }
+  } else {
+    try {
+      write_file(scriptFile, r)
+      sesi(scriptFile)
+      if exists(filename) { show "Successfully generated and saved image. Saved path: '" + filename + "'" }
+    } catch (e) { raise_error("ScriptError", "An error occurred while processing the drawing script: " + e) }
+  }
   let render_end = time()
   let render_duration = format_time(render_end - render_start)
   let actual_config = {model_name: model_name, thinkingLevel: thinking, max_tokens: max_tokens, images: images, width: width, height: height, format: format, imagePath: filename, scriptPath: scriptFile, cache: cache, search: search}
-  if config.full { return {config_used: actual_config, "prompt": request, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration} }
-  else { return {"prompt": request, size: {width: width, height: height}, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration, script: scriptFile, base64: read_file(filename, "base64")} }
+  if config.full { return {config_used: actual_config, "prompt": request, schema: schema, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration} }
+  else { return {"prompt": request, schema: schema, size: {width: width, height: height}, task_started_at: readable_start, task_finished_at: readable_end, duration: duration, response: r, cost: c, render_duration: render_duration, script: scriptFile, base64: read_file(filename, "base64")} }
 }
