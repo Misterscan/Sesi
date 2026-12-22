@@ -47,13 +47,13 @@ const PRICING_RULES: PricingRule[] = [
     asOf: '2026-12-11',
   },
   {
-    models: ['claude-opus-5-5'],
+    models: ['claude-opus-5-5', 'claude-opus-5-6'],
     standard: { inputPerMillion: 4, outputPerMillion: 20 },
     source: CLAUDE_PRICING_SOURCE,
     asOf: '2026-12-11',
   },
   {
-    models: ['claude-sonnet-5-5', 'claude-sonnet-5'],
+    models: ['claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5'],
     standard: { inputPerMillion: 2, outputPerMillion: 10 },
     source: CLAUDE_PRICING_SOURCE,
     asOf: '2026-12-11',

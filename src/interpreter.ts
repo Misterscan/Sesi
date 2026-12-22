@@ -1619,7 +1619,7 @@ export class Interpreter {
     const resolvedModel = model === undefined
       ? (process.env.OPENAI_API_KEY?.trim()
         ? 'gpt-6.2-sol'
-        : process.env.ANTHROPIC_API_KEY?.trim() ? 'claude-sonnet-5-5' : 'gemini-helium')
+        : process.env.ANTHROPIC_API_KEY?.trim() ? 'claude-sonnet-5-6' : 'gemini-helium')
       : this.resolveModelName(model.trim()).trim();
     const libraries = new Map([
       ['Draw', this.loadStdModule('std/draw')!],
