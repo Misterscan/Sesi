@@ -664,6 +664,54 @@ Draw.save_png("pixel_bezier.png", 100, 100)
 
 ---
 
+### Antialiasing — `Draw.antialiasing`
+
+Call `Draw.antialiasing()` or `Draw.antialiasing(true)` to enable smooth fractional-coordinate edges for subsequent raster shapes. The renderer uses 64 subpixel samples and composites adjoining shapes within the active layer before averaging their edge coverage. Call `Draw.antialiasing(false)` to restore hard edges. The initial setting is off. Direct pixels and palette grids keep integral cells.
+
+### Reusable Raster Gradients — `Draw.pixel_gradient`
+
+Define a `"linear"` or `"radial"` gradient with a name and color stops. Reference it using `"url(#name)"` in raster color arguments. Each shape independently fits the gradient to its own bounds, including raster text. Grid colors fit each scaled palette cell.
+
+```sesi
+allow "std/draw" in as Draw
+Draw.pixel_gradient("linear", "metal", [{offset: "0%", color: "#303846"}, {offset: "50%", color: "#dce6f5"}, {offset: "100%", color: "#303846"}], {x1: 0, y1: 0, x2: 1, y2: 1})
+Draw.antialiasing()
+Draw.pixel_circle(60, 60, 45, "url(#metal)")
+Draw.pixel_rect(120, 15, 90, 90, "url(#metal)")
+Draw.save_png("metal.png", 225, 120)
+```
+
+Coordinates are normalized from 0 to 1. Linear gradients default to `{x1: 0, y1: 0, x2: 1, y2: 0}`. Radial gradients default to `{cx: 0.5, cy: 0.5, r: 0.5}`. Stops accept numeric offsets from 0 to 1 or percentage strings and an optional opacity from 0 to 1.
+
+### Raster Layers — `Draw.layer`
+
+Create or select a named layer. Each layer has independent pixels. Optional `z_index`, `opacity`, and `visible` settings control the final PNG composition. The default layer is selected initially. Layer order defaults to creation order; layers with equal `z_index` also follow creation order.
+
+```sesi
+allow "std/draw" in as Draw
+Draw.layer("background", {z_index: 0})
+Draw.pixel_rect(0, 0, 200, 100, "#101522")
+Draw.layer("foreground", {z_index: 1, opacity: 0.8})
+Draw.pixel_circle(100, 50, 35, "#56d9e9")
+Draw.layer("background")
+Draw.pixel_rect(0, 40, 200, 20, "#3759ac")
+Draw.save_png("layers.png", 200, 100)
+```
+
+### Bump Mapping — `Draw.bump_map`
+
+Shade painted pixels on the current layer with a rectangular height map. The map starts at `(x, y)` and each numeric entry describes one pixel's height. Lighting preserves the original alpha channel.
+
+```sesi
+allow "std/draw" in as Draw
+Draw.pixel_rect(0, 0, 5, 5, "#808080")
+let heights = [[0, 0, 0, 0, 0], [0, 1, 1, 1, 0], [0, 1, 2, 1, 0], [0, 1, 1, 1, 0], [0, 0, 0, 0, 0]]
+Draw.bump_map(0, 0, heights, {strength: 2, angle: 135, elevation: 45, ambient: 0.4})
+Draw.save_png("relief.png", 5, 5)
+```
+
+Options default to strength `1`, angle `135` degrees clockwise from positive X, elevation `45` degrees above the surface, and ambient lighting `0.3`.
+
 ### Pixel Text — `Draw.pixel_text`
 
 Rasterizes text directly into the pixel buffer. The default `classic` face uses
@@ -673,7 +721,7 @@ the built-in 5x7 bitmap font. All other faces (`bubble`, `impact`, `sans`,
 with fallbacks, so exact glyphs vary by machine.
 
 ```
-Draw.pixel_text(x, y, text, color, scale = 1, font = "classic")
+Draw.pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})
 ```
 
 | Parameter | Type | Description |
@@ -684,6 +732,7 @@ Draw.pixel_text(x, y, text, color, scale = 1, font = "classic")
 | `color` | `string` | Text color |
 | `scale` | `number` | Smooth faces preserve fractional scales (minimum `1`); `classic` floors to an integer (minimum `1`) |
 | `font` | `string` | Font face: `"classic"` (default), `"bubble"`, `"impact"`, `"sans"`, `"light"`, `"serif"`, `"mono"`, `"script"`, `"comic"`, `"marker"`, `"wide"`, `"italic"`, or `"outline"`. An unknown face throws an error listing the available ones |
+| `options` | `object` | Optional text customization |
 
 ```sesi
 allow "std/draw" in as Draw
@@ -700,6 +749,28 @@ Draw.pixel_text(30, 25, "Bubble Text", "#79e6ff", 12, "bubble")
 Draw.pixel_text(30, 125, "IMPACT STYLE", "#fff1d0", 12, "impact")
 Draw.save_png("font_faces.png", 900, 240)
 ```
+
+#### Custom raster typography
+
+| Option | Description |
+| --- | --- |
+| `"font-family"` | System font family and fallbacks |
+| `"font-weight"` | Numeric or named font weight |
+| `"font-style"` | Normal, italic, or oblique |
+| `"letter-spacing"` | Character spacing in pixels |
+| `"line-height"` | Line advance in pixels |
+| `"text-anchor"` | Start, middle, or end alignment |
+| `stroke` | Outline color (`"none"` disables it) |
+| `"stroke-width"` | Outline width in pixels |
+| `opacity` | Text opacity from 0 to 1 |
+
+```sesi
+allow "std/draw" in as Draw
+Draw.pixel_text(200, 30, "SESI", "#ffffff", 6, "sans", {"font-weight": 900, "letter-spacing": 3, "text-anchor": "middle", stroke: "#101522", "stroke-width": 2, opacity: 0.9})
+Draw.save_png("styled_text.png", 400, 100, "#3759ac")
+```
+
+The classic face supports spacing, alignment, line height, stroke, and opacity. Passing `"font-family"`, `"font-weight"`, or `"font-style"` with the classic face selects smooth raster text. A named pixel gradient can also be used as the text color.
 
 #### Raster text sizing and layout
 
@@ -765,10 +836,23 @@ Use `light` or `sans` for interface labels and `mono` for code and terminals. Th
 ### Saving PNG Output — `Draw.save_png`
 
 ```
-Draw.save_png(path, width, height, background = "transparent")
+Draw.save_png(path, width, height, background = "transparent", export_layers = false)
 ```
 
-Encodes all raster pixels in the buffer to a PNG image file. Coordinates are floored to integers. A later call at the same coordinate replaces the earlier pixel color. `Draw.clear()` resets both the SVG and raster pixel buffers.
+Encodes all raster layers to a PNG image file. Default pixel coordinates are floored to integers, and direct pixel writes replace earlier colors at the same coordinate in the active layer. `Draw.clear()` resets the SVG and raster buffers, layer settings, raster gradient definitions, and antialiasing.
+
+Pass `true` as the fifth argument to also export the individual raster layers:
+
+```sesi
+allow "std/draw" in as Draw
+Draw.layer("sky", {z_index: 0})
+Draw.pixel_rect(0, 0, 200, 100, "#87ceeb")
+Draw.layer("sun glow", {z_index: 1, opacity: 0.8})
+Draw.pixel_circle(100, 50, 30, "#fff0b0")
+Draw.save_png("scene.png", 200, 100, "transparent", true)
+```
+
+This saves `scene.png`, `scene_01_sky.png`, and `scene_02_sun_glow.png`. The individual PNGs retain the full canvas dimensions, transparent backgrounds, and configured layer opacity. They are numbered from back to front, including hidden layers; an unused implicit default layer is skipped. Spaces and other filename-unsafe characters in layer names are replaced with underscores.
 
 ---
 
@@ -932,6 +1016,10 @@ let svg = Draw.render(width, height)
 Draw.save_svg("output.svg", width, height)
 
 // Raster pixels
+Draw.antialiasing(enabled = true)
+Draw.pixel_gradient(type, id, stops, options = {})
+Draw.layer(name = "default", options = {})
+Draw.bump_map(x, y, heights, options = {})
 Draw.pixel(x, y, color)
 Draw.pixel_grid(grid, palette, scale = 1, x = 0, y = 0)
 Draw.pixel_rect(x, y, w, h, color, filled = true)
@@ -945,8 +1033,8 @@ Draw.pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled = true)
 Draw.pixel_ring(cx, cy, radius, thickness, color)
 Draw.pixel_arc(cx, cy, radius, startAngle, endAngle, color)
 Draw.pixel_bezier(x1, y1, cx, cy, x2, y2, color)
-Draw.pixel_text(x, y, text, color, scale = 1, font = "classic")
-Draw.save_png("output.png", width, height, "transparent")
+Draw.pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})
+Draw.save_png("output.png", width, height, "transparent", false)
 ```
 
 ---

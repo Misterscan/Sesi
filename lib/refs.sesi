@@ -1202,6 +1202,36 @@ export let BUILTINS = {
     description: 'Draws a raster quadratic Bezier curve through one control point.',
     example: 'allow "std/draw" in as Draw\nDraw.pixel_bezier(2, 28, 16, 2, 30, 28, "#4cc9f0")'
   },
+  'antialiasing': {
+      signature: 'antialiasing(enabled = true)',
+      source: 'Drawing Standard Library (std/draw)',
+      description: 'Enables subpixel edge coverage for subsequent raster shapes. Initially disabled.',
+      example: 'allow "std/draw" in as Draw\nDraw.antialiasing()\nDraw.pixel_circle(20.5, 20.5, 10, "red")'
+  },
+  'pixel_gradient': {
+      signature: 'pixel_gradient(type, id, stops, options = {})',
+      source: 'Drawing Standard Library (std/draw)',
+      description: 'Defines a reusable linear or radial raster gradient. Use url(#id) as a primitive color. Coordinates are normalized per shape.',
+      example: 'allow "std/draw" in as Draw\nDraw.pixel_gradient("linear", "sky", [{offset: "0%", color: "blue"}, {offset: "100%", color: "white"}])\nDraw.pixel_rect(0, 0, 40, 40, "url(#sky)")'
+  },
+  'layer': {
+      signature: 'layer(name = "default", options = {})',
+      source: 'Drawing Standard Library (std/draw)',
+      description: 'Creates or selects a named raster layer. Options include z_index, opacity, and visible.',
+      example: 'allow "std/draw" in as Draw\nDraw.layer("foreground", {z_index: 1, opacity: 0.5})'
+  },
+  'bump_map': {
+      signature: 'bump_map(x, y, heights, options = {})',
+      source: 'Drawing Standard Library (std/draw)',
+      description: 'Shades painted pixels on the active raster layer using a rectangular height map and configurable strength, angle, elevation, and ambient lighting.',
+      example: 'allow "std/draw" in as Draw\nDraw.pixel_rect(0, 0, 2, 2, "gray")\nDraw.bump_map(0, 0, [[0, 1], [1, 0]])'
+  },
+  'pixel_text': {
+      signature: 'pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})',
+      source: 'Drawing Standard Library (std/draw)',
+      description: 'Rasterizes bitmap or smooth text. Optional font-family, font-weight, font-style, letter-spacing, line-height, text-anchor, stroke, stroke-width, and opacity customize appearance.',
+      example: 'allow "std/draw" in as Draw\nDraw.pixel_text(20, 20, "Bubble Text", "#79e6ff", 12, "bubble")'
+  },
   'pixel_text': {
     signature: 'pixel_text(x, y, text, color, scale = 1, font = "classic")',
     source: 'Drawing Standard Library (std/draw)',
@@ -1233,9 +1263,9 @@ export let BUILTINS = {
     example: 'allow "std/draw" in as Draw\nDraw.save_svg("art.svg", 500, 500)'
   },
   'save_png': {
-    signature: 'save_png(path, width, height, background = "transparent")',
+    signature: 'save_png(path, width, height, background = "transparent", export_layers = false)',
     source: 'Drawing Standard Library (std/draw)',
-    description: 'Encodes the raster pixel buffer and saves it as a PNG file.',
+    description: 'Saves the composite raster PNG. Set export_layers to true to also save labeled full-size transparent PNGs for each individual layer.',
     example: 'allow "std/draw" in as Draw\nDraw.save_png("pixels.png", 64, 64)'
   },
   'ellipse': {

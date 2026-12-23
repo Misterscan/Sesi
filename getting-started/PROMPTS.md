@@ -106,7 +106,7 @@ let line1 = "User: " + name + " | Role: " + role
 prompt line2 {"User: "name" | Role: "role}
 ```
 
-> **Preferred:** Avoid `+` inside `show` statements and prompt blocks. Sequential placement is idiomatic Sesi.
+> **Preferred:** Avoid `+` inside prompt blocks. Sequential placement is idiomatic Sesi.
 
 ---
 

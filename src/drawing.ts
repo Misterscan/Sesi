@@ -180,8 +180,8 @@ export function validateDrawing(output: string, canvas: CanvasOptions, libraries
   if (filenameFormat(filename) !== format || !positiveInteger(width) || !positiveInteger(height)) {
     invalid('the final export needs a literal filename matching the format and positive integer width and height literals.', save.line);
   }
-  if (save.arguments.length > (format === 'svg' ? 3 : 4)) {
-    invalid('PNG may take one extra background color. SVG takes exactly three arguments.', save.line);
+  if (save.arguments.length > (format === 'svg' ? 3 : 5)) {
+    invalid('PNG may take a background color and export_layers boolean. SVG takes exactly three arguments.', save.line);
   }
   const exportOptions = { filename, width, height, format };
   for (const key of Object.keys(canvas) as Array<keyof CanvasOptions>) {

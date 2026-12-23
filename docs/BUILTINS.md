@@ -2048,7 +2048,7 @@ Draw.save_svg("drawing.svg", 100, 100)
 
 ### clear()
 
-Clears the current drawing and definition buffers.
+Clears the current drawing and definition buffers, including raster layers and pixel gradients. Selects the default raster layer and disables shape antialiasing.
 
 ### circle(x, y, radius, fill, options = {})
 
@@ -2123,6 +2123,27 @@ Saves the formatted SVG drawing to the specified path. Return `true` on success.
 
 Sets one pixel in the raster buffer at `(x, y)`. Later calls at the same integer coordinate replace the earlier color. Colors may be common names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb(...)`, or `rgba(...)`.
 
+### antialiasing(enabled = true)
+
+Controls subpixel edge coverage for subsequent raster shapes. Enabled shapes use an 8×8 sample grid, retain fractional coordinates, and composite shared edges at the sample level within the active raster layer. Initially disabled. Direct `pixel` and `pixel_grid` calls keep whole-pixel placement; smooth text already has antialiased edges.
+
+### pixel_gradient(type, id, stops, options = {})
+
+Defines a reusable raster color referenced as `"url(#id)"` in pixel drawing functions, including text and grid palette entries. Each shape has its own normalized bounding box, with coordinates from 0 to 1. A gradient in a grid palette fits each scaled cell. A single pixel samples the center of the gradient.
+
+- `type`: `"linear"` or `"radial"`.
+- `stops`: Objects with `offset` (number from 0 to 1 or percentage string), `color`, and optional `opacity` (0 to 1).
+- Linear options `x1`, `y1`, `x2`, `y2` default to `0`, `0`, `1`, `0`.
+- Radial options `cx`, `cy`, `r` default to `0.5`, `0.5`, `0.5`. Radius must be positive.
+
+### layer(name = "default", options = {})
+
+Creates or selects a named raster layer. Options `z_index` (defaults to creation order), `opacity` (0 to 1, default 1), and `visible` (boolean, default true) update the selected layer. A later selection without options preserves its settings. PNG export composites visible layers in ascending `z_index` order, with creation order breaking ties.
+
+### bump_map(x, y, heights, options = {})
+
+Shades existing pixels in the active layer using a nonempty rectangular array of numeric heights, one value per pixel, anchored at `(x, y)`. Alpha is preserved. Options are `strength` (nonnegative, default 1), `angle` (degrees clockwise from positive X, default 135), `elevation` (degrees above the surface, 0–90, default 45), and `ambient` (0–1, default 0.3).
+
 ### Pixel Shape Functions (`pixel_rect`, `pixel_circle`, `pixel_line`, `pixel_ellipse`, `pixel_polygon`, `pixel_triangle`, `pixel_star`, `pixel_ring`, `pixel_arc`, `pixel_bezier`, `pixel_text`)
 
 Draws raster shape primitives directly into the raster pixel buffer:
@@ -2136,7 +2157,9 @@ Draws raster shape primitives directly into the raster pixel buffer:
 - `pixel_ring(cx, cy, radius, thickness, color)`
 - `pixel_arc(cx, cy, radius, startAngle, endAngle, color)`
 - `pixel_bezier(x1, y1, cx, cy, x2, y2, color)`
-- `pixel_text(x, y, text, color, scale = 1, font = "classic")` — font faces: `classic` (5x7 bitmap), plus rendered faces `bubble`, `impact`, `sans`, `light`, `serif`, `mono`, `script`, `comic`, `marker`, `wide`, `italic`, and `outline`. Rendered faces use system fonts with fallbacks, so exact glyphs vary by machine. An unknown face throws an error listing the available ones.
+- `pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})` — font faces: `classic` (5x7 bitmap), plus rendered faces `bubble`, `impact`, `sans`, `light`, `serif`, `mono`, `script`, `comic`, `marker`, `wide`, `italic`, and `outline`. Rendered faces use system fonts with fallbacks, so exact glyphs vary by machine. An unknown face throws an error listing the available ones.
+
+Text options include `"font-family"`, `"font-weight"`, `"font-style"`, `"letter-spacing"`, `"line-height"`, `"text-anchor"` (`"start"`, `"middle"`, or `"end"`), `stroke`, `"stroke-width"`, and `opacity` (0–1). Letter spacing, line height, and stroke width use pixels. Font family, weight, or style supplied with a classic face selects smooth rendering. Bitmap options support spacing, alignment, outlines, line height, and opacity. Named raster gradients can be used as the text color.
 
 Smooth `pixel_text` faces preserve fractional scales and use a nominal font size of `max(8, 7 * max(1, scale))` pixels. For a 16px font, pass `16 / 7` as the scale. The `classic` bitmap face keeps integral cells with `max(1, floor(scale))`. Coordinates and scale must be finite.
 
@@ -2159,9 +2182,11 @@ Draw.pixel_grid(grid, palatte, 32)
 grid | Draw.pixel_grid(palatte, 32)
 ```
 
-### save_png(path, width, height, background = "transparent") -> bool
+### save_png(path, width, height, background = "transparent", export_layers = false) -> bool
 
 Encodes the raster buffer as a true-color RGBA PNG and saves it to `path`. Pixels outside the requested dimensions are omitted. The optional background accepts the same color formats as `pixel`.
+
+Set `export_layers` to `true` to additionally save each individual raster layer as a full-size transparent PNG beside the composite. Filenames include the composite stem, stacking order (starting at `01`), and sanitized layer name, e.g. `scene_01_background.png` and `scene_02_foreground.png`. Hidden layers are included individually, and layer opacity is applied to their pixels. The unused, implicit default layer is omitted. The function returns `true` when all requested files are saved.
 
 ---
 

@@ -2,7 +2,7 @@ import type { RuntimeFunction, RuntimeValue } from './types';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const referenceFiles = ['VARIABLES.md', 'FUNCTIONS.md', 'SVG-AND-PIXELS.md'];
+const referenceFiles = ['VARIABLES.md', 'FUNCTIONS.md', 'SVG-AND-PIXELS.md', 'MAKE.md', 'PROMPTS.md'];
 let languageReference: string | undefined;
 
 function readLanguageReference(): string {
@@ -52,7 +52,11 @@ const drawUsage: Record<string, string> = {
   supersample_rgb: 'Call a synchronous Sesi function sample(x, y) returning [r, g, b] at four quarter-pixel offsets. Returns their average as CSS rgb.',
   supersample_rgba: 'Sample straight-alpha [r, g, b, a] four times. Average premultiplied samples before returning straight-alpha RGBA with alpha from 0 to 1.',
   parse_color: 'Convert a raster color string into [r, g, b, a] with RGB in 0–255 and alpha in 0–1.',
-  clear: 'Clear the raster buffer, SVG elements, and SVG definitions.',
+  clear: 'Clear raster layers, raster gradients, SVG elements, and SVG definitions; reset antialiasing to off.',
+  antialiasing: 'Enable or disable 8×8 subpixel sampling for subsequent raster shapes. Shared edges composite at sample precision within a layer. Defaults to off until called. Does not smooth direct pixels or palette grids.',
+  pixel_gradient: 'Define a reusable raster gradient, referenced as color "url(#id)". Type linear or radial; stops have offset (0–1 or percentage), color, optional opacity. Coordinates are relative to each shape: linear x1/y1/x2/y2 default 0/0/1/0; radial cx/cy/r default 0.5/0.5/0.5. Supports raster text and grid palette entries.',
+  layer: 'Select or create a named raster layer. Options z_index, opacity (0–1), visible (boolean) update that layer. PNG export composites layers from low to high z_index, ties by creation order. Default layer is "default".',
+  bump_map: 'Shade existing pixels on the active layer with a rectangular numeric height map at x,y. Options strength=1, angle=135 degrees (+Y down), elevation=45 degrees, ambient=0.3. Preserves alpha.',
   circle: 'Add an SVG circle. Coordinates denote its center.',
   rect: 'Add an SVG rectangle. Coordinates denote its top-left.',
   line: 'Add an SVG line. Color is the stroke.',
@@ -77,9 +81,9 @@ const drawUsage: Record<string, string> = {
   pixel_ring: 'Paint a ring using its radius and thickness.',
   pixel_arc: 'Paint an arc. Angles are in degrees and the raster Y axis points down.',
   pixel_bezier: 'Paint a quadratic Bézier curve given start, control, and end coordinates.',
-  pixel_text: 'Paint text from its line origin. The classic (also 5x7 or bitmap) face uses integral cells. Smooth faces use nominal size max(8, 7 * max(1, scale)) and a baseline one nominal size below y. Faces: bubble, impact, sans, light, serif, mono, script, comic, marker, wide, italic, outline. Use finite coordinates and scale.',
+  pixel_text: 'Paint text from its line origin. The classic (also 5x7 or bitmap) face uses integral cells. Smooth faces use nominal size max(8, 7 * max(1, scale)) and a baseline one nominal size below y. Faces: bubble, impact, sans, light, serif, mono, script, comic, marker, wide, italic, outline. Optional options object: "font-family", "font-weight", "font-style", "letter-spacing", "line-height", "text-anchor" (start/middle/end), stroke, "stroke-width", opacity. Spacing, line height and stroke width are in pixels. Font family/weight/style on classic select smooth rendering. Use finite coordinates and scale.',
   pixel_grid: 'Paint a palette-indexed grid. Rows are arrays of keys or strings of single-character keys. Scale is a positive whole-pixel cell size after flooring; x/y offset the grid. Define a color for each key.',
-  save_png: 'Write the raster buffer as RGBA PNG. Pixels outside the canvas are omitted. Background accepts the same colors as pixel.',
+  save_png: 'Write the composited raster buffer as RGBA PNG. Pixels outside the canvas are omitted. Background accepts the same colors as pixel. Set export_layers=true as the fifth argument to also write full-size transparent PNGs for individual layers, named <stem>_<order>_<layer>.png. Layer opacity is preserved; hidden layers are exported individually.',
 };
 
 const mathUsage: Record<string, string> = {
@@ -146,7 +150,7 @@ ${describeLibrary('Math', math)}
 Use these two modules, local functions, and these global helpers: ${Array.from(drawingHelpers).join(', ')}.
 The program creates one image.
 For raster pixel scenes, construct the artwork with Draw.pixel and the raster drawing primitives. Compute color, coverage, shading, texture, and compositing as needed for the requested scene and aesthetic. A PNG export alone does not satisfy a request for pixel-based construction: do not substitute layers of SVG-style path data through pixel_path for the requested raster scene. That is LAZY BEHAVIOR. Do NOT default to path silhouettes and flat layered fills across subjects out of convenience. ONLY SVG requests use vectors explicitly in their workflow.
-For PNGs, end with Draw.save_png(path, width, height, background?) with literal dimensions. For text, use pixel_text or create custom typography relating to the users' request. Include exactly one final file export. Use a literal filename with the matching extension. Preserve an explicitly requested path exactly and escape backslashes in Sesi string literals. Canvas options override the brief.
+For PNGs, end with Draw.save_png(path, width, height, background?, export_layers?) with literal dimensions. Set export_layers to true when the user requests separate layer images. For text, use pixel_text or create custom typography relating to the users' request. Include exactly one final export call. Use a literal filename with the matching extension. Preserve an explicitly requested path exactly and escape backslashes in Sesi string literals. Canvas options override the brief.
 - You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata. THIS EXTENDS TO WEB DESIGN.
 - FOCUS ON GENERATING ACTUAL IMAGE CONTENT. No em-dashes, no forward slashes, no backslashes, and no other special punctuation outside of standard ASCII characters in image content.
 - AVOID AI GENERATED PUNCTUATION, WORDING, AND MARKUP.

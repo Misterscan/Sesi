@@ -292,6 +292,9 @@ show sketch("A forest")`;
       responseText = png.replace('let shade = Draw.rgb(Math.round(240.4), 80, 30)', 'let shade = any\nshade = Draw.rgb(Math.round(240.4), 80, 30)');
       assert.equal((await execute(defaultCall, engine))('source'), responseText);
 
+      responseText = png.replace('"#14243b")', '"#14243b", true)');
+      assert.equal((await execute(defaultCall, engine))('source'), responseText);
+
       for (const [badSource, expectedError] of [
         [png.replace('allow "std/math" in as Math\n', ''), /std\/math/],
         [png.replace('allow "std/draw" in as Draw\n', ''), /std\/draw/],

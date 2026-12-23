@@ -26,18 +26,20 @@ const SESI_DRAW_FUNCTION_SIGNATURES = [
     'warped_noise(x, y, strength, seed)', 'project_camera(x, y, z, center_x, center_y, focal_px, near)',
     'distance_haze(surface, haze, distance, density)', 'supersample_rgb(x, y, sample)',
     'clear()', 'circle(x, y, r, fill, options?)', 'rect(x, y, w, h, fill, options?)',
+    'antialiasing(enabled = true)', 'pixel_gradient(type, id, stops, options?)',
+    'layer(name = "default", options?)', 'bump_map(x, y, heights, options?)',
     'pixel(x, y, color)', 'pixel_grid(grid, palette, scale?, x?, y?)',
     'pixel_rect(x, y, w, h, color, filled?)', 'pixel_circle(cx, cy, r, color, filled?)',
     'pixel_line(x1, y1, x2, y2, color)', 'pixel_ellipse(cx, cy, rx, ry, color, filled?)',
     'pixel_polygon(points, color, filled?)', 'pixel_path(d, color, filled?)', 'pixel_triangle(x1, y1, x2, y2, x3, y3, color, filled?)',
     'pixel_star(cx, cy, spikes, outerRadius, innerRadius, color, filled?)',
     'pixel_ring(cx, cy, radius, thickness, color)', 'pixel_arc(cx, cy, radius, startAngle, endAngle, color)',
-    'pixel_bezier(x1, y1, cx, cy, x2, y2, color)', 'pixel_text(x, y, text, color, scale?, font?)',
+    'pixel_bezier(x1, y1, cx, cy, x2, y2, color)', 'pixel_text(x, y, text, color, scale?, font?, options?)',
     'line(x1, y1, x2, y2, color, options?)', 'text(x, y, text, size, color, options?)',
     'ellipse(cx, cy, rx, ry, fill, options?)', 'polygon(points, fill, options?)',
     'path(d, fill, options?)', 'gradient(type, id, stops, options?)',
     'style(cssText)', 'raw(svgCode)',
-    'render(w, h)', 'save_svg(path, w, h)', 'save_png(path, w, h, background?)',
+    'render(w, h)', 'save_svg(path, w, h)', 'save_png(path, w, h, background?, export_layers?)',
     'parse_color(color)',
     'supersample_rgba(x, y, sample)',
 ];
@@ -3183,10 +3185,34 @@ function activate(context) {
             description: 'Draws a raster quadratic Bezier curve through one control point.',
             example: 'allow "std/draw" in as Draw\nDraw.pixel_bezier(2, 28, 16, 2, 30, 28, "#4cc9f0")'
         },
-        'pixel_text': {
-            signature: 'pixel_text(x, y, text, color, scale = 1, font = "classic")',
+        'antialiasing': {
+            signature: 'antialiasing(enabled = true)',
             source: 'Drawing Standard Library (std/draw)',
-            description: 'Rasterizes text into the pixel buffer using the classic 5x7 bitmap face or the smooth antialiased faces: bubble, impact, sans, light, serif, mono, script, comic, marker, wide, italic, and outline.',
+            description: 'Enables subpixel edge coverage for subsequent raster shapes. Initially disabled.',
+            example: 'allow "std/draw" in as Draw\nDraw.antialiasing()\nDraw.pixel_circle(20.5, 20.5, 10, "red")'
+        },
+        'pixel_gradient': {
+            signature: 'pixel_gradient(type, id, stops, options = {})',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Defines a reusable linear or radial raster gradient. Use url(#id) as a primitive color. Coordinates are normalized per shape.',
+            example: 'allow "std/draw" in as Draw\nDraw.pixel_gradient("linear", "sky", [{offset: "0%", color: "blue"}, {offset: "100%", color: "white"}])\nDraw.pixel_rect(0, 0, 40, 40, "url(#sky)")'
+        },
+        'layer': {
+            signature: 'layer(name = "default", options = {})',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Creates or selects a named raster layer. Options include z_index, opacity, and visible.',
+            example: 'allow "std/draw" in as Draw\nDraw.layer("foreground", {z_index: 1, opacity: 0.5})'
+        },
+        'bump_map': {
+            signature: 'bump_map(x, y, heights, options = {})',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Shades painted pixels on the active raster layer using a rectangular height map and configurable strength, angle, elevation, and ambient lighting.',
+            example: 'allow "std/draw" in as Draw\nDraw.pixel_rect(0, 0, 2, 2, "gray")\nDraw.bump_map(0, 0, [[0, 1], [1, 0]])'
+        },
+        'pixel_text': {
+            signature: 'pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})',
+            source: 'Drawing Standard Library (std/draw)',
+            description: 'Rasterizes bitmap or smooth text. Optional font-family, font-weight, font-style, letter-spacing, line-height, text-anchor, stroke, stroke-width, and opacity customize appearance.',
             example: 'allow "std/draw" in as Draw\nDraw.pixel_text(20, 20, "Bubble Text", "#79e6ff", 12, "bubble")'
         },
         'pixel_grid': {
@@ -3214,9 +3240,9 @@ function activate(context) {
             example: 'allow "std/draw" in as Draw\nDraw.save_svg("art.svg", 500, 500)'
         },
         'save_png': {
-            signature: 'save_png(path, width, height, background = "transparent")',
+            signature: 'save_png(path, width, height, background = "transparent", export_layers = false)',
             source: 'Drawing Standard Library (std/draw)',
-            description: 'Encodes the raster pixel buffer and saves it as a PNG file.',
+            description: 'Saves the composite raster PNG. Set export_layers to true to also save labeled full-size transparent PNGs for each individual layer.',
             example: 'allow "std/draw" in as Draw\nDraw.save_png("pixels.png", 64, 64)'
         },
         'ellipse': {

@@ -67,6 +67,7 @@ import type { Chunk } from './chunk';
 import { documentationSummary, normalizeDocumentation } from './documentation';
 import { desugarMakeStatement } from './make';
 import { drawingRepairModel, drawingRequest, drawingSource, validateDrawing } from './drawing';
+import { RasterAntialias, RasterGradients, RasterLayers, bumpMap, rasterOptions, rasterNumber, subpixelOffsets, fullSubpixelMask, withOpacity, type PixelBuffer, type PixelColor, type Point, type SubpixelMask } from './raster-draw';
 
 function getSharp(): typeof import('sharp') {
   // Core Text can fail to load fallback fonts in headless macOS processes.
@@ -106,8 +107,8 @@ interface PixelPathSubpath {
 const pathToken = /[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g;
 const commandToken = /^[AaCcHhLlMmQqSsTtVvZz]$/;
 
-function curveSteps(length: number): number {
-  return Math.min(512, Math.max(8, Math.ceil(length / 4)));
+function curveSteps(length: number, segmentLength: number): number {
+  return Math.min(Math.ceil(2048 / segmentLength), Math.max(8, Math.ceil(length / segmentLength)));
 }
 
 function distance(x1: number, y1: number, x2: number, y2: number): number {
@@ -117,7 +118,7 @@ function distance(x1: number, y1: number, x2: number, y2: number): number {
 function arcPoints(
   x1: number, y1: number, x2: number, y2: number,
   radiusX: number, radiusY: number, rotation: number,
-  largeArc: boolean, sweep: boolean
+  largeArc: boolean, sweep: boolean, segmentLength: number
 ): Array<[number, number]> {
   let rx = Math.abs(radiusX);
   let ry = Math.abs(radiusY);
@@ -156,7 +157,7 @@ function arcPoints(
   if (!sweep && sweepAngle > 0) sweepAngle -= 2 * Math.PI;
   if (sweep && sweepAngle < 0) sweepAngle += 2 * Math.PI;
 
-  const steps = curveSteps(Math.abs(sweepAngle) * Math.max(rx, ry));
+  const steps = curveSteps(Math.abs(sweepAngle) * Math.max(rx, ry), segmentLength);
   const points: Array<[number, number]> = [];
   for (let step = 1; step <= steps; step++) {
     const angle = startAngle + sweepAngle * step / steps;
@@ -168,7 +169,7 @@ function arcPoints(
   return points;
 }
 
-function parsePixelPath(data: string): PixelPathSubpath[] {
+function parsePixelPath(data: string, segmentLength = 4): PixelPathSubpath[] {
   const tokens = data.match(pathToken) ?? [];
   const leftover = data.replace(pathToken, '').replace(/[\s,]/g, '');
   if (leftover) throw new Error(`pixel_path contains an unsupported path token: ${leftover}`);
@@ -261,7 +262,7 @@ function parsePixelPath(data: string): PixelPathSubpath[] {
       }
       const endX = readNumber() + (relative ? originX : 0);
       const endY = readNumber() + (relative ? originY : 0);
-      const steps = curveSteps(distance(originX, originY, controlX, controlY) + distance(controlX, controlY, endX, endY));
+      const steps = curveSteps(distance(originX, originY, controlX, controlY) + distance(controlX, controlY, endX, endY), segmentLength);
       for (let step = 1; step <= steps; step++) {
         const t = step / steps;
         const oneMinusT = 1 - t;
@@ -284,7 +285,7 @@ function parsePixelPath(data: string): PixelPathSubpath[] {
       const endX = readNumber() + (relative ? originX : 0);
       const endY = readNumber() + (relative ? originY : 0);
       const steps = curveSteps(distance(originX, originY, control1X, control1Y)
-        + distance(control1X, control1Y, control2X, control2Y) + distance(control2X, control2Y, endX, endY));
+        + distance(control1X, control1Y, control2X, control2Y) + distance(control2X, control2Y, endX, endY), segmentLength);
       for (let step = 1; step <= steps; step++) {
         const t = step / steps;
         const oneMinusT = 1 - t;
@@ -302,7 +303,7 @@ function parsePixelPath(data: string): PixelPathSubpath[] {
       const sweep = readNumber() !== 0;
       const endX = readNumber() + (relative ? originX : 0);
       const endY = readNumber() + (relative ? originY : 0);
-      for (const point of arcPoints(originX, originY, endX, endY, radiusX, radiusY, rotation, largeArc, sweep)) {
+      for (const point of arcPoints(originX, originY, endX, endY, radiusX, radiusY, rotation, largeArc, sweep, segmentLength)) {
         append(point[0], point[1]);
       }
     }
@@ -3839,9 +3840,10 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       const { finite, clamp, lerp, clamp255, colorComponents, noise, fractal } = createNumericHelpers();
       let elements: string[] = [];
       let defs: string[] = [];
-      let pixels = new Map<string, [number, number, number, number]>();
-
-      type PixelColor = [number, number, number, number];
+      const layers = new RasterLayers();
+      const antialiasRenderer = new RasterAntialias();
+      let pixels = layers.clear();
+      let antialias = false;
 
       const compositePixel = (source: PixelColor, destination: PixelColor): PixelColor => {
         if (source[3] === 255 || destination[3] === 0) return source;
@@ -3898,6 +3900,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         const [r, g, b, a] = parsePixelColor(color);
         return [r, g, b, a / 255];
       };
+      const gradients = new RasterGradients(parsePixelColor);
 
       const colorByte = (value: number): number => Math.round(clamp(finite(value, 'color'), 0, 255));
       const rgb = (r: number, g: number, b: number): string => `rgb(${colorByte(r)}, ${colorByte(g)}, ${colorByte(b)})`;
@@ -4049,7 +4052,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         return chunk;
       };
 
-      const renderPng = (widthValue: RuntimeValue, heightValue: RuntimeValue, backgroundValue: RuntimeValue): Buffer => {
+      const renderPng = (widthValue: RuntimeValue, heightValue: RuntimeValue, backgroundValue: RuntimeValue, source: PixelBuffer, opacity = 1): Buffer => {
         const width = Math.floor(Number(widthValue));
         const height = Math.floor(Number(heightValue));
         if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
@@ -4062,8 +4065,8 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           const rowStart = y * (width * 4 + 1);
           scanlines[rowStart] = 0;
           for (let x = 0; x < width; x++) {
-            const painted = pixels.get(`${x},${y}`);
-            const rgba = painted ? compositePixel(painted, background) : background;
+            const painted = source.get(`${x},${y}`);
+            const rgba = painted ? compositePixel(opacity === 1 ? painted : withOpacity(painted, opacity), background) : background;
             const offset = rowStart + 1 + x * 4;
             scanlines[offset] = rgba[0];
             scanlines[offset + 1] = rgba[1];
@@ -4102,9 +4105,32 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         builtin: (): RuntimeValue => {
           elements = [];
           defs = [];
-          pixels = new Map();
+          pixels = layers.clear();
+          gradients.clear();
+          antialias = false;
           return null;
         }
+      });
+      const rasterFunction = (name: string, params: RuntimeFunction['params'], builtin: (...args: RuntimeValue[]) => RuntimeValue) => {
+        exports.set(name, { type: 'function', name, params, body: {} as any, closure: {} as any, isBuiltin: true, builtin });
+      };
+      rasterFunction('antialiasing', [{ name: 'enabled', defaultValue: true as any }], enabled => {
+        enabled = enabled ?? true;
+        if (typeof enabled !== 'boolean') throw new Error('antialiasing expects a boolean');
+        antialias = enabled;
+        return null;
+      });
+      rasterFunction('pixel_gradient', [{ name: 'type' }, { name: 'id' }, { name: 'stops' }, { name: 'options', defaultValue: {} as any }], (type, id, stops, options) => {
+        gradients.define(type, id, stops, options);
+        return null;
+      });
+      rasterFunction('layer', [{ name: 'name', defaultValue: 'default' as any }, { name: 'options', defaultValue: {} as any }], (name, options) => {
+        pixels = layers.select(name ?? 'default', options);
+        return null;
+      });
+      rasterFunction('bump_map', [{ name: 'x' }, { name: 'y' }, { name: 'heights' }, { name: 'options', defaultValue: {} as any }], (x, y, heights, options) => {
+        bumpMap(pixels, x, y, heights, options);
+        return null;
       });
       exports.set('circle', {
         type: 'function',
@@ -4138,7 +4164,137 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         }
       };
 
+      const paintBuffer = (target: PixelBuffer, source: PixelBuffer, blend: boolean) => {
+        for (const [key, color] of source) {
+          if (!blend) { target.set(key, color); continue; }
+          if (!color[3]) continue;
+          const previous = target.get(key);
+          target.set(key, previous ? compositePixel(color, previous) : color);
+        }
+      };
+
+      // Capture a single primitive's mask so its gradient spans the whole shape,
+      // and overlapping edges of that primitive are composited only once.
+      let edgeCoverageMask: Map<string, SubpixelMask> | undefined;
+      const paintShape = (color: RuntimeValue, draw: (paint: RuntimeValue) => void) => {
+        const gradient = gradients.resolve(color);
+        if (!gradient && !antialias) { draw(color); return; }
+        const target = pixels;
+        const mask: PixelBuffer = new Map();
+        const coverage = antialias ? new Map<string, SubpixelMask>() : undefined;
+        edgeCoverageMask = coverage;
+        pixels = mask;
+        try { draw(gradient ? 'white' : color); }
+        finally { pixels = target; edgeCoverageMask = undefined; }
+        const rendered = gradient ? gradients.apply(mask, gradient) : mask;
+        if (coverage) antialiasRenderer.paint(target, rendered, coverage, compositePixel);
+        else paintBuffer(target, rendered, false);
+      };
+
+      const paintSampledPixel = (key: string, rgba: PixelColor, samples: SubpixelMask) => {
+        if (!samples[0] && !samples[1]) return;
+        pixels.set(key, rgba);
+        if (!fullSubpixelMask(samples)) edgeCoverageMask!.set(key, samples);
+      };
+
+      const sampleShape = (left: number, top: number, right: number, bottom: number, color: RuntimeValue, contains: (x: number, y: number) => boolean) => {
+        if (![left, top, right, bottom].every(Number.isFinite)) throw new Error('antialiased shape expects finite coordinates');
+        const rgba = parsePixelColor(color);
+        for (let y = Math.floor(top - 0.5); y <= Math.ceil(bottom + 0.5); y++) {
+          for (let x = Math.floor(left - 0.5); x <= Math.ceil(right + 0.5); x++) {
+            const samples: SubpixelMask = [0, 0];
+            for (let sy = 0; sy < 8; sy++) {
+              let row = 0;
+              for (let sx = 0; sx < 8; sx++) {
+                if (contains(x + subpixelOffsets[sx], y + subpixelOffsets[sy])) row |= 1 << sx;
+              }
+              samples[sy >>> 2] |= row << ((sy & 3) * 8);
+            }
+            paintSampledPixel(`${x},${y}`, rgba, samples);
+          }
+        }
+      };
+
+      const sampleContours = (contours: PixelPathSubpath[], color: RuntimeValue, filled: boolean) => {
+        const points = contours.flatMap(contour => contour.points);
+        if (!points.length) return;
+        if (!points.every(point => point.every(Number.isFinite))) throw new Error('antialiased shape expects finite coordinates');
+        const rgba = parsePixelColor(color);
+        const samples = new Map<string, SubpixelMask>();
+        const markRow = (x: number, y: number, sy: number, row: number) => {
+          if (!row) return;
+          const key = `${x},${y}`;
+          let mask = samples.get(key);
+          if (!mask) { mask = [0, 0]; samples.set(key, mask); }
+          mask[sy >>> 2] |= row << ((sy & 3) * 8);
+        };
+        const fillContours = filled ? contours.filter(contour => contour.points.length >= 3) : [];
+        if (fillContours.length) {
+          let top = Infinity, bottom = -Infinity;
+          for (const [_, y] of points) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+          for (let y = Math.floor(top - 0.5); y <= Math.ceil(bottom + 0.5); y++) {
+            for (let sy = 0; sy < 8; sy++) {
+              const py = y + subpixelOffsets[sy];
+              const intersections: number[] = [];
+              for (const { points: pts } of fillContours) {
+                for (let i = 0; i < pts.length; i++) {
+                  const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length];
+                  if ((ay > py) !== (by > py)) intersections.push(ax + (py - ay) * (bx - ax) / (by - ay));
+                }
+              }
+              intersections.sort((a, b) => a - b);
+              for (let i = 0; i + 1 < intersections.length; i += 2) {
+                // Each span is measured in the same global subpixel grid as
+                // the other shapes. Mark its horizontal samples in one step.
+                const start = Math.ceil((intersections[i] + 0.5) * 8 - 0.5);
+                const end = Math.ceil((intersections[i + 1] + 0.5) * 8 - 0.5);
+                for (let x = Math.floor(start / 8); x * 8 < end; x++) {
+                  const first = Math.max(0, start - x * 8);
+                  const last = Math.min(8, end - x * 8);
+                  if (last > first) markRow(x, y, sy, ((1 << (last - first)) - 1) << first);
+                }
+              }
+            }
+          }
+        }
+        for (const contour of contours) {
+          const pts = contour.points;
+          if (filled && pts.length >= 3) continue;
+          const count = contour.closed ? pts.length : pts.length - 1;
+          for (let i = 0; i < count; i++) {
+            const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length];
+            const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+            for (let y = Math.floor(Math.min(ay, by) - 1); y <= Math.ceil(Math.max(ay, by) + 1); y++) {
+              for (let x = Math.floor(Math.min(ax, bx) - 1); x <= Math.ceil(Math.max(ax, bx) + 1); x++) {
+                const px0 = x - ax, py0 = y - ay;
+                const centerT = length ? clamp((px0 * dx + py0 * dy) / length) : 0;
+                if ((px0 - centerT * dx) ** 2 + (py0 - centerT * dy) ** 2 > 1.5) continue;
+                for (let sy = 0; sy < 8; sy++) {
+                  let row = 0;
+                  for (let sx = 0; sx < 8; sx++) {
+                    const px = px0 + subpixelOffsets[sx], py = py0 + subpixelOffsets[sy];
+                    const t = length ? clamp((px * dx + py * dy) / length) : 0;
+                    if ((px - t * dx) ** 2 + (py - t * dy) ** 2 <= 0.25) row |= 1 << sx;
+                  }
+                  markRow(x, y, sy, row);
+                }
+              }
+            }
+          }
+        }
+        for (const [key, mask] of samples) paintSampledPixel(key, rgba, mask);
+      };
+
       const drawPixelRect = (x: any, y: any, w: any, h: any, colorVal: RuntimeValue, filled: boolean = true) => {
+        if (antialias) {
+          const left = Number(x) - 0.5, top = Number(y) - 0.5;
+          const right = left + Number(w), bottom = top + Number(h);
+          if (right <= left || bottom <= top) return;
+          sampleShape(left, top, right, bottom, colorVal, (px, py) =>
+            px >= left && px < right && py >= top && py < bottom &&
+            (filled || px < left + 1 || px >= right - 1 || py < top + 1 || py >= bottom - 1));
+          return;
+        }
         const startX = Math.floor(Number(x));
         const startY = Math.floor(Number(y));
         const width = Math.floor(Number(w));
@@ -4154,6 +4310,15 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       };
 
       const drawPixelCircle = (cx: any, cy: any, r: any, colorVal: RuntimeValue, filled: boolean = true) => {
+        if (antialias) {
+          const x = Number(cx), y = Number(cy), radius = Number(r);
+          if (radius < 0) return;
+          sampleShape(x - radius, y - radius, x + radius, y + radius, colorVal, (px, py) => {
+            const distance = Math.hypot(px - x, py - y);
+            return distance <= radius && (filled || distance >= Math.max(0, radius - 1));
+          });
+          return;
+        }
         const centerXV = Math.floor(Number(cx));
         const centerYV = Math.floor(Number(cy));
         const radius = Math.floor(Number(r));
@@ -4179,6 +4344,10 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       };
 
       const drawPixelLine = (x1: any, y1: any, x2: any, y2: any, colorVal: RuntimeValue) => {
+        if (antialias) {
+          sampleContours([{ points: [[Number(x1), Number(y1)], [Number(x2), Number(y2)]], closed: false }], colorVal, false);
+          return;
+        }
         let x0 = Math.floor(Number(x1));
         let y0 = Math.floor(Number(y1));
         const xEnd = Math.floor(Number(x2));
@@ -4206,6 +4375,15 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       };
 
       const drawPixelEllipse = (cx: any, cy: any, rx: any, ry: any, colorVal: RuntimeValue, filled: boolean = true) => {
+        if (antialias) {
+          const x = Number(cx), y = Number(cy), a = Number(rx), b = Number(ry);
+          if (a <= 0 || b <= 0) return;
+          sampleShape(x - a, y - b, x + a, y + b, colorVal, (px, py) => {
+            const distance = ((px - x) / a) ** 2 + ((py - y) / b) ** 2;
+            return distance <= 1 && (filled || distance >= 0.75);
+          });
+          return;
+        }
         const centerXV = Math.floor(Number(cx));
         const centerYV = Math.floor(Number(cy));
         const radX = Math.floor(Number(rx));
@@ -4242,6 +4420,10 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           });
         }
         if (pts.length < 2) return;
+        if (antialias) {
+          sampleContours([{ points: pts, closed: true }], colorVal, filled && pts.length >= 3);
+          return;
+        }
         for (let i = 0; i < pts.length; i++) {
           const p1 = pts[i];
           const p2 = pts[(i + 1) % pts.length];
@@ -4273,7 +4455,8 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
 
       const drawPixelPath = (dataVal: RuntimeValue, colorVal: RuntimeValue, filled: boolean = true) => {
         if (typeof dataVal !== 'string') throw new Error('pixel_path expects a path string');
-        const subpaths = parsePixelPath(dataVal);
+        const subpaths = parsePixelPath(dataVal, antialias ? 1 : 4);
+        if (antialias) { sampleContours(subpaths, colorVal, filled); return; }
 
         if (filled) {
           const contours = subpaths.filter(subpath => subpath.points.length >= 3);
@@ -4336,6 +4519,16 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       };
 
       const drawPixelRing = (cx: any, cy: any, radiusVal: any, thicknessVal: any, colorVal: RuntimeValue) => {
+        if (antialias) {
+          const x = Number(cx), y = Number(cy), radius = Number(radiusVal);
+          const inner = Math.max(0, radius - Math.max(1, Number(thicknessVal)));
+          if (radius < 0) return;
+          sampleShape(x - radius, y - radius, x + radius, y + radius, colorVal, (px, py) => {
+            const distance = Math.hypot(px - x, py - y);
+            return distance <= radius && distance >= inner;
+          });
+          return;
+        }
         const centerXV = Math.floor(Number(cx));
         const centerYV = Math.floor(Number(cy));
         const radius = Math.floor(Number(radiusVal));
@@ -4365,9 +4558,20 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         const radius = Number(radiusVal);
         let startAngle = (Number(startDegVal) * Math.PI) / 180;
         let endAngle = (Number(endDegVal) * Math.PI) / 180;
+        if (![centerXV, centerYV, radius, startAngle, endAngle].every(Number.isFinite)) throw new Error('pixel_arc expects finite coordinates, radius and angles');
+        if (radius < 0) return;
         if (endAngle < startAngle) endAngle += 2 * Math.PI;
         const circumference = 2 * Math.PI * radius;
         const steps = Math.max(12, Math.ceil(circumference));
+        if (antialias) {
+          const points: Point[] = [];
+          for (let i = 0; i <= steps; i++) {
+            const angle = startAngle + (i / steps) * (endAngle - startAngle);
+            points.push([centerXV + Math.cos(angle) * radius, centerYV + Math.sin(angle) * radius]);
+          }
+          sampleContours([{ points, closed: false }], colorVal, false);
+          return;
+        }
         for (let i = 0; i <= steps; i++) {
           const angle = startAngle + (i / steps) * (endAngle - startAngle);
           const px = Math.round(centerXV + Math.cos(angle) * radius);
@@ -4380,7 +4584,13 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         const startX = Number(x1), startY = Number(y1);
         const ctrlX = Number(cx), ctrlY = Number(cy);
         const endX = Number(x2), endY = Number(y2);
+        if (![startX, startY, ctrlX, ctrlY, endX, endY].every(Number.isFinite)) throw new Error('pixel_bezier expects finite coordinates');
         const steps = Math.max(20, Math.ceil(Math.hypot(endX - startX, endY - startY) * 2));
+        if (antialias) {
+          const points: Point[] = parsePixelPath(`M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`, 1)[0].points;
+          sampleContours([{ points, closed: false }], colorVal, false);
+          return;
+        }
         let lastX = startX, lastY = startY;
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
@@ -4391,13 +4601,6 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           lastX = currX;
           lastY = currY;
         }
-      };
-
-      const blendPixel = (px: number, py: number, source: PixelColor) => {
-        if (source[3] === 0) return;
-        const key = `${px},${py}`;
-        const destination = pixels.get(key);
-        pixels.set(key, destination ? compositePixel(source, destination) : source);
       };
 
       const escapeSvgText = (value: string): string => value
@@ -4440,57 +4643,73 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         colorVal: RuntimeValue,
         scale: number,
         face: string,
+        options: Record<string, RuntimeValue>,
       ) => {
+        const target = pixels;
+        const gradient = gradients.resolve(colorVal);
         if (text.length === 0 || text.trim().length === 0) return;
         const spec = styledFaces[face];
-        const [red, green, blue, alpha] = parsePixelColor(colorVal);
+        const [red, green, blue, alpha] = gradients.colorAt(colorVal, 0.5, 0.5);
         const fontSize = Math.max(8, scale * 7);
-        const padding = Math.max(6, Math.ceil(fontSize * 0.18));
+        const number = (name: string, fallback: number) => rasterNumber(options[name] ?? fallback, `pixel_text ${name}`);
+        const strokeWidth = number('stroke-width', spec.stroke ? Math.max(spec.hollow ? 1 : 2, fontSize * spec.stroke) : options.stroke !== undefined ? 1 : 0);
+        const padding = Math.max(6, Math.ceil(fontSize * 0.18 + (options['stroke-width'] !== undefined ? strokeWidth : 0)));
         const lines = text.replace(/\r\n?/g, '\n').split('\n');
-        const lineHeight = fontSize * 1.4;
-        const estimatedWidth = Math.max(1, Math.ceil(Math.max(...lines.map(line => line.length)) * fontSize * 1.5 + padding * 2));
-        const estimatedHeight = Math.max(1, Math.ceil(lines.length * lineHeight + padding * 2));
+        const lineHeight = number('line-height', fontSize * 1.4);
+        const letterSpacing = number('letter-spacing', fontSize * spec.letterSpacing);
+        const opacity = number('opacity', 1);
+        const anchor = options['text-anchor'] ?? 'start';
+        if (!['start', 'middle', 'end'].includes(String(anchor)) || strokeWidth < 0 || lineHeight <= 0 || opacity < 0 || opacity > 1) {
+          throw new Error('pixel_text expects valid text-anchor, nonnegative stroke-width, positive line-height and opacity 0–1');
+        }
+        const textWidth = Math.ceil(Math.max(...lines.map(line => line.length)) * (fontSize * 1.5 + Math.max(0, letterSpacing)));
+        const estimatedWidth = Math.max(1, textWidth * (anchor === 'middle' ? 2 : 1) + padding * 2);
+        const estimatedHeight = Math.max(1, Math.ceil(Math.max(lines.length * lineHeight, (lines.length - 1) * lineHeight + fontSize * 1.4) + padding * 2));
+        const originX = padding + (anchor === 'start' ? 0 : textWidth);
         const fill = `rgba(${red},${green},${blue},${(alpha / 255).toFixed(4)})`;
         // Bubble keeps its darker outline; hollow faces stroke with the text color itself.
-        const outline = spec.hollow
+        const defaultOutline = spec.hollow
           ? fill
           : `rgb(${Math.round(red * 0.32)},${Math.round(green * 0.32)},${Math.round(blue * 0.32)})`;
-        const strokeWidth = spec.stroke ? Math.max(spec.hollow ? 1 : 2, fontSize * spec.stroke) : 0;
-        const letterSpacing = fontSize * spec.letterSpacing;
-        const attributes: string[] = [];
-        if (strokeWidth > 0) {
-          attributes.push(`stroke="${outline}" stroke-width="${strokeWidth}" stroke-linejoin="round" paint-order="stroke fill"`);
-        }
-        if (spec.stretch) attributes.push(`font-stretch="${spec.stretch}"`);
-        if (spec.style) attributes.push(`font-style="${spec.style}"`);
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${estimatedWidth}" height="${estimatedHeight}">`
-          + `<text x="${padding}" y="${padding + fontSize}" fill="${spec.hollow ? 'none' : fill}" font-family="${spec.family}" `
-          + `font-size="${fontSize}" font-weight="${spec.weight}" letter-spacing="${letterSpacing}" xml:space="preserve" style="white-space:pre" ${attributes.join(' ')}>`
-          + lines.map((line, index) => `<tspan x="${padding}" y="${padding + fontSize + index * lineHeight}">${escapeSvgText(line)}</tspan>`).join('')
-          + '</text></svg>';
-        const { data, info } = await getSharp()(Buffer.from(svg))
-          .ensureAlpha()
-          .raw()
-          .toBuffer({ resolveWithObject: true });
-
-        for (let row = 0; row < info.height; row++) {
-          for (let column = 0; column < info.width; column++) {
-            const offset = (row * info.width + column) * info.channels;
-            const pixel: [number, number, number, number] = [
-              data[offset],
-              data[offset + 1],
-              data[offset + 2],
-              data[offset + 3],
-            ];
-            // Preserve the font origin instead of moving each token's ink to
-            // (x, y). This retains indentation and a common baseline, including
-            // punctuation, descenders and the font's own side bearings.
-            if (pixel[3]) blendPixel(x + column - padding, y + row - padding, pixel);
+        const cssColor = (color: PixelColor) => `rgba(${color[0]},${color[1]},${color[2]},${color[3] / 255})`;
+        const outline = options.stroke === undefined ? defaultOutline : options.stroke === 'none' ? 'none' : cssColor(parsePixelColor(options.stroke));
+        const family = escapeSvgText(String(options['font-family'] ?? spec.family));
+        const weight = escapeSvgText(String(options['font-weight'] ?? spec.weight));
+        const style = escapeSvgText(String(options['font-style'] ?? spec.style ?? 'normal'));
+        const renderText = async (ink: string, stroke: string): Promise<PixelBuffer> => {
+          const attributes = strokeWidth > 0 ? `stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round" paint-order="stroke fill"` : '';
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${estimatedWidth}" height="${estimatedHeight}">`
+            + `<text x="${originX}" y="${padding + fontSize}" fill="${ink}" font-family="${family}" `
+            + `font-size="${fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}" letter-spacing="${letterSpacing}" xml:space="preserve" style="white-space:pre" ${spec.stretch ? `font-stretch="${spec.stretch}"` : ''} ${attributes}>`
+            + lines.map((line, index) => `<tspan x="${originX}" y="${padding + fontSize + index * lineHeight}">${escapeSvgText(line)}</tspan>`).join('')
+            + '</text></svg>';
+          const { data, info } = await getSharp()(Buffer.from(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+          const result: PixelBuffer = new Map();
+          for (let row = 0; row < info.height; row++) {
+            for (let column = 0; column < info.width; column++) {
+              const offset = (row * info.width + column) * info.channels;
+              if (data[offset + 3]) result.set(`${x + column - originX},${y + row - padding}`,
+                [data[offset], data[offset + 1], data[offset + 2], data[offset + 3]]);
+            }
           }
+          return result;
+        };
+        let rendered: PixelBuffer;
+        if (gradient) {
+          if (spec.hollow && options.stroke === undefined) {
+            rendered = gradients.apply(await renderText('none', 'white'), gradient);
+          } else {
+            rendered = strokeWidth > 0 ? await renderText('none', outline) : new Map();
+            if (!spec.hollow) paintBuffer(rendered, gradients.apply(await renderText('white', 'none'), gradient), true);
+          }
+        } else {
+          rendered = await renderText(spec.hollow ? 'none' : fill, outline);
         }
+        if (opacity !== 1) for (const [key, color] of rendered) rendered.set(key, withOpacity(color, opacity));
+        paintBuffer(target, rendered, true);
       };
 
-      const drawPixelText = async (x: any, y: any, textStr: any, colorVal: RuntimeValue, scaleVal: any = 1, faceVal: any = 'classic') => {
+      const drawPixelText = async (x: any, y: any, textStr: any, colorVal: RuntimeValue, scaleVal: any = 1, faceVal: any = 'classic', optionsVal: RuntimeValue = {}) => {
         const startX = Math.floor(Number(x));
         const startY = Math.floor(Number(y));
         const requestedScale = Number(scaleVal ?? 1);
@@ -4499,10 +4718,13 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         }
         const smoothScale = Math.max(1, requestedScale);
         const str = String(textStr);
-        const face = String(faceVal ?? 'classic').trim().toLowerCase();
+        let face = String(faceVal ?? 'classic').trim().toLowerCase();
+        const options = rasterOptions(optionsVal, 'pixel_text');
+        const isClassic = ['classic', '5x7', 'bitmap'].includes(face);
+        if (isClassic && ['font-family', 'font-weight', 'font-style'].some(key => options[key] !== undefined)) face = 'sans';
 
         if (Object.prototype.hasOwnProperty.call(styledFaces, face)) {
-          await drawStyledPixelText(startX, startY, str, colorVal, smoothScale, face);
+          await drawStyledPixelText(startX, startY, str, colorVal, smoothScale, face, options);
           return;
         }
         if (face !== 'classic' && face !== '5x7' && face !== 'bitmap') {
@@ -4561,23 +4783,58 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           '«': [0,0x05,0x0A,0x14,0x0A,0x05,0]
         };
 
-        let charOffset = 0;
-        for (const ch of str) {
-          const glyph = font5x7[ch] || font5x7[ch.toUpperCase()] || font5x7['?'];
-          for (let row = 0; row < 7; row++) {
-            const bits = glyph[row];
-            for (let col = 0; col < 5; col++) {
-              if ((bits & (1 << (4 - col))) !== 0) {
-                for (let sy = 0; sy < scale; sy++) {
-                  for (let sx = 0; sx < scale; sx++) {
-                    drawPixel(startX + (charOffset + col) * scale + sx, startY + row * scale + sy, colorVal);
+        const gradient = gradients.resolve(colorVal);
+        const custom = Object.keys(options).length > 0;
+        const target = pixels;
+        const mask: PixelBuffer = new Map();
+        const number = (key: string, fallback: number) => rasterNumber(options[key] ?? fallback, `pixel_text ${key}`);
+        const spacing = number('letter-spacing', scale), lineHeight = number('line-height', 9 * scale);
+        const opacity = number('opacity', 1), strokeWidth = number('stroke-width', options.stroke === undefined ? 0 : 1);
+        const anchor = options['text-anchor'] ?? 'start';
+        if (!['start', 'middle', 'end'].includes(String(anchor)) || lineHeight <= 0 || strokeWidth < 0 || opacity < 0 || opacity > 1) {
+          throw new Error('pixel_text expects valid text-anchor, nonnegative stroke-width, positive line-height and opacity 0–1');
+        }
+        const color = gradient ? [255, 255, 255, 255] as PixelColor : parsePixelColor(colorVal);
+        const lines = custom ? str.replace(/\r\n?/g, '\n').split('\n') : [str];
+        for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+          const line = [...lines[lineIndex]];
+          const width = Math.max(0, line.length * (5 * scale + spacing) - spacing);
+          let charOffset = anchor === 'middle' ? -width / 2 : anchor === 'end' ? -width : 0;
+          for (const ch of line) {
+            const glyph = font5x7[ch] || font5x7[ch.toUpperCase()] || font5x7['?'];
+            for (let row = 0; row < 7; row++) {
+              const bits = glyph[row];
+              for (let col = 0; col < 5; col++) {
+                if ((bits & (1 << (4 - col))) !== 0) {
+                  for (let sy = 0; sy < scale; sy++) {
+                    for (let sx = 0; sx < scale; sx++) {
+                      const px = Math.floor(startX + charOffset + col * scale + sx);
+                      const py = Math.floor(startY + lineIndex * lineHeight + row * scale + sy);
+                      mask.set(`${px},${py}`, color);
+                    }
                   }
                 }
               }
             }
+            charOffset += 5 * scale + spacing;
           }
-          charOffset += 6;
         }
+        const rendered: PixelBuffer = new Map();
+        if (strokeWidth > 0 && options.stroke !== 'none') {
+          const stroke = gradients.colorAt(options.stroke ?? colorVal, 0.5, 0.5);
+          const radius = strokeWidth / 2;
+          for (const key of mask.keys()) {
+            const [px, py] = key.split(',').map(Number);
+            for (let dy = -Math.ceil(radius); dy <= Math.ceil(radius); dy++) {
+              for (let dx = -Math.ceil(radius); dx <= Math.ceil(radius); dx++) {
+                if (Math.hypot(dx, dy) <= Math.max(1, radius)) rendered.set(`${px + dx},${py + dy}`, stroke);
+              }
+            }
+          }
+        }
+        paintBuffer(rendered, gradient ? gradients.apply(mask, gradient) : mask, custom && strokeWidth > 0);
+        if (opacity !== 1) for (const [key, pixel] of rendered) rendered.set(key, withOpacity(pixel, opacity));
+        paintBuffer(target, rendered, custom);
       };
 
       exports.set('pixel', {
@@ -4593,7 +4850,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           if (!Number.isFinite(pixelX) || !Number.isFinite(pixelY)) {
             throw new Error('pixel expects numeric x and y coordinates');
           }
-          pixels.set(`${pixelX},${pixelY}`, parsePixelColor(color));
+          pixels.set(`${pixelX},${pixelY}`, gradients.colorAt(color, 0.5, 0.5));
           return null;
         }
       });
@@ -4605,7 +4862,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (x, y, w, h, color, filled): RuntimeValue => {
-          drawPixelRect(x, y, w, h, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelRect(x, y, w, h, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4617,7 +4874,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (cx, cy, r, color, filled): RuntimeValue => {
-          drawPixelCircle(cx, cy, r, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelCircle(cx, cy, r, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4629,7 +4886,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (x1, y1, x2, y2, color): RuntimeValue => {
-          drawPixelLine(x1, y1, x2, y2, color);
+          paintShape(color, paint => drawPixelLine(x1, y1, x2, y2, paint));
           return null;
         }
       });
@@ -4641,7 +4898,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (cx, cy, rx, ry, color, filled): RuntimeValue => {
-          drawPixelEllipse(cx, cy, rx, ry, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelEllipse(cx, cy, rx, ry, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4653,7 +4910,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (points, color, filled): RuntimeValue => {
-          drawPixelPolygon(points, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelPolygon(points, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4665,7 +4922,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (d, color, filled): RuntimeValue => {
-          drawPixelPath(d, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelPath(d, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4677,7 +4934,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (x1, y1, x2, y2, x3, y3, color, filled): RuntimeValue => {
-          drawPixelTriangle(x1, y1, x2, y2, x3, y3, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelTriangle(x1, y1, x2, y2, x3, y3, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4689,7 +4946,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (cx, cy, spikes, outerRadius, innerRadius, color, filled): RuntimeValue => {
-          drawPixelStar(cx, cy, spikes, outerRadius, innerRadius, color, filled !== false && filled !== 'false');
+          paintShape(color, paint => drawPixelStar(cx, cy, spikes, outerRadius, innerRadius, paint, filled !== false && filled !== 'false'));
           return null;
         }
       });
@@ -4701,7 +4958,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (cx, cy, radius, thickness, color): RuntimeValue => {
-          drawPixelRing(cx, cy, radius, thickness, color);
+          paintShape(color, paint => drawPixelRing(cx, cy, radius, thickness, paint));
           return null;
         }
       });
@@ -4713,7 +4970,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (cx, cy, radius, startAngle, endAngle, color): RuntimeValue => {
-          drawPixelArc(cx, cy, radius, startAngle, endAngle, color);
+          paintShape(color, paint => drawPixelArc(cx, cy, radius, startAngle, endAngle, paint));
           return null;
         }
       });
@@ -4725,19 +4982,19 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         closure: {} as any,
         isBuiltin: true,
         builtin: (x1, y1, cx, cy, x2, y2, color): RuntimeValue => {
-          drawPixelBezier(x1, y1, cx, cy, x2, y2, color);
+          paintShape(color, paint => drawPixelBezier(x1, y1, cx, cy, x2, y2, paint));
           return null;
         }
       });
       exports.set('pixel_text', {
         type: 'function',
         name: 'pixel_text',
-        params: [{ name: 'x' }, { name: 'y' }, { name: 'text' }, { name: 'color' }, { name: 'scale', defaultValue: 1 as any }, { name: 'font', defaultValue: 'classic' as any }],
+        params: [{ name: 'x' }, { name: 'y' }, { name: 'text' }, { name: 'color' }, { name: 'scale', defaultValue: 1 as any }, { name: 'font', defaultValue: 'classic' as any }, { name: 'options', defaultValue: {} as any }],
         body: {} as any,
         closure: {} as any,
         isBuiltin: true,
-        builtin: async (x, y, txt, color, scale, font): Promise<RuntimeValue> => {
-          await drawPixelText(x, y, txt, color, scale, font);
+        builtin: async (x, y, txt, color, scale, font, options): Promise<RuntimeValue> => {
+          await drawPixelText(x, y, txt, color, scale, font, options);
           return null;
         }
       });
@@ -4779,12 +5036,13 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
               if (colorValue === undefined || colorValue === null) {
                 throw new Error(`pixel_grid palette has no color for ${stringify(paletteKey)}`);
               }
-              const rgba = parsePixelColor(colorValue);
+              const gradient = gradients.resolve(colorValue);
+              const rgba = gradient ? undefined : parsePixelColor(colorValue);
               const startX = offsetX + gridX * scale;
               const startY = offsetY + gridY * scale;
               for (let pixelY = 0; pixelY < scale; pixelY++) {
                 for (let pixelX = 0; pixelX < scale; pixelX++) {
-                  pixels.set(`${startX + pixelX},${startY + pixelY}`, rgba);
+                  pixels.set(`${startX + pixelX},${startY + pixelY}`, rgba ?? gradient!(scale === 1 ? 0.5 : pixelX / (scale - 1), scale === 1 ? 0.5 : pixelY / (scale - 1)));
                 }
               }
             }
@@ -4929,14 +5187,27 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
       exports.set('save_png', {
         type: 'function',
         name: 'save_png',
-        params: [{ name: 'path' }, { name: 'width' }, { name: 'height' }, { name: 'background', defaultValue: 'transparent' as any }],
+        params: [{ name: 'path' }, { name: 'width' }, { name: 'height' }, { name: 'background', defaultValue: 'transparent' as any }, { name: 'export_layers', defaultValue: false as any }],
         body: {} as any,
         closure: {} as any,
         isBuiltin: true,
-        builtin: (filePath, w, h, background): RuntimeValue => {
+        builtin: (filePath, w, h, background, exportLayers): RuntimeValue => {
           if (process.env.SESI_GAME_PACKAGED === '1') return true;
+          if (exportLayers != null && typeof exportLayers !== 'boolean') throw new Error('save_png export_layers expects a boolean');
           const absPath = ensureSafePath(stringify(filePath), this);
-          fs.writeFileSync(absPath, renderPng(w, h, background ?? 'transparent'));
+          const individual = exportLayers ? layers.exportLayers() : [];
+          const output = path.parse(absPath);
+          const digits = Math.max(2, String(individual.length).length);
+          const layerFiles = individual.map((layer, index) => {
+            const label = Array.from(layer.name.normalize('NFC').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '')).slice(0, 40).join('') || 'layer';
+            const number = String(index + 1).padStart(digits, '0');
+            const filename = `${output.name}_${number}_${label}.png`;
+            return { layer, filename: ensureSafePath(path.join(output.dir, filename), this) };
+          });
+          fs.writeFileSync(absPath, renderPng(w, h, background ?? 'transparent', layers.flatten(compositePixel)));
+          for (const { layer, filename } of layerFiles) {
+            fs.writeFileSync(filename, renderPng(w, h, 'transparent', layer.pixels, layer.opacity));
+          }
           return true;
         }
       });
