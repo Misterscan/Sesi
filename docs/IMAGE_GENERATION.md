@@ -218,24 +218,22 @@ Use `drawing(brief)` or `drawing(options, brief)` to generate an editable Sesi d
 Use `drawing(modelName) {options} {brief}` to choose a model explicitly. The model name can be a string, a variable, or an alias registered with `set_alias`. The options block is optional. Keep the contents of the options and brief blocks on their respective lines, following `model()` block syntax.
 
 ```sesi
-let source = drawing("gpt-6.2-sol") {width: 1280, height: 720, format: "png", filename: "observatory.png", thinkingLevel: "medium"} {"A moonlit observatory with mountain silhouettes."}
-let script = "observatory.sesi"
+let source = drawing("gpt-6.2-sol") {width: 512, height: 512, format: "png", filename: "docs/smiley-face.png", thinkingLevel: "medium"} {"A detailed smiley face set against an abstract gradient background."}
+let script = "examples/drawing/smiley-face.sesi"
 let usage = model_usage()
-show usage.total_tokens
-show usage.total_cost_usd
+show "Smiley face cost: $" usage.total_cost_usd
 write_file(script, source)
-sesi(script)
 ```
 
 The returned string contains Sesi code. The generated program imports both `std/draw` and `std/math` and ends with one PNG or SVG export, and passes both the path and dimensions to `Draw.save_png` or `Draw.save_svg`. To render the saved program, execute it with Sesi:
 
 ```sesi
-sesi("observatory.sesi")
+sesi(script)
 ```
 
-<img src="observatory.png" alt="A moonlit observatory with mountain silhouettes." style="width:100%;">
+<img src="smiley-face.png" alt="A detailed smiley face set against an abstract gradient background." style="width:512;">
 
-[Read the source code](../examples/drawing/observatory.sesi)
+[Read the source code](../examples/drawing/smiley-face.sesi)
 
 This writes the image to the specified path, relative to the working directory if it is not absolute, subject to the usual filesystem permissions. Parent directories must already exist. The `.sesi` file remains available for editing and rendering again. The Node bytecode VM and tree-walking interpreter support drawing calls.
 
@@ -260,10 +258,10 @@ The initial request uses your selected model. Repairs use `gpt-6-luna` for OpenA
 
 ```sesi
 try {
-  let source = drawing("gpt-6.2-sol") {retries: 2} {"A moonlit observatory."}
-  write_file("observatory.sesi", source)
+  let source = drawing("gpt-6.2-sol") {retries: 2} {"A detailed 8-bit mountain landscape."}
+  write_file("8-bit-landscape.sesi", source)
 } catch (err) {
-  if err.type == "DrawingError" { write_file("observatory-draft.sesi", err.data.source) }
+  if err.type == "DrawingError" { write_file("8-bit-landscape-draft.sesi", err.data.source) }
   show err.message
 }
 ```
@@ -282,20 +280,26 @@ sesi(script)
 
 <img src="references/garden.png" alt="Reference garden image" width="800">
 
-### Drawing:
+### Drawing (Gemini):
 
-<img src="garden.png" alt="Generated garden image" width="800">
+<img src="garden.png" alt="Generated garden image (Gemini)" width="800">
 
 [Read the source code](../examples/drawing/garden.sesi)
 
 > For this particular kind of task, we recommend capable models such as `gemini-4-neon`, `gemini-4-carbon`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra`, and `gpt-6.3-astra`.
+
+### Drawing (GPT):
+
+<img src="garden-gpt.png" alt="Generated garden image (GPT)" width="800">
+
+[Read the source code](../examples/drawing/garden-gpt.sesi)
 
 The images and search results inform the model that writes the source; they are not automatically embedded in or loaded by the generated program. Use a vision-capable model, and check its support for web search. Gemini references are local files; GPT text models also accept image data URLs and HTTP(S) URLs.
 
 To generate vector source, select `format: "svg"` and a matching filename:
 
 ```sesi
-let source = drawing("gpt-6.2-sol") {width: 960, height: 640, format: "svg", filename: "garden.svg"} {"A botanical garden map with labeled paths and planting beds."}
+let source = drawing("claude-sonnet-5-6") {width: 960, height: 640, format: "svg", filename: "garden.svg"} {"A botanical garden map with labeled paths and planting beds."}
 let script = "svg-garden.sesi"
 write_file(script, source)
 sesi(script)

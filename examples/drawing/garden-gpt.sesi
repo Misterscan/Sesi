@@ -1,0 +1,590 @@
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+Draw.clear()
+
+let width = 1200
+let height = 675
+let seed = 173
+let tau = 6.28318530718
+
+// Repeatable variation for the painted marks.
+fn rnd() -> num {
+  seed = seed + 1
+  return Math.hash(seed, 527)
+}
+
+// A pigment mixed between shadow and light.
+fn tint(dark, light, weight) -> str {
+  let q = Math.clamp(weight)
+  let v = Math.mix(dark, light, q)
+  return Draw.rgb(v[0], v[1], v[2])
+}
+
+// Integer coordinates for the raster brushes.
+fn pt(x, y) {
+  return [Math.round(x), Math.round(y)]
+}
+
+fn dot(x, y, size, color) {
+  Draw.pixel_circle(Math.round(x), Math.round(y), Math.max(1, Math.round(size)), color, true)
+}
+
+fn oval(x, y, rx, ry, color) {
+  Draw.pixel_ellipse(Math.round(x), Math.round(y), Math.max(1, Math.round(rx)), Math.max(1, Math.round(ry)), color, true)
+}
+
+fn ink(ax, ay, bx, by, color) {
+  Draw.pixel_line(Math.round(ax), Math.round(ay), Math.round(bx), Math.round(by), color)
+}
+
+fn curve(ax, ay, cx, cy, bx, by, color) {
+  Draw.pixel_bezier(Math.round(ax), Math.round(ay), Math.round(cx), Math.round(cy), Math.round(bx), Math.round(by), color)
+}
+
+// A tapered brush dab, used for individual leaves and petals.
+fn blade(x, y, a, reach, breadth, color) {
+  let ux = Math.cos(a)
+  let uy = Math.sin(a)
+  let sx = 0 - uy * breadth
+  let sy = ux * breadth
+  Draw.pixel_polygon([pt(x, y), pt(x + ux * reach * 0.32 + sx * 0.76, y + uy * reach * 0.32 + sy * 0.76), pt(x + ux * reach * 0.65 + sx * 0.61, y + uy * reach * 0.65 + sy * 0.61), pt(x + ux * reach, y + uy * reach), pt(x + ux * reach * 0.71 - sx * 0.51, y + uy * reach * 0.71 - sy * 0.51), pt(x + ux * reach * 0.35 - sx, y + uy * reach * 0.35 - sy)], color, true)
+}
+
+let forest = [18, 40, 29]
+let moss = [139, 151, 72]
+let deep = [17, 39, 26]
+let leaf = [112, 142, 66]
+let goldleaf = [176, 181, 87]
+
+// Lay a warm veil of light behind the woodland.
+for y = 0 to 304 {
+  let k = y / 304
+  let sky = tint([239, 227, 180], [141, 158, 114], k)
+  Draw.pixel_rect(0, y, width, 1, sky, true)
+}
+for i = 0 to 600 {
+  let x = rnd() * 1200
+  let y = rnd() * 268
+  let sx = Math.gauss((x - 101) / 282)
+  let t = Math.clamp(0.13 + sx * 0.6 + rnd() * 0.28)
+  oval(x, y, 12 + rnd() * 43, 6 + rnd() * 32, tint([75, 107, 86], [243, 229, 174], t))
+}
+
+// Layer foliage in a loose, uneven crown with lit outer leaves.
+fn crown(cx, cy, rx, ry, count, low, high, size) {
+  for i = 0 to count {
+    let a = rnd() * tau
+    let rr = Math.sqrt(rnd())
+    let edge = 0.89 + 0.09 * Math.sin(a * 5 + cx) + 0.08 * Math.cos(a * 9)
+    let x = cx + Math.cos(a) * rx * rr * edge
+    let y = cy + Math.sin(a) * ry * rr * edge
+    let n = Draw.noise(x / 42, y / 30, 31)
+    let t = Math.clamp(n * 0.7 + rnd() * 0.41 - (y - cy) / (ry + 1) * 0.24 - (x - cx) / (rx + 1) * 0.12)
+    let s = size * (0.29 + rnd() * 0.94)
+    if s < 3.4 {
+      oval(x, y, s * 1.4, s * 0.8, tint(low, high, t))
+    } else {
+      blade(x, y, rnd() * tau, s * 2.7, s * 0.76, tint(low, high, t))
+    }
+  }
+}
+
+crown(647, 98, 370, 166, 2900, [36, 66, 55], [127, 151, 105], 8)
+crown(930, 125, 345, 165, 2600, [25, 50, 44], [104, 139, 98], 8)
+crown(175, 141, 280, 133, 1750, [58, 86, 57], [196, 196, 108], 7)
+crown(346, 85, 168, 162, 1300, [45, 69, 47], [154, 166, 91], 7)
+
+Draw.pixel_path("M274 254 C285 193 301 156 294 115 C290 83 273 55 267 10 L279 0 C285 57 305 75 312 114 C331 83 356 65 356 18 L369 0 L372 5 C377 65 347 100 321 128 C321 160 301 227 301 255 Z", "#4f5137")
+Draw.pixel_path("M295 181 C299 143 310 125 305 108 C303 73 279 59 278 19 C284 70 314 81 314 124 C327 96 354 80 366 37 C366 71 346 100 321 129 C318 146 310 173 303 196 Z", "#777349")
+crown(245, -4, 221, 85, 1500, [57, 82, 47], [183, 187, 101], 7)
+crown(408, 23, 179, 104, 1420, [57, 82, 49], [183, 190, 114], 6)
+
+// Fine hanging sprays catch the backlight.
+for i = 0 to 390 {
+  let x = rnd() * 493
+  let y = 17 + rnd() * 80
+  let run = 18 + rnd() * 119
+  let drift = (rnd() - 0.52) * 40
+  let clr = tint([77, 100, 58], [211, 206, 124], 0.2 + rnd() * 0.7 - x / 1550)
+  curve(x, y, x + drift * 0.18, y + run * 0.53, x + drift, y + run, clr)
+  for j = 0 to 9 {
+    let t = j / 9
+    let px = x + drift * t * t
+    let py = y + run * t
+    blade(px, py, 0.6 + rnd() * 1.9, 3 + rnd() * 6, 1.1, clr)
+  }
+}
+
+// Dark hedge and the pocket of sunlit ground seen through the arbor.
+Draw.pixel_path("M0 238 Q79 223 164 223 Q224 210 285 223 L356 234 Q392 256 448 251 Q500 225 571 226 Q637 212 682 222 L746 216 Q816 203 875 211 Q926 199 976 210 Q1089 198 1200 207 L1200 388 L0 380 Z", "#294226")
+for i = 0 to 7900 {
+  let x = rnd() * 1200
+  let top = 222 + 24 * Math.gauss((x - 412) / 99) - x * 0.014 + Math.sin(x / 29) * 3
+  let y = top + rnd() * 113
+  let t = Math.gauss((y - top) / 48) * (0.41 + 0.45 * Draw.noise(x / 36, y / 26, 8)) + rnd() * 0.23
+  let s = 1 + rnd() * 3.2
+  oval(x, y, s, s * 0.62, tint([13, 35, 25], [124, 146, 61], t))
+}
+Draw.pixel_path("M337 323 C395 303 444 299 516 310 C586 325 600 365 702 378 L789 675 L317 675 L291 372 Z", "#68793b")
+for i = 0 to 5100 {
+  let x = 314 + rnd() * 272
+  let y = 314 + rnd() * 97
+  if y > 312 + 0.0019 * Math.sq(x - 445) {
+    let m = Draw.noise(x / 39, y / 17, 90)
+    let c = tint([50, 77, 32], [177, 179, 91], m * 0.76 + rnd() * 0.3)
+    ink(x, y, x + 1 + rnd() * 7, y - rnd() * 2, c)
+  }
+}
+crown(427, 309, 78, 16, 390, [39, 67, 34], [124, 148, 79], 2.4)
+crown(495, 317, 43, 11, 230, [47, 78, 45], [161, 167, 92], 2.2)
+
+// The foreground tree frames the light rather than blocking it.
+Draw.pixel_path("M1039 315 C1048 283 1046 239 1041 214 C1029 180 1006 148 985 122 C959 92 930 80 900 47 L905 43 C941 70 968 80 995 109 C1013 127 1028 147 1043 170 C1049 145 1042 114 1034 93 C1020 51 999 23 991 0 L1004 0 C1024 29 1043 65 1056 102 C1066 127 1068 148 1067 173 C1090 148 1123 143 1157 112 C1186 87 1194 59 1207 45 L1210 59 C1197 92 1184 117 1165 132 C1127 164 1094 171 1070 204 C1060 235 1078 281 1069 317 Z", "#514631")
+Draw.pixel_path("M1041 316 C1053 279 1050 232 1045 209 C1033 174 1001 134 975 108 C1012 133 1038 163 1054 193 C1062 157 1057 118 1050 99 C1066 134 1068 163 1063 191 C1094 162 1133 153 1162 124 C1137 154 1094 175 1064 209 C1053 237 1064 275 1053 316 Z", "#877553")
+for i = 0 to 290 {
+  let y = 186 + rnd() * 139
+  let x = 1058 + (rnd() - 0.5) * 18 + Math.sin(y * 0.042) * 4
+  ink(x, y, x + (rnd() - 0.5) * 3, y + 2 + rnd() * 14, tint([49, 44, 31], [149, 130, 88], rnd()))
+}
+crown(1048, 8, 216, 116, 2210, [23, 52, 33], [143, 168, 79], 8)
+crown(1171, 85, 186, 71, 1540, [21, 47, 31], [129, 155, 74], 7)
+crown(921, 62, 130, 57, 980, [30, 58, 36], [153, 176, 88], 6)
+crown(1094, 115, 91, 48, 720, [30, 57, 33], [149, 166, 73], 5)
+crown(820, 223, 114, 62, 1380, [22, 49, 29], [138, 151, 65], 5.7)
+
+// Shape the beds, then lay irregular flags down the receding lane.
+Draw.pixel_path("M0 287 Q79 276 155 327 Q231 333 318 312 C358 312 384 337 407 347 Q449 356 470 385 Q503 406 546 435 Q559 475 550 501 Q511 557 464 582 L400 675 L0 675 Z", "#263b24")
+Draw.pixel_path("M1200 287 Q1102 289 1051 323 Q993 325 955 313 Q885 320 832 337 Q775 313 717 322 Q653 322 583 350 Q556 363 528 381 Q695 432 685 511 Q667 579 636 675 L1200 675 Z", "#253c26")
+
+fn axis(y) -> num {
+  let t = (y - 333) / 342
+  return 445 + 173 * Math.sin(t * 2.94) + t * 6
+}
+
+fn verge(y) -> num {
+  let t = Math.clamp((y - 333) / 342)
+  return 15 + 117 * t
+}
+
+let laneLeft = []
+let laneRight = []
+for i = 0 to 38 {
+  let y = 333 + i * 9.3
+  push(laneLeft, pt(axis(y) - verge(y), y))
+  push(laneRight, pt(axis(y) + verge(y), y))
+}
+Draw.pixel_polygon(laneLeft + reverse(laneRight), "#565442", true)
+
+// Shared jittered joints make each course of stones fit the next.
+fn joint(j, row, y) {
+  let u = j / 4
+  let wobble = (Math.rnd(j, row, 91) - 0.5) * 0.15
+  if j == 0 || j == 4 {
+    wobble = (Math.rnd(j, row, 91) - 0.5) * 0.047
+  }
+  return pt(axis(y) + (u * 2 - 1 + wobble) * verge(y), y + (Math.rnd(j, row, 60) - 0.5) * (3 + (y - 333) * 0.044))
+}
+
+let courses = [333, 343, 355, 369, 386, 406, 430, 458, 492, 533, 580, 632, 687]
+for row = 0 to 12 {
+  let ya = courses[row]
+  let yb = courses[row + 1]
+  for j = 0 to 4 {
+    let a = joint(j, row, ya)
+    let b = joint(j + 1, row, ya)
+    let c = joint(j + 1, row + 1, yb)
+    let d = joint(j, row + 1, yb)
+    let ym = (a[1] + b[1] + c[1] + d[1]) / 4
+    let cut = 0.075 + rnd() * 0.12
+    let pigment = 0.28 + rnd() * 0.52 + 0.14 * Math.gauss((ym - 516) / 62)
+    let sand = tint([113, 109, 93], [206, 188, 156], pigment)
+    Draw.pixel_polygon([
+      pt(Math.lerp(a[0], b[0], cut), a[1] + 1),
+      pt(Math.lerp(b[0], a[0], 0.06), b[1] + 1),
+      pt(Math.lerp(b[0], c[0], 0.32) - 1, Math.lerp(b[1], c[1], 0.32)),
+      pt(c[0] - 1, c[1] - 2),
+      pt(Math.lerp(c[0], d[0], 0.61), Math.lerp(c[1], d[1], 0.61) - 2),
+      pt(d[0] + 2, d[1] - 1),
+      pt(Math.lerp(a[0], d[0], 0.27) + 1, Math.lerp(a[1], d[1], 0.27))
+    ], sand, true)
+    ink(Math.lerp(a[0], b[0], cut), a[1] + 1, Math.lerp(b[0], a[0], 0.07), b[1] + 1, tint([143, 134, 112], [223, 204, 168], pigment))
+    let grain = Math.floor((yb - ya) * (16 + (yb - 333) / 16))
+    for k = 0 to grain {
+      let u = 0.15 + rnd() * 0.72
+      let v = 0.10 + rnd() * 0.81
+      let px = Math.lerp(Math.lerp(a[0], b[0], u), Math.lerp(d[0], c[0], u), v)
+      let py = Math.lerp(Math.lerp(a[1], b[1], u), Math.lerp(d[1], c[1], u), v)
+      let z = Draw.noise(px / 9, py / 6, 81) * 0.38 + 0.39 + (rnd() - 0.5) * 0.33
+      let g = tint([107, 106, 88], [222, 206, 173], Math.clamp(pigment * 0.66 + z * 0.48))
+      ink(px, py, px + rnd() * (1 + (yb - ya) / 20), py, g)
+    }
+  }
+}
+for i = 0 to 940 {
+  let y = 358 + rnd() * 318
+  let side = 1
+  if rnd() < 0.5 { side = 0 - 1 }
+  let x = axis(y) + side * (verge(y) - rnd() * (3 + (y - 350) / 40))
+  ink(x, y, x + side * rnd() * 5, y - rnd() * 3, tint([48, 62, 33], [112, 119, 54], rnd()))
+}
+
+// Textured groundcovers and layered shrub masses.
+for i = 0 to 11500 {
+  let y = 298 + rnd() * 399
+  let x = rnd() * 1200
+  let d = Math.abs(x - axis(y)) - verge(y)
+  if d > 3 && (y > 346 || x < 334 || x > 688) {
+    let patch = Draw.noise(x / 53, y / 36, 12)
+    let f = 0.33 + Math.clamp((y - 297) / 380) * 0.82
+    let n = patch * 0.75 + rnd() * 0.37
+    let clr = tint([16, 36, 24], [120, 144, 68], n)
+    blade(x, y, 3.3 + rnd() * 2.9, (2 + rnd() * 12) * f, (1 + rnd() * 2.5) * f, clr)
+  }
+}
+crown(98, 364, 128, 73, 1230, deep, leaf, 6)
+crown(278, 375, 107, 65, 1120, deep, leaf, 5)
+crown(688, 340, 107, 77, 1330, deep, [143, 151, 74], 5)
+crown(860, 351, 129, 47, 1240, deep, leaf, 5)
+crown(1133, 347, 135, 53, 1110, deep, moss, 5)
+
+// Weathered oak posts, braces and the side trellis.
+Draw.pixel_path("M390 147 L411 149 L410 366 L392 379 Z", "#635740")
+Draw.pixel_path("M390 151 L398 154 L397 375 L390 379 Z", "#988465")
+Draw.pixel_path("M406 157 L413 153 L411 366 L405 373 Z", "#423b2e")
+Draw.pixel_path("M553 153 L575 151 L578 380 L555 374 Z", "#60543e")
+Draw.pixel_path("M555 157 L562 159 L564 376 L555 374 Z", "#9b8865")
+Draw.pixel_path("M573 159 L582 153 L583 376 L577 380 Z", "#393627")
+Draw.pixel_path("M543 236 L551 234 L552 367 L545 371 Z", "#6f6247")
+Draw.pixel_path("M534 228 L540 230 L540 359 L534 356 Z", "#807253")
+for i = 0 to 6 {
+  let y = 248 + i * 20
+  ink(534, y, 578, y + 13, "#443e2c")
+  ink(534, y - 1, 576, y + 11, "#9a8964")
+}
+Draw.pixel_path("M406 188 Q423 164 444 158 L464 154 Q434 165 410 210 Z", "#594d35")
+Draw.pixel_path("M563 196 Q550 169 524 158 L509 151 Q546 155 573 181 L570 207 Z", "#49432f")
+Draw.pixel_path("M365 139 L391 132 L584 131 L605 138 L592 151 L372 152 Z", "#77684e")
+Draw.pixel_path("M367 138 L389 131 L585 130 L605 138 L574 142 L372 143 Z", "#a08c69")
+Draw.pixel_path("M372 149 L591 148 L585 157 L395 157 Z", "#4d4432")
+for i = 0 to 6 {
+  let x = 393 + i * 37
+  let y = 132 + rnd() * 4
+  Draw.pixel_polygon([pt(x - 11, y - 9), pt(x + 4, y - 11), pt(x + 7, y + 6), pt(x - 8, y + 8)], "#685b40", true)
+  ink(x - 10, y - 9, x + 4, y - 11, "#ac9770")
+}
+for i = 0 to 360 {
+  let x = 393 + rnd() * 15
+  let y = 161 + rnd() * 192
+  if i > 176 { x = x + 163 }
+  ink(x, y, x + rnd() - 0.5, y + 3 + rnd() * 24, tint([64, 58, 43], [155, 134, 98], rnd()))
+}
+for i = 0 to 170 {
+  let x = 375 + rnd() * 211
+  let y = 137 + rnd() * 15
+  ink(x, y, x + 2 + rnd() * 13, y + rnd() - 0.5, tint([67, 59, 44], [166, 145, 109], rnd()))
+}
+
+// Stalks that lean out of the plant rather than ending in a straight grid.
+fn stem(x, y, tx, ty, heft) {
+  let midx = x * 0.67 + tx * 0.33
+  let midy = (y + ty) / 2 - 3
+  curve(x, y, midx, midy, tx, ty, "#354c2b")
+  if heft > 0.47 {
+    curve(x - 1, y, midx - 1, midy, tx - 1, ty, "#78884d")
+  }
+  for i = 0 to 5 {
+    let t = 0.15 + i * 0.145
+    let lx = Math.lerp(x, tx, t * 0.84)
+    let ly = Math.lerp(y, ty, t)
+    let a = 3.37 + rnd() * 0.72
+    if i % 2 == 0 { a = 5.20 + rnd() * 0.8 }
+    let s = (18 - i * 1.55) * heft * (0.8 + rnd() * 0.7)
+    blade(lx, ly, a, s, s * 0.23, tint([29, 62, 34], [132, 153, 75], rnd() * 0.8))
+    ink(lx, ly, lx + Math.cos(a) * s * 0.76, ly + Math.sin(a) * s * 0.76, "#728550")
+  }
+}
+
+let blushLow = [133, 68, 83]
+let blushHigh = [255, 221, 207]
+let peachLow = [151, 79, 46]
+let peachHigh = [255, 214, 158]
+let redLow = [89, 19, 34]
+let redHigh = [224, 62, 83]
+
+// Cupped roses with broken rims and darker folded centers.
+fn rose(x, y, r, low, high) {
+  oval(x + r * 0.07, y + r * 0.10, r * 0.94, r * 0.77, tint(low, high, 0.08))
+  let turn = rnd() * tau
+  for ring = 0 to 4 {
+    let rr = r * (1 - ring * 0.207)
+    let ar = 10 - ring
+    for j = 0 to ar {
+      let a = tau * j / ar + turn + ring * 0.56
+      let cx = x + rr * 0.59 * Math.cos(a)
+      let cy = y + rr * 0.49 * Math.sin(a) - ring * r * 0.036
+      let bright = 0.56 - Math.cos(a) * 0.1 - Math.sin(a) * 0.24 + rnd() * 0.26 - ring * 0.027
+      let p = rr * (0.32 + rnd() * 0.13)
+      oval(cx, cy, p, p * 0.65, tint(low, high, bright))
+      if r > 5 {
+        curve(cx - p * 0.69, cy, cx - p * 0.13, cy - p * 0.88, cx + p * 0.67, cy - p * 0.22, tint(low, high, bright + 0.17))
+      }
+    }
+  }
+}
+
+// Climbing roses trail from the header and curl around the uprights.
+crown(449, 124, 88, 34, 920, forest, goldleaf, 4)
+crown(530, 118, 75, 36, 850, forest, goldleaf, 4.7)
+crown(580, 145, 53, 45, 830, forest, goldleaf, 5)
+crown(588, 212, 38, 63, 670, forest, moss, 4.8)
+crown(583, 278, 27, 56, 460, forest, moss, 4.6)
+crown(376, 209, 35, 77, 760, forest, goldleaf, 4.8)
+crown(364, 260, 42, 50, 610, forest, moss, 5)
+for i = 0 to 34 {
+  let x = 373 + rnd() * 252
+  let y = 102 + Math.sq((x - 478) / 42) * 5 + rnd() * 38
+  rose(x, y, 3 + rnd() * 4.6, blushLow, blushHigh)
+}
+for i = 0 to 19 {
+  let x = 359 + rnd() * 38
+  let y = 159 + rnd() * 135
+  rose(x, y, 3.3 + rnd() * 4.4, blushLow, blushHigh)
+}
+for i = 0 to 14 {
+  let x = 567 + rnd() * 41
+  let y = 151 + rnd() * 136
+  rose(x, y, 3.2 + rnd() * 4, blushLow, blushHigh)
+}
+crown(29, 194, 105, 139, 2010, [17, 43, 31], [108, 137, 75], 7)
+crown(75, 258, 92, 77, 1020, deep, [124, 146, 72], 6.6)
+for i = 0 to 27 {
+  let y = 89 + rnd() * 216
+  let x = rnd() * (96 + (y - 89) * 0.15)
+  if rnd() < 0.38 {
+    rose(x, y, 6 + rnd() * 7.1, redLow, redHigh)
+  } else {
+    rose(x, y, 5 + rnd() * 8.4, peachLow, peachHigh)
+  }
+}
+for i = 0 to 27 {
+  let a = rnd() * tau
+  let r = Math.sqrt(rnd())
+  rose(683 + Math.cos(a) * r * 83, 328 + Math.sin(a) * r * 51, 4.2 + rnd() * 5.3, peachLow, blushHigh)
+}
+
+// Stone bench with a sunlit, chipped seat and two carved legs.
+oval(741, 424, 84, 14, "#424734")
+Draw.pixel_path("M696 375 L724 377 L724 385 Q708 395 713 406 L723 419 L718 425 L690 422 L685 415 Q697 408 696 398 L690 384 Z", "#7f7963")
+Draw.pixel_path("M693 382 L702 383 Q699 395 704 408 L696 415 L707 421 L689 419 L686 414 Q699 405 694 394 Z", "#a8a086")
+Draw.pixel_path("M782 392 L807 394 L805 403 Q794 408 800 426 L806 431 L802 437 L775 432 L771 427 Q782 412 777 403 Z", "#696452")
+Draw.pixel_path("M777 399 L788 400 Q782 415 786 424 L780 427 L790 433 L775 432 L772 427 Q782 414 777 399 Z", "#9b9176")
+Draw.pixel_path("M669 367 Q677 356 710 358 L790 370 Q812 375 820 387 L813 395 Q769 393 724 383 L670 376 Z", "#787260")
+Draw.pixel_path("M669 367 Q675 358 709 359 L790 371 Q811 375 818 385 Q781 384 738 377 L672 371 Z", "#ada489")
+for i = 0 to 740 {
+  let x = 676 + rnd() * 136
+  let y = 362 + (x - 676) * 0.108 + rnd() * 8
+  if x < 798 || y > 377 {
+    ink(x, y, x + rnd() * 2, y, tint([103, 98, 83], [204, 188, 155], rnd()))
+  }
+}
+
+// Spires of blue and violet flowers, from distant baptisia to foreground liatris.
+fn spike(x, y, h, slant, thick, low, high) {
+  let tx = x + slant
+  let ty = y - h
+  stem(x, y, tx, ty, h / 94)
+  let phase = rnd() * tau
+  for i = 0 to 20 {
+    let t = i / 20
+    let yy = ty + t * h * 0.69
+    let xx = Math.lerp(tx, x, t * 0.57) + Math.sin(t * 5.8 + phase) * thick * 0.28
+    let w = (0.23 + t * 0.77) * thick
+    for j = 0 to 4 {
+      let a = rnd() * 2 - 1
+      let p = (0.18 + rnd() * 0.22) * thick
+      let b = 0.22 + rnd() * 0.57 - a * 0.11
+      oval(xx + a * w, yy + rnd() * thick * 0.49, p, p * 0.75, tint(low, high, b))
+      if thick > 3.2 {
+        dot(xx + a * w - p * 0.29, yy - p * 0.32, 1, tint(low, high, b + 0.18))
+      }
+    }
+  }
+}
+
+let violet = [50, 37, 103]
+let periwinkle = [165, 150, 235]
+let wine = [93, 43, 100]
+let lilac = [215, 152, 207]
+
+fn drift(cx, cy, spread, count, h, size, low, high) {
+  for i = 0 to count {
+    let dx = (rnd() + rnd() - 1) * spread
+    let dy = (rnd() - 0.5) * spread * 0.39
+    let hh = h * (0.48 + rnd() * 0.67) * (1 - 0.29 * Math.abs(dx) / spread)
+    spike(cx + dx, cy + dy, hh, dx * 0.37 + (rnd() - 0.5) * 17, size * (0.62 + rnd() * 0.57), low, high)
+  }
+}
+
+drift(228, 370, 100, 31, 108, 5.4, violet, periwinkle)
+drift(850, 354, 72, 21, 98, 4.0, violet, periwinkle)
+drift(946, 371, 58, 19, 82, 4.7, wine, lilac)
+drift(474, 404, 38, 17, 49, 3.0, violet, periwinkle)
+
+// Airy grasses and standing copper seedheads weave between the flowers.
+fn grass(cx, cy, widthFan, h, count) {
+  for i = 0 to count {
+    let dx = (rnd() + rnd() - 1) * widthFan
+    let x = cx + (rnd() - 0.5) * widthFan * 0.23
+    let hh = h * (0.26 + rnd() * 0.8)
+    let xx = x + dx
+    let yy = cy - hh
+    let clr = tint([42, 66, 35], [162, 160, 83], rnd() * 0.9)
+    curve(x, cy, x + dx * 0.26, cy - hh * 0.91, xx, yy, clr)
+    if i % 5 == 0 {
+      for j = 0 to 4 {
+        let sx = xx - dx * j * 0.021
+        let sy = yy + j * h * 0.022
+        let a = 3.6
+        if j % 2 == 0 { a = 5.59 }
+        blade(sx, sy, a, 4 + h * 0.051, 1.25, tint([104, 91, 50], [216, 191, 126], 0.37 + rnd() * 0.55))
+      }
+    }
+  }
+}
+
+grass(947, 413, 92, 92, 143)
+grass(1106, 420, 105, 109, 160)
+grass(267, 443, 72, 77, 102)
+grass(622, 390, 49, 54, 78)
+
+// Ray flowers with shaped petals and stippled central cones.
+fn rays(x, y, r, tilt, pLow, pHigh, coreLow, coreHigh, cone) {
+  let count = 11 + Math.floor(rnd() * 5)
+  let turn = rnd() * tau
+  for i = 0 to count {
+    let a = turn + i * tau / count
+    let dx = Math.cos(a)
+    let dy = Math.sin(a)
+    let q = r * (0.72 + rnd() * 0.36)
+    let ax = x + dx * r * 0.18
+    let ay = y + dy * r * tilt * 0.24
+    let tx = x + dx * q
+    let ty = y + dy * q * tilt + cone * q * 0.21
+    let ang = Math.atan2(ty - ay, tx - ax)
+    let reach = Math.hypot(tx - ax, ty - ay)
+    let b = 0.64 + rnd() * 0.23 - 0.18 * dy - 0.11 * dx
+    blade(ax, ay, ang, reach, r * (0.095 + rnd() * 0.07), tint(pLow, pHigh, b))
+    if r > 7 {
+      ink(ax + (tx - ax) * 0.45, ay + (ty - ay) * 0.45, ax + (tx - ax) * 0.83, ay + (ty - ay) * 0.83, tint(pLow, pHigh, b + 0.14))
+    }
+  }
+  oval(x, y - cone * r * 0.19, r * (0.23 + cone * 0.08), r * (0.14 + cone * 0.11), tint(coreLow, coreHigh, 0.21))
+  let dots = Math.floor(r * 3)
+  for i = 0 to dots {
+    let a = rnd() * tau
+    let rr = Math.sqrt(rnd())
+    let cx = x + Math.cos(a) * rr * r * (0.22 + cone * 0.08)
+    let cy = y - cone * r * 0.22 + Math.sin(a) * rr * r * (0.12 + cone * 0.105)
+    dot(cx, cy, 1, tint(coreLow, coreHigh, 0.28 + rnd() * 0.52 - Math.sin(a) * 0.15))
+  }
+}
+
+fn meadow(cx, cy, spread, h, count, r, pLow, pHigh, coreLow, coreHigh, cone) {
+  for i = 0 to count {
+    let dx = (rnd() + rnd() - 1) * spread
+    let foot = cy + rnd() * 40 - 20
+    let tx = cx + dx + (rnd() - 0.5) * 40
+    let ty = foot - h * (0.46 + rnd() * 0.68)
+    let rr = r * (0.52 + rnd() * 0.58)
+    stem(cx + dx * 0.78, foot, tx, ty, rr / 12)
+    rays(tx, ty, rr, 0.34 + rnd() * 0.51, pLow, pHigh, coreLow, coreHigh, cone)
+  }
+}
+
+meadow(864, 423, 69, 87, 42, 8.1, [158, 157, 126], [255, 252, 229], [130, 91, 27], [247, 210, 81], 0.12)
+meadow(1055, 511, 114, 105, 34, 12.4, [163, 93, 34], [253, 202, 91], [56, 35, 20], [160, 111, 48], 0.82)
+meadow(1152, 529, 61, 75, 16, 12, [139, 39, 40], [245, 96, 58], [70, 37, 28], [144, 96, 55], 0.53)
+meadow(140, 507, 92, 96, 34, 9.5, [126, 80, 120], [237, 165, 207], [85, 53, 28], [214, 141, 56], 0.85)
+
+// Rose and peony shrubs fill the middle foreground.
+crown(315, 438, 124, 72, 1840, [19, 45, 28], [117, 145, 65], 7.3)
+for i = 0 to 30 {
+  let x = 246 + rnd() * 181
+  let y = 330 + rnd() * 106 + Math.abs(x - 326) * 0.28
+  stem(323 + (x - 323) * 0.65, y + 49 + rnd() * 30, x, y, 0.86)
+  if i % 3 == 0 || y < 390 {
+    rose(x, y, 5.9 + rnd() * 8.2, peachLow, peachHigh)
+  } else {
+    rose(x, y, 6.8 + rnd() * 7.1, redLow, redHigh)
+  }
+}
+crown(902, 530, 137, 75, 1720, [17, 41, 26], [116, 142, 64], 8.1)
+for i = 0 to 22 {
+  let x = 797 + rnd() * 199
+  let y = 430 + rnd() * 110
+  if Math.abs(x - 899) < 110 - (535 - y) * 0.32 {
+    stem(901 + (x - 901) * 0.72, y + 52 + rnd() * 31, x, y, 1.23)
+    rose(x, y, 7.5 + rnd() * 12.2, blushLow, blushHigh)
+  }
+}
+meadow(1038, 625, 107, 106, 22, 15.0, [140, 60, 100], [239, 155, 193], [70, 49, 26], [202, 123, 53], 1)
+
+// Fine foliage spills onto the paving in interwoven planting drifts.
+crown(439, 512, 105, 52, 1330, [21, 48, 33], [109, 139, 82], 6.8)
+crown(703, 626, 111, 57, 1430, [20, 45, 29], [118, 140, 73], 7.4)
+crown(204, 614, 177, 59, 1450, [19, 40, 27], [114, 145, 76], 8.1)
+crown(1005, 635, 155, 49, 1290, [17, 41, 25], [100, 133, 60], 7.6)
+drift(437, 535, 98, 44, 85, 3.65, [53, 42, 92], [182, 153, 219])
+drift(679, 636, 94, 53, 96, 3.7, [52, 37, 81], [173, 133, 209])
+drift(290, 616, 98, 40, 64, 3.15, [54, 52, 104], [160, 156, 219])
+drift(106, 483, 80, 14, 128, 6.5, [103, 50, 92], [233, 172, 209])
+drift(173, 506, 44, 10, 115, 5.5, [112, 121, 70], [241, 234, 170])
+meadow(369, 587, 65, 79, 26, 5.2, [127, 72, 94], [226, 154, 148], [103, 75, 43], [242, 187, 96], 0.24)
+grass(71, 647, 105, 116, 104)
+grass(1111, 658, 128, 108, 142)
+grass(757, 664, 98, 92, 99)
+
+// Arching fern fronds, drawn as paired pinnae on each curved rib.
+fn fern(cx, cy, scale) {
+  for i = 0 to 11 {
+    let a = 3.28 + i * 0.263 + (rnd() - 0.5) * 0.24
+    let run = scale * (0.49 + 0.48 * rnd())
+    let dx = Math.cos(a) * run
+    let dy = Math.sin(a) * run
+    let bx = cx + dx * 0.49
+    let by = cy + dy * 1.38 - run * 0.22
+    let ex = cx + dx
+    let ey = cy + dy * 0.84
+    curve(cx, cy, bx, by, ex, ey, "#879951")
+    for j = 1 to 17 {
+      let u = j / 17
+      let v = 1 - u
+      let x = v * v * cx + 2 * u * v * bx + u * u * ex
+      let y = v * v * cy + 2 * u * v * by + u * u * ey
+      let z = Math.atan2(v * (by - cy) + u * (ey - by), v * (bx - cx) + u * (ex - bx))
+      let rr = run * (0.049 + 0.15 * Math.sin(u * 2.75)) * (1 - 0.75 * u)
+      let clr = tint([32, 70, 38], [152, 166, 77], 0.26 + rnd() * 0.64)
+      blade(x, y, z - 0.95, rr, rr * 0.20, clr)
+      blade(x, y, z + 0.94, rr * 0.92, rr * 0.18, clr)
+    }
+  }
+}
+
+fern(64, 610, 144)
+fern(120, 681, 113)
+fern(1109, 404, 105)
+fern(1165, 385, 117)
+fern(381, 651, 84)
+fern(804, 660, 114)
+
+// Two small pollinators catch the same light as the flowers.
+curve(967, 465, 971, 458, 978, 459, "#78513d")
+blade(972, 462, 3.98, 8.2, 2.7, "#d3b17d")
+blade(973, 461, 5.36, 7.6, 2.4, "#edcf9b")
+oval(974, 463, 2, 1, "#513b2d")
+oval(386, 377, 3, 1.5, "#57422a")
+ink(385, 376, 387, 377, "#cea248")
+ink(386, 375, 389, 373, "#e1cfaa")
+
+Draw.save_png("docs/garden-gpt.png", 1200, 675, "#33442d")

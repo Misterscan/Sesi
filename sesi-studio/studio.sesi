@@ -28,12 +28,18 @@ let global_tools = Agent.global_tools
 let copilotMemory = Memory.context
 let sesiDocs = Memory.sesiDocs
 let GPT = Tools.hasGPT()
+let CLAUDE = Tools.hasClaude()
 
 if GPT {
   set_alias("copilot", "gpt-6-luna")
   set_alias("agent", "gpt-6.1-terra")
   set_alias("search", "gpt-6.1-terra")
   set_alias("image", "gpt-image-2.6-sunburst")
+} else if CLAUDE {
+  set_alias("copilot", "claude-haiku-5-5")
+  set_alias("agent", "claude-sonnet-5-6")
+  set_alias("search", "claude-haiku-5-5")
+  set_alias("image", "gemini-nano-banana-3")
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
   set_alias("agent", "gemini-helium")

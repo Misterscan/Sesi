@@ -16,10 +16,15 @@ allow "shell-automation" in with {run_sesi}
 allow "timestamp" in with {formattedTime, format_time, pause}
 
 let GPT = Tools.hasGPT()
+let CLAUDE = Tools.hasClaude()
 if GPT {
   set_alias("copilot", "gpt-6-luna")
   set_alias("search", "gpt-6.1-terra")
   set_alias("image", "gpt-image-2.6-sunburst")
+} else if CLAUDE {
+  set_alias("copilot", "claude-haiku-5-5")
+  set_alias("search", "claude-haiku-5-5")
+  set_alias("image", "gemini-nano-banana-3")
 } else {
   set_alias("copilot", "gemini-3.5-flash-lite")
   set_alias("search", "gemini-helium")
@@ -418,14 +423,28 @@ export fn drawPicture(args) {
     path = path + "-drawing.png"
 
     let imageData = ""
+    let err = any
     if GPT {
       try {
-        imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", cache: true, width: w, height: h, format: "png", filename: path})
-      } catch (e) {
-        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
+        imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", search: true, cache: true, width: w, height: h, format: "png", filename: path})
+      } catch (e1) {
+        err = err + "\n" + e1
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", search: true, cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 25000})
+      }
+    } else if CLAUDE {
+      try {
+        imageData = track_drawing(user_prompt, {model_name: "claude-sonnet-5-6", search: true, cache: true, width: w, height: h, format: "png", filename: path})
+      } catch (e2) {
+        err = err + "\n" + e2
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", search: true, cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 25000})
       }
     } else {
-      imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 15000})
+      try {
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", search: true, cache: true, width: w, height: h, format: "png", filename: path, max_tokens: 25000})
+      } catch (e3) {
+        err = err + "\n" + e3
+        raise_error("GenerationError", "Failed to draw image: " + err)
+      }
     }
     show "Time taken:" imageData.duration
     write_file(path | swap(".png", ".json"), imageData | to_json)
@@ -489,21 +508,35 @@ export fn drawSVG(args) {
     path = path + "-drawing.svg"
 
     let imageData = ""
+    let err = ""
     if GPT {
       try {
         imageData = track_drawing(user_prompt, {model_name: "gpt-6.2-sol", cache: true, width: w, height: h, format: "svg", filename: path})
-      } catch (e) {
-        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
+      } catch (e1) {
+        err = err + "\n" + e1
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 25000})
+      }
+    } else if CLAUDE {
+      try {
+        imageData = track_drawing(user_prompt, {model_name: "claude-sonnet-5-6", cache: true, width: w, height: h, format: "svg", filename: path})
+      } catch (e2) {
+        err = err + "\n" + e2
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 25000})
       }
     } else {
-      imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 15000})
+      try {
+        imageData = track_drawing(user_prompt, {model_name: "gemini-helium", cache: true, width: w, height: h, format: "svg", filename: path, max_tokens: 25000})
+      } catch (e3) {
+        err = err + "\n" + e3
+        raise_error("SVGError", "Failed to generate SVG: " + err)
+      }
     }
     show "Time taken:" imageData.duration
     write_file(path | swap(".svg", ".json"), imageData | to_json)
     if !exists(path) { return "Failed to save SVG to " + path }
     return "Successfully saved SVG to: " + path
   } catch(e) {
-    return "Image generation error: " + str(e)
+    return "SVG generation error: " + str(e)
   }
 }
 

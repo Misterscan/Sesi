@@ -1,0 +1,211 @@
+allow "std/draw" in as Draw
+allow "std/math" in as Math
+
+Draw.clear()
+
+/** Samples the indigo, orchid, and coral gradient and its curved light trails. */
+fn backdrop(x: num, y: num) {
+  let field = Math.mix([21, 21, 71], [110, 38, 152], (x + y) / 1024)
+  let blue = Math.gauss(Math.hypot((x - 42) / 280, (y - 129) / 219))
+  field = Math.mix(field, [68, 102, 226], blue * 0.86)
+  let coral = Math.gauss(Math.hypot((x - 518) / 296, (y - 441) / 237))
+  field = Math.mix(field, [247, 104, 157], coral * 0.87)
+  let orchid = Math.gauss(Math.hypot((x - 450) / 223, (y - 27) / 151))
+  field = Math.mix(field, [123, 64, 194], orchid * 0.60)
+
+  let crest = 404 - 0.55 * x + 42 * Math.sin(x / 94 + 0.4)
+  let drift = y - crest
+  field = Math.mix(field, [106, 177, 255], 0.35 * Math.gauss((drift + 17) / 36))
+  field = Math.mix(field, [208, 178, 255], 0.20 * Math.gauss((drift + 32) / 5))
+  let trough = 534 - 0.40 * x - 47 * Math.sin(x / 116 + 0.5)
+  field = Math.mix(field, [244, 116, 202], 0.31 * Math.gauss((y - trough) / 32))
+
+  let dx = x - 252
+  let dy = y - 260
+  let u = 0.901 * dx - 0.434 * dy
+  let v = 0.434 * dx + 0.901 * dy
+  let orbital = Math.hypot(u, v * 2.58)
+  let glint = 0.40 + 0.60 * Math.sq(Math.sin(x / 97 - 0.8))
+  field = Math.mix(field, [204, 219, 255], glint * 0.36 * Math.gauss((orbital - 229) / 1.5))
+  field = Math.mix(field, [254, 177, 241], 0.15 * Math.gauss((orbital - 243) / 1.05))
+  let shadow = Math.gauss(Math.hypot((x - 268) / 116, (y - 424) / 18))
+  return Math.mix(field, [35, 17, 82], 0.64 * shadow)
+}
+
+/** Shades a tilted, glossy eye inset into the gold surface. */
+fn eye(col, x: num, y: num, cx: num, cy: num, height: num) {
+  let dx = x - cx
+  let dy = y - cy
+  let u = dx + 0.13 * dy
+  let v = dy - 0.13 * dx
+  let socket = Math.hypot(u / 19, (v - 1.4) / (height + 4))
+  col = Math.mix(col, [171, 73, 25], 0.38 * Math.gauss(socket * 0.81))
+  let outline = Math.hypot(u / 13.4, v / height)
+  let inside = Draw.edge_coverage((outline - 1) * 14, 1.15)
+  if inside > 0 {
+    let amber = Math.gauss(Math.hypot((u - 4) / 12, (v - height * 0.65) / 13))
+    let ink = Math.mix([43, 23, 51], [127, 57, 54], amber * 0.78)
+    let key = Math.hypot((u + 4.4) / 4.6, (v + height * 0.47) / 7.3)
+    ink = Math.mix(ink, [255, 245, 211], Draw.edge_coverage((key - 1) * 5, 1.7))
+    let dot = Math.hypot(u - 4, v + height * 0.10)
+    ink = Math.mix(ink, [255, 204, 166], 0.82 * Draw.edge_coverage(dot - 1.9, 1))
+    col = Math.mix(col, ink, inside)
+  }
+  return col
+}
+
+/** Samples the curved opening, enamel, and warm lower lip of the grin. */
+fn grin(col, x: num, y: num) {
+  let u = (x - 256) / 81
+  let v = y - 269 + 0.081 * (x - 256)
+  let span = Math.max(0, 1 - u * u)
+  let top = 19 * span
+  let bottom = 72 * Math.pow(span, 0.76)
+  let distance = Math.max((Math.abs(u) - 1) * 81, (top - v) * 0.91, (v - bottom) * 0.75)
+  let edge = Draw.edge_coverage(distance - 2.1, 1.5)
+  col = Math.mix(col, [187, 75, 28], edge * 0.73)
+  let inside = Draw.edge_coverage(distance, 1.45)
+  if inside > 0 {
+    let cavity = Math.mix([54, 23, 43], [112, 34, 59], Math.smooth(23, 70, v))
+    let tongueDist = Math.hypot((u - 0.10) / 0.59, (v - 72) / 23)
+    let tongue = Draw.edge_coverage((tongueDist - 1) * 23, 1.3)
+    let pink = Math.mix([188, 53, 95], [255, 132, 132], Math.gauss(Math.hypot((u - 0.05) / 0.54, (v - 55) / 15)))
+    cavity = Math.mix(cavity, pink, tongue)
+    let taper = Math.max(0, 1 - Math.sq(u / 0.90))
+    let toothDepth = 17.5 * Math.pow(taper, 0.68)
+    let toothEdge = Math.max((Math.abs(u) - 0.90) * 81, v - top - toothDepth)
+    let enamel = Math.mix([233, 187, 174], [255, 251, 220], Math.smooth(0, 13, v - top))
+    cavity = Math.mix(cavity, enamel, Draw.edge_coverage(toothEdge, 1.3))
+    col = Math.mix(col, cavity, inside)
+  }
+  return col
+}
+
+/** Shades the sphere and positions the expression on its lit surface. */
+fn face(x: num, y: num, nx: num, ny: num, radius: num) {
+  let z = Math.sqrt(Math.max(0, 1 - radius * radius))
+  let light = Math.clamp(-0.43 * nx - 0.55 * ny + 0.72 * z)
+  let gold = Math.mix([217, 86, 39], [255, 207, 49], Math.smooth(0, 0.72, light))
+  gold = Math.mix(gold, [255, 235, 110], 0.84 * Math.smooth(0.64, 1, light))
+
+  let bounce = Math.smooth(0.34, 0.98, radius) * Math.smooth(-0.30, 0.82, 0.60 * nx + 0.76 * ny)
+  gold = Math.mix(gold, [255, 110, 109], bounce * 0.56)
+  let rim = Math.gauss((radius - 0.975) / 0.038)
+  gold = Math.mix(gold, [255, 241, 171], rim * Math.smooth(0.06, 0.76, -0.50 * nx - 0.86 * ny) * 0.78)
+  gold = Math.mix(gold, [255, 179, 167], rim * Math.smooth(0.28, 0.98, 0.84 * nx + 0.54 * ny) * 0.66)
+
+  let softbox = Math.hypot((nx + 0.35 + 0.46 * (ny + 0.61)) / 0.31, (ny + 0.61) / 0.15)
+  let gloss = 0.47 * Math.gauss(softbox) + 0.32 * Math.gauss(softbox * 2.05)
+  gold = Math.mix(gold, [255, 255, 218], gloss)
+
+  let cheekL = Math.hypot((x - 169) / 33, (y - 260) / 18)
+  let cheekR = Math.hypot((x - 341) / 32, (y - 247) / 18)
+  gold = Math.mix(gold, [249, 100, 92], 0.64 * Math.gauss(cheekL) + 0.63 * Math.gauss(cheekR))
+  let button = Math.hypot((x - 253) / 15, (y - 249) / 8)
+  gold = Math.mix(gold, [212, 111, 42], 0.20 * Math.gauss(button))
+  let noseLight = Math.hypot((x - 251) / 12, (y - 244) / 4.3)
+  gold = Math.mix(gold, [255, 243, 142], 0.48 * Math.gauss(noseLight))
+
+  if x > 180 && x < 224 && y > 183 && y < 248 {
+    gold = eye(gold, x, y, 203, 216, 23)
+  }
+  if x > 280 && x < 325 && y > 173 && y < 241 {
+    gold = eye(gold, x, y, 303, 206, 25)
+  }
+  if x > 169 && x < 344 && y > 256 && y < 353 {
+    gold = grin(gold, x, y)
+  }
+  return gold
+}
+
+/** Paints a shaded floating droplet with a pin-sized specular reflection. */
+fn pearl(cx: num, cy: num, r: num, cool: num) {
+  let span = Math.ceil(r) + 1
+  for iy = 0 to 2 * span + 1 {
+    for ix = 0 to 2 * span + 1 {
+      let x = ix - span
+      let y = iy - span
+      let d = Math.hypot(x, y)
+      let alpha = Math.round(255 * Draw.edge_coverage(d - r, 1.2))
+      if alpha > 0 {
+        let nx = x / r
+        let ny = y / r
+        let nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny))
+        let base = Math.mix([142, 44, 125], [67, 64, 179], cool)
+        let lit = Math.mix([255, 156, 166], [134, 213, 255], cool)
+        let color = Math.mix(base, lit, Math.clamp(0.21 - 0.39 * nx - 0.48 * ny + 0.52 * nz))
+        let spec = Math.gauss(Math.hypot((nx + 0.32) / 0.27, (ny + 0.42) / 0.23))
+        color = Math.mix(color, [255, 249, 235], spec * 0.96)
+        Draw.pixel(cx + x, cy + y, Draw.rgba(color[0], color[1], color[2], alpha / 255))
+      }
+    }
+  }
+}
+
+/** Paints a cross-shaped glint with a soft colored halo. */
+fn sparkle(cx: num, cy: num, size: num, warmth: num) {
+  let span = Math.ceil(size * 1.5)
+  let tint = Math.mix([168, 216, 255], [255, 177, 202], warmth)
+  for iy = 0 to 2 * span + 1 {
+    for ix = 0 to 2 * span + 1 {
+      let x = ix - span
+      let y = iy - span
+      let dist = Math.hypot(x, y) / size
+      let halo = 0.24 * Math.gauss(dist * 3.4)
+      let rayX = Math.gauss(y / (0.7 + size * 0.028)) * Math.pow(Math.clamp(1 - Math.abs(x) / (size * 0.70)), 1.35)
+      let rayY = Math.gauss(x / (0.7 + size * 0.028)) * Math.pow(Math.clamp(1 - Math.abs(y) / size), 1.45)
+      let light = Math.max(rayX, rayY)
+      let alpha = Math.round(255 * Math.clamp(light + halo))
+      if alpha > 0 {
+        let color = Math.mix(tint, [255, 252, 232], light)
+        Draw.pixel(cx + x, cy + y, Draw.rgba(color[0], color[1], color[2], alpha / 255))
+      }
+    }
+  }
+}
+
+for y = 0 to 512 {
+  for x = 0 to 512 {
+    let color = backdrop(x, y)
+    let nx = (x + 0.5 - 255) / 151
+    let ny = (y + 0.5 - 237) / 151
+    let radius = Math.hypot(nx, ny)
+    if radius < 1.005 {
+      let surface = face(x + 0.5, y + 0.5, nx, ny, radius)
+      color = Math.mix(color, surface, Draw.edge_coverage((radius - 1) * 151, 1.45))
+    }
+    let grain = (Math.rnd(x, y, 26) - 0.5) * 4.6
+    Draw.pixel(x, y, Draw.rgb(color[0] + grain, color[1] + grain, color[2] + grain))
+  }
+}
+
+Draw.layer("light accents")
+pearl(79, 129, 15, 0.9)
+pearl(425, 330, 11, 0.1)
+pearl(126, 409, 8, 0.75)
+pearl(396, 80, 5, 0.6)
+sparkle(104, 185, 15, 0.12)
+sparkle(411, 125, 24, 0.46)
+sparkle(375, 147, 9, 0.65)
+sparkle(65, 327, 20, 0.01)
+sparkle(449, 376, 17, 0.82)
+sparkle(367, 428, 8, 0.86)
+sparkle(155, 65, 8, 0.08)
+
+Draw.antialiasing()
+/** Freckle centers and radii follow the two rounded cheek highlights. */
+let freckles = [[158, 257, 1.6], [168, 252, 2.0], [178, 255, 1.5], [170, 262, 1.25], [330, 245, 1.5], [340, 240, 1.95], [350, 243, 1.6], [342, 250, 1.2]]
+for i = 0 to len(freckles) {
+  let spot = freckles[i]
+  Draw.pixel_circle(spot[0], spot[1], spot[2], "#bc502e80")
+}
+
+/** Small points of light sit between the larger glints. */
+let motes = [[53, 198], [119, 104], [71, 278], [143, 369], [99, 393], [167, 434], [315, 446], [418, 420], [466, 306], [444, 205], [454, 104], [365, 62], [228, 63], [83, 107], [470, 388]]
+for i = 0 to len(motes) {
+  let mote = motes[i]
+  let r = 0.65 + 0.95 * Math.hash(i, 31)
+  Draw.pixel_circle(mote[0], mote[1], r, "#fff0e3a0")
+}
+
+Draw.save_png("docs/smiley-face.png", 512, 512)

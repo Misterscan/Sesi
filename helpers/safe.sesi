@@ -546,12 +546,12 @@ export fn fresh(path:string,content:string="",mode:string="text")->any{return fr
 export fn eval(code: string, args = []) -> string {
   let result = ""
   let tmp = "eval_code_" + str(time())
+  let fname = tmp + "_temp.sesi"
   try {
     tempFile(tmp, code, "sesi")
-    tmp = tmp + "_temp.sesi"
-    result = sesi(tmp, true, false, args)
+    result = sesi(fname, true, false, args)
   } catch (e) { show e | str; return }
-  finally { if fileExists(tmp + "_temp.sesi") { try { trash(tmp + "_temp.sesi") } catch (e) {} } }
+  finally { if fileExists(fname) { try { trash(fname) } catch (e) {} } }
   show result
 }
 /**

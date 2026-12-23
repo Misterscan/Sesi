@@ -969,6 +969,7 @@ User Request: "request}
     - model_name: Drawing model; defaults to "gpt-6.2-sol".
     - cache: Whether to cache model requests; defaults to false.
     - enhance: Whether to refine the brief before drawing; defaults to false.
+    - variations: Number of alternative logos to generate; defaults to 1.
 
   Returns:
   - The metadata object containing details about the generated logo, including the filename, brand name, logo type, any enhancement applied, and the drawing result.
@@ -1051,7 +1052,6 @@ Logo Type: "logoType"
 Type Direction: "typeBrief"
 Theme: "theme"
 Color Palette: "join(palette, ", ")"
-Transparent Background: "str(transparent)"
 Additional Requirements: "notes"
 
 # IMPORTANT:
@@ -1080,6 +1080,7 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
           model_name: modelName,
           width: width,
           height: height,
+          transparent: transparent,
           format: format,
           images: imgs,
           filename: filename,
@@ -1094,6 +1095,7 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
         model_name: modelName,
         width: width,
         height: height,
+        transparent: transparent,
         format: format,
         images: imgs,
         filename: filename,
@@ -1214,7 +1216,7 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     if format != "svg" && format != "png" { raise_error("FormatError", "Invalid format specified. Only 'svg' and 'png' are supported.") }
     let modelName = ""
     if provider == "gpt" { modelName = "gpt-6.2-sol" }
-    else if provider == "claude" { modelName = "claude-opus-5-5" }
+    else if provider == "claude" { modelName = "claude-sonnet-5-6" }
     else if provider == "gemini" { modelName = "gemini-helium" }
     else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-helium" }
     style = style + ": " + styles[style | to_lower]

@@ -3,274 +3,224 @@ allow "std/math" in as Math
 
 Draw.clear()
 
-let paper = "#f7f1e2"
-let ink = "#263e34"
-let muted = "#596a58"
-let rule = "#b9b69b"
-let rose = "#9a5062"
-let fern = "#4c7554"
-let meadow = "#a17332"
-let herb = "#687044"
-let water = "#3c7479"
-let rock = "#776479"
+let ink = "#2f3d2c"
+let cream = "#f6f0dc"
+let edge = "#8b7652"
+let gravel = "#ead9ae"
+let soil = "#8a6a4a"
 
-Draw.style(".serif{font-family:Georgia,serif}.caps{font-family:Arial,sans-serif;font-weight:700;letter-spacing:2.3px}.copy{font-family:Arial,sans-serif}.center{text-anchor:middle}.bedname{font-family:Georgia,serif;font-weight:bold;text-anchor:middle;paint-order:stroke;stroke:#f4efdc;stroke-width:4px;stroke-linejoin:round}.route{font-family:Arial,sans-serif;font-weight:bold;letter-spacing:0.8px;text-anchor:middle}.number{font-family:Arial,sans-serif;font-weight:bold;text-anchor:middle}")
-Draw.rect(0, 0, 960, 640, paper)
-for i = 0 to 1700 {
-  let x = 19 + 922 * Math.hash(i, 11)
-  let y = 19 + 602 * Math.hash(i, 12)
-  Draw.circle(x, y, 0.35 + 0.48 * Math.hash(i, 13), Draw.rgba(117, 94, 61, 14 / 255))
-}
-Draw.rect(20, 20, 920, 600, "none", {stroke: rule})
-Draw.rect(25, 25, 910, 590, "none", {stroke: "#d9cfb5"})
-Draw.line(44, 113, 916, 113, rule)
-Draw.line(44, 117, 916, 117, "#d9cfb5")
-Draw.text(48, 51, "VISITOR MAP", 11, muted, {class: "caps"})
-Draw.text(46, 94, "Alderbrook Botanic Garden", 47, ink, {class: "serif"})
-
-// An engraved foliage ornament for the map heading.
-Draw.path("M824 94 Q851 81 892 46 M838 87 Q840 70 833 61 M851 79 Q868 82 879 75 M864 69 Q866 56 861 48 M876 60 Q892 62 902 54", "none", {stroke: fern, "stroke-width": 1.4})
-Draw.path("M839 82 Q819 77 822 56 Q840 61 839 82 Z M850 80 Q869 67 884 75 Q872 89 850 80 Z M865 67 Q850 60 855 43 Q871 47 865 67 Z M879 59 Q894 47 907 51 Q900 64 879 59 Z M888 50 Q889 36 905 34 Q901 46 888 50 Z", "#82936b", {stroke: fern, "stroke-width": 0.8})
-
-// The garden boundary and a faint survey grid.
-let grounds = "M73 332 C77 280 96 226 130 202 C164 172 210 151 269 151 C303 141 333 152 369 153 C437 146 477 140 531 157 C586 170 636 190 669 232 C704 273 705 326 696 373 C695 420 682 464 649 497 C612 540 552 548 502 552 C443 562 410 549 380 562 L364 569 L327 569 L312 558 C270 554 240 549 204 535 C157 516 112 497 91 457 C70 418 66 377 73 332 Z"
-Draw.path(grounds, "#e6e9d1", {stroke: "#a3ad89", "stroke-width": 1.5})
-Draw.raw("<defs><clipPath id='grounds'><path d='" + grounds + "'/></clipPath></defs>")
-Draw.raw("<g clip-path='url(#grounds)'>")
-for i = 0 to 13 {
-  for j = 0 to 8 {
-    let x = 77 + i * 50
-    let y = 150 + j * 56
-    Draw.line(x - 3, y, x + 3, y, "#c2c9a7")
-    Draw.line(x, y - 3, x, y + 3, "#c2c9a7")
-  }
-}
-for i = 0 to 1100 {
-  let x = 69 + 636 * Math.hash(i, 21)
-  let y = 145 + 422 * Math.hash(i, 22)
-  Draw.circle(x, y, 0.45 + Math.hash(i, 23) * 0.65, Draw.rgba(91, 116, 70, 36 / 255))
-}
-Draw.raw("</g>")
-
-// A small plan-view canopy, with an uneven crown and vein lines.
-fn tree(x, y, r, seed) {
-  let crown = "#789667"
-  if Math.hash(seed, 31) > 0.53 { crown = "#9aaa75" }
-  Draw.circle(x + 2, y + 2, r + 0.5, Draw.rgba(49, 73, 42, 34 / 255))
-  Draw.circle(x, y, r * 0.88, crown, {stroke: "#596f4d", "stroke-width": 0.8})
-  for k = 0 to 7 {
-    let a = k * 2 * Math.PI / 7 + Math.hash(seed, 32)
-    let vx = x + Math.cos(a) * r * 0.61
-    let vy = y + Math.sin(a) * r * 0.61
-    Draw.circle(vx, vy, r * (0.29 + 0.13 * Math.hash(k + seed, 33)), crown, {stroke: "#647c52", "stroke-width": 0.65})
-    Draw.line(x, y, vx, vy, Draw.rgba(50, 77, 44, 81 / 255))
-  }
-  Draw.circle(x, y, r * 0.15, "#c2ca93")
+fn words(x, y, content, size, color) {
+  Draw.text(x, y, content, size, color, {"font-family": "Georgia, serif", "text-anchor": "middle"})
 }
 
-let trees = [[109,256,10],[118,233,13],[145,208,11],[165,188,12],[184,181,9],[211,169,11],[242,164,8],[300,157,9],[320,162,8],[371,166,10],[398,163,8],[433,157,9],[467,158,10],[504,163,10],[535,174,12],[562,181,8],[590,194,12],[614,207,10],[634,223,11],[657,239,13],[669,257,10],[682,280,10],[686,302,7],[686,347,11],[678,378,9],[672,402,11],[661,431,12],[652,449,8],[640,468,9],[611,504,11],[587,518,9],[557,534,8],[528,539,6],[470,546,7],[429,547,9],[295,536,8],[268,535,10],[244,522,7],[212,517,9],[187,506,8],[158,503,10],[134,484,12],[116,469,7],[101,447,12],[93,418,10],[85,389,9],[84,359,7],[89,320,10],[96,297,9],[102,277,7]]
-for i = 0 to len(trees) {
-  let t = trees[i]
-  tree(t[0], t[1], t[2], i)
+fn note(x, y, content, size, color) {
+  Draw.text(x, y, content, size, color, {"font-family": "Georgia, serif"})
 }
 
-// Soft planting-bed outlines, before the individual plant symbols.
-Draw.path("M146 283 C138 253 161 227 195 222 C231 213 279 219 309 235 C328 249 325 282 311 303 C298 324 255 329 220 324 C178 326 151 315 146 283 Z", "#e7c8c4", {stroke: "#b58d83"})
-Draw.path("M400 237 C419 209 461 199 505 205 C552 207 589 229 612 260 C625 281 616 307 590 313 C559 321 531 305 501 304 C459 303 415 320 400 291 C392 276 390 253 400 237 Z", "#c4d3ac", {stroke: "#92a77b"})
-Draw.path("M126 394 C132 369 162 365 188 373 C212 381 228 369 257 374 C282 379 299 398 297 423 C296 456 271 486 237 487 C219 487 195 470 170 469 C139 464 115 429 126 394 Z", "#e8daa1", {stroke: "#b7ab70"})
-Draw.path("M348 389 C366 370 404 361 426 375 C450 390 463 426 461 453 C460 482 442 505 403 504 C377 500 357 472 346 447 C333 422 333 406 348 389 Z", "#d7d4ac", {stroke: "#a6a070"})
-Draw.path("M470 369 C485 345 520 350 550 357 C577 366 608 346 629 365 C650 384 635 421 611 434 C587 449 562 432 539 438 C509 447 485 434 471 409 C464 397 463 385 470 369 Z", "#c2d5b2", {stroke: "#9aac88"})
-Draw.path("M476 478 C485 457 507 452 527 456 C551 461 572 445 598 453 C618 459 611 481 588 493 C563 507 537 505 516 509 C493 513 467 501 476 478 Z", "#d9ccda", {stroke: "#ad9aaa"})
-
-// The walk network uses a shaded edge and a pale gravel center.
-fn walk(d: str, width: num) {
-  Draw.path(d, "none", {stroke: "#bba987", "stroke-width": width + 2.4, "stroke-linecap": "round", "stroke-linejoin": "round"})
-  Draw.path(d, "none", {stroke: "#f5e6c7", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round"})
+fn plate(x, y, content) {
+  let w = len(content) * 8 + 18
+  Draw.rect(x - w / 2, y - 14, w, 21, cream, {rx: 10, stroke: edge, "stroke-width": 1})
+  words(x, y + 1, content, 14, ink)
 }
-let loop = "M346 528 C276 531 225 515 161 484 C111 459 94 413 101 349 C105 292 125 234 185 207 C232 182 291 178 344 184 C412 183 479 166 542 192 C612 219 656 250 663 310 C674 369 659 443 627 475 C580 524 501 517 443 525 C411 529 380 529 346 528 Z"
-let cross = "M101 349 C193 340 232 352 283 357 C321 361 343 348 368 345 C419 330 436 317 489 325 C549 334 601 333 663 310"
-let avenue = "M346 566 L346 528 C348 478 310 447 320 400 C325 377 344 360 368 345 C391 326 383 292 371 269 C355 243 339 224 344 184"
-walk(loop, 14)
-walk(cross, 12)
-walk(avenue, 12)
-Draw.circle(368, 345, 12, "#f5e6c7")
-Draw.circle(368, 345, 6.5, "#8fb7b0", {stroke: "#9a9c79", "stroke-width": 1.2})
-Draw.circle(366.5, 343.5, 2, "#e1ece0")
 
-// Rose rosettes in four formal parterres.
-fn blossom(x, y, r, petal, heart) {
-  for k = 0 to 5 {
-    let a = k * 2 * Math.PI / 5
-    Draw.circle(x + Math.cos(a) * r * 0.56, y + Math.sin(a) * r * 0.56, r * 0.49, petal)
-  }
-  Draw.circle(x, y, r * 0.3, heart)
+fn bed(x, y, w, h, fill) {
+  Draw.rect(x + 3, y + 4, w, h, "rgba(40,55,30,0.22)", {rx: 16})
+  Draw.rect(x, y, w, h, fill, {rx: 16, stroke: soil, "stroke-width": 4})
 }
-for col = 0 to 2 {
-  for row = 0 to 2 {
-    let x = 192 + col * 78
-    let y = 250 + row * 37
-    Draw.ellipse(x, y, 32, 14, "#ce9c9b", {stroke: "#9e7676", "stroke-width": 0.85})
-    Draw.ellipse(x, y, 27, 10, "none", {stroke: "#e8bdb6", "stroke-width": 0.9})
-    for j = 0 to 15 {
-      let a = j * 2 * Math.PI / 15
-      let px = x + Math.cos(a) * 24 * (0.73 + 0.27 * Math.hash(j + 7 * row, 51))
-      let py = y + Math.sin(a) * 8
-      let petal = "#ab566d"
-      if (j + col + row) % 3 == 0 { petal = "#f1d3c5" }
-      blossom(px, py, 2.45, petal, "#f3d499")
-    }
-    blossom(x, y, 4.3, "#884760", "#f3d499")
+
+fn scatter(x, y, w, h, total, radius, color, seed) {
+  for i = 0 to total {
+    let px = Math.round(x + Math.rnd(i, 1, seed) * w)
+    let py = Math.round(y + Math.rnd(i, 2, seed) * h)
+    Draw.circle(px, py, radius, color)
   }
 }
 
-// Fern fronds and the woodland canopy.
-fn frond(x, y, size, angle) {
-  let c = Math.cos(angle)
-  let s = Math.sin(angle)
-  Draw.line(x, y, x + c * size, y + s * size, "#486a4b")
-  for k = 1 to 6 {
-    let t = k / 6
-    let b = size * t
-    let w = size * (1 - t) * 0.36
-    let px = x + c * b
-    let py = y + s * b
-    Draw.line(px, py, px + c * 3 - s * w, py + s * 3 + c * w, "#628356")
-    Draw.line(px, py, px + c * 3 + s * w, py + s * 3 - c * w, "#628356")
-  }
-}
-let grove = [[422,253,12],[442,232,14],[465,224,11],[486,232,15],[514,226,13],[538,239,15],[564,252,13],[585,271,16],[598,289,10],[417,278,9],[569,290,9]]
-for i = 0 to len(grove) {
-  let t = grove[i]
-  tree(t[0], t[1], t[2], 80 + i)
-}
-for i = 0 to 30 {
-  let x = 438 + 119 * Math.hash(i, 53)
-  let y = 252 + 31 * Math.hash(i, 54)
-  frond(x, y, 8 + 8 * Math.hash(i, 55), -2.65 + 2.1 * Math.hash(i, 56))
+fn tree(x, y, r, leaf) {
+  Draw.circle(x + 4, y + 5, r, "rgba(35,50,25,0.25)")
+  Draw.circle(x, y, r, leaf, {stroke: "#3f5a35", "stroke-width": 1.5})
+  Draw.circle(x - r * 0.3, y - r * 0.25, r * 0.55, "rgba(210,230,160,0.35)")
+  Draw.circle(x, y, 2, soil)
 }
 
-// Meadow grasses and scattered summer blooms.
-for i = 0 to 130 {
-  let u = 2 * Math.hash(i, 61) - 1
-  let v = 2 * Math.hash(i, 62) - 1
-  if u * u + v * v < 0.90 {
-    let x = 210 + 85 * u
-    let y = 424 + 49 * v
-    let bloom = "#b7863e"
-    if i % 4 == 0 { bloom = "#a26b86" }
-    if i % 4 == 1 { bloom = "#f7edc9" }
-    Draw.line(x, y + 4, x + 1, y - 2, "#8c925e")
-    if i % 3 != 0 { blossom(x + 1, y - 2, 1.8, bloom, "#8e6949") }
-  }
+fn walk(d, width, color) {
+  Draw.path(d, "none", {stroke: color, "stroke-width": width, "stroke-linejoin": "round"})
 }
 
-// Ordered herb beds with alternating leaf colors.
+fn path_name(x, y, content, turn) {
+  let spin = "rotate(" + str(turn) + " " + str(x) + " " + str(y) + ")"
+  Draw.text(x, y + 4, content, 11, "#5d4526", {"font-family": "Georgia, serif", "text-anchor": "middle", "letter-spacing": 2, "font-weight": "bold", transform: spin})
+}
+
+fn guide(y, color, name, plants) {
+  Draw.circle(748, y, 9, color, {stroke: soil, "stroke-width": 2})
+  note(766, y, name, 14, ink)
+  note(766, y + 17, plants, 11, "#66705a")
+}
+
+// Paper, title and lawn
+Draw.rect(0, 0, 960, 640, cream)
+Draw.rect(12, 12, 936, 616, "none", {stroke: edge, "stroke-width": 2})
+Draw.rect(18, 18, 924, 604, "none", {stroke: edge, "stroke-width": 0.8})
+words(480, 56, "Larkspur Botanical Garden", 32, ink)
+words(480, 80, "Visitor map of walks and planting beds", 13, "#6f7a5f")
+Draw.rect(36, 96, 672, 512, "#b9ca8c", {rx: 10, stroke: "#4f6b3e", "stroke-width": 5})
+scatter(46, 106, 652, 492, 650, 1.4, "#9db572", 11)
+scatter(46, 106, 652, 492, 350, 1.1, "#d2dea8", 23)
+
+// Walks with shared junctions
+let loop_walk = "M 170 220 L 574 220 Q 614 220 614 260 L 614 460 Q 614 500 574 500 L 170 500 Q 130 500 130 460 L 130 260 Q 130 220 170 220 Z"
+let cross_walk = "M 39 350 L 705 350"
+let main_walk = "M 372 186 L 372 608"
+walk(loop_walk, 28, edge)
+walk(cross_walk, 30, edge)
+walk(main_walk, 34, edge)
+walk(loop_walk, 22, gravel)
+walk(cross_walk, 24, gravel)
+walk(main_walk, 28, gravel)
+
+// Glasshouse
+bed(292, 110, 160, 82, "#bfdcd8")
+for i = 1 to 8 {
+  Draw.line(292 + i * 20, 112, 292 + i * 20, 190, "#6f9995")
+}
+Draw.line(294, 151, 450, 151, "#f4fbf8", {"stroke-width": 4})
+plate(372, 156, "Glasshouse")
+
+// Alpine rockery
+bed(54, 112, 146, 84, "#c8c1ab")
+for i = 0 to 22 {
+  let x = Math.round(68 + Math.rnd(i, 3, 5) * 114)
+  let y = Math.round(124 + Math.rnd(i, 4, 5) * 58)
+  let points = str(x - 10) + "," + str(y + 5) + " " + str(x - 3) + "," + str(y - 7) + " " + str(x + 8) + "," + str(y - 3) + " " + str(x + 10) + "," + str(y + 6)
+  Draw.polygon(points, "#97968b", {stroke: "#6d6c63", "stroke-width": 1})
+}
+scatter(64, 122, 126, 64, 38, 2.5, "#f3e9f4", 8)
+plate(127, 160, "Alpine Rockery")
+
+// Bamboo grove
+bed(544, 112, 146, 84, "#a9bd6d")
+for i = 0 to 42 {
+  let x = Math.round(557 + Math.rnd(i, 5, 9) * 116)
+  let y = Math.round(128 + Math.rnd(i, 6, 9) * 58)
+  Draw.line(x, y + 8, x + 2, y - 10, "#5f7d2e", {"stroke-width": 3})
+  Draw.line(x + 2, y - 8, x + 10, y - 12, "#7f9e3d", {"stroke-width": 3, "stroke-linecap": "round"})
+}
+plate(617, 160, "Bamboo Grove")
+
+// Rose garden
+bed(160, 248, 180, 76, "#87a666")
 for row = 0 to 3 {
-  let y = 397 + row * 23
-  let left = 354 + row * 6
-  let span = 72 - row * 2
-  Draw.rect(left, y, span, 13, "#b2b283", {rx: 6, stroke: "#959467", "stroke-width": 0.75})
-  for j = 0 to 9 {
-    let x = left + 6 + j * (span - 12) / 8
-    Draw.ellipse(x, y + 5, 2.9, 2, "#72835c")
-    Draw.ellipse(x + 1, y + 8, 2.5, 1.8, "#e0ddad")
+  for col = 0 to 8 {
+    let x = 176 + col * 21
+    let y = 263 + row * 23
+    Draw.circle(x, y, 8, "#4f7743")
+    Draw.circle(x, y, 5, "#c8566b")
+    Draw.circle(x - 1, y - 1, 2, "#f0a7ae")
   }
 }
+plate(250, 291, "Rose Garden")
 
-// The lily pond, with its shallows, surface ripples and floating pads.
-let pond = "M478 379 C490 357 519 360 548 369 C574 379 602 357 621 373 C637 386 626 409 608 423 C589 437 567 420 541 427 C514 436 487 421 479 406 C473 395 474 388 478 379 Z"
-Draw.path(pond, "#a1c7bf", {stroke: "#5f8e83", "stroke-width": 1.2})
-Draw.path("M488 382 C503 365 524 369 549 377 C573 385 600 369 615 380 C629 389 614 410 601 415 C584 423 565 413 541 419 C520 426 498 416 489 400 C485 394 485 387 488 382 Z", "#7daca9")
-Draw.path("M491 385 q11 -4 22 0 M509 409 q11 -4 22 0 M553 392 q11 -4 22 0 M580 404 q10 -4 20 0 M603 387 q7 -3 14 0 M531 382 q7 -2 12 1", "none", {stroke: "#b5d5c9", "stroke-width": 1.1, "stroke-linecap": "round"})
-let pads = [[495,394],[505,389],[514,398],[531,388],[563,401],[573,405],[582,392],[598,397],[606,391],[615,399],[548,414]]
-for i = 0 to len(pads) {
-  let p = pads[i]
-  Draw.ellipse(p[0], p[1], 5.4, 3.3, "#597f62")
-  Draw.line(p[0], p[1], p[0] + 4, p[1] - 1.7, "#a1c7a5")
-  if i % 3 == 1 { blossom(p[0] - 1, p[1] - 2, 2.8, "#f0d3ca", "#c89550") }
-}
-
-// Rocks and low cushions in the alpine bed.
-for i = 0 to 44 {
-  let u = 2 * Math.hash(i, 71) - 1
-  let v = 2 * Math.hash(i, 72) - 1
-  if u * u + v * v < 0.83 {
-    let x = 542 + 66 * u
-    let y = 481 + 19 * v - 8 * u
-    if i % 3 == 0 {
-      let r = 3 + 5 * Math.hash(i, 73)
-      let points = str(x - r) + "," + str(y + 1) + " " + str(x - r * 0.35) + "," + str(y - r * 0.66) + " " + str(x + r * 0.65) + "," + str(y - r * 0.52) + " " + str(x + r) + "," + str(y + r * 0.27) + " " + str(x + r * 0.24) + "," + str(y + r * 0.48)
-      Draw.polygon(points, "#b4a8ab", {stroke: "#8a7d88", "stroke-width": 0.8})
-      Draw.line(x - r * 0.35, y - r * 0.66, x + r * 0.24, y + r * 0.48, "#d7c9c8")
-    } else {
-      Draw.ellipse(x, y, 3.7, 2.2, "#84906c")
-      blossom(x + 1, y - 1.6, 1.7, "#a780a4", "#efddb6")
-    }
+// Herb beds
+bed(404, 248, 180, 76, "#d5c394")
+let herbs = ["#6f9a55", "#a8bd78", "#4f8467", "#8fae8c"]
+for row = 0 to 2 {
+  for col = 0 to 4 {
+    let x = 414 + col * 42
+    let y = 256 + row * 33
+    Draw.rect(x, y, 34, 27, soil, {rx: 3})
+    scatter(x + 5, y + 5, 24, 17, 14, 3, herbs[(row + col) % 4], row * 10 + col)
   }
 }
+plate(494, 291, "Herb Beds")
 
-// Names are placed directly on the beds, with matching legend numbers.
-fn badge(x, y, n, color) {
-  Draw.circle(x, y, 9, color, {stroke: paper, "stroke-width": 1})
-  Draw.text(x, y + 3.6, n, 10, "#fff9ed", {class: "number"})
+// Lavender rows
+bed(160, 376, 180, 100, "#b5a57c")
+for row = 0 to 5 {
+  let y = 389 + row * 18
+  Draw.line(172, y, 328, y, "#718758", {"stroke-width": 8, "stroke-linecap": "round"})
+  scatter(172, y - 5, 156, 8, 40, 2.4, "#8267ad", 40 + row)
 }
-fn bed_label(x, y, n, title, color) {
-  badge(x, y - 21, n, color)
-  Draw.text(x, y, title, 15, ink, {class: "bedname"})
+plate(250, 431, "Lavender Rows")
+
+// Meadow border
+bed(404, 376, 180, 100, "#a5b96b")
+scatter(414, 386, 160, 80, 60, 3, "#f4cc4d", 61)
+scatter(414, 386, 160, 80, 55, 3, "#fffaf0", 62)
+scatter(414, 386, 160, 80, 40, 3, "#db7444", 63)
+scatter(414, 386, 160, 80, 30, 2.5, "#5677b5", 64)
+plate(494, 431, "Meadow Border")
+
+// Woodland shade
+bed(54, 524, 260, 72, "#718a54")
+for i = 0 to 11 {
+  tree(75 + i * 22, 543 + (i % 3) * 16, 17, "#57784a")
 }
-bed_label(232, 311, "1", "Rose Parterre", rose)
-bed_label(500, 290, "2", "Fern Glade", fern)
-bed_label(210, 437, "3", "Pollinator Meadow", meadow)
-bed_label(398, 456, "4", "Herb Garden", herb)
-bed_label(553, 410, "5", "Lily Pond", water)
-bed_label(544, 491, "6", "Alpine Bed", rock)
+scatter(64, 534, 238, 52, 45, 2, "#e8edd2", 77)
+plate(184, 565, "Woodland Shade")
 
-// Small engraved nameplates follow the direction of the walks.
-fn route_plate(x, y, w, title, twist) {
-  Draw.raw("<g transform='rotate(" + str(twist) + " " + str(x) + " " + str(y) + ")'>")
-  Draw.rect(x - w / 2, y - 8, w, 16, "#f7e9cb", {rx: 7, stroke: "#c5b08c", "stroke-width": 0.75})
-  Draw.text(x, y + 3.5, title, 9.7, "#584f3b", {class: "route"})
-  Draw.raw("</g>")
+// Lily pond
+Draw.ellipse(590, 559, 104, 40, "#c9bd98", {stroke: edge, "stroke-width": 2})
+Draw.ellipse(590, 559, 95, 33, "#78afb5")
+Draw.path("M 515 558 Q 535 548 555 556 M 620 577 Q 640 569 662 573", "none", {stroke: "#cfe8e6", "stroke-width": 2})
+for i = 0 to 9 {
+  let x = 525 + i * 16
+  let y = 542 + (i % 3) * 16
+  Draw.ellipse(x, y, 8, 5, "#4e8454")
+  if i % 3 == 0 {
+    Draw.circle(x + 2, y - 2, 3, "#f5c2cf")
+  }
 }
-route_plate(251, 187, 110, "GARDEN LOOP", -10)
-route_plate(206, 348, 106, "MEADOW WALK", 3)
-route_plate(356, 240, 104, "CEDAR AVENUE", 62)
+plate(590, 564, "Lily Pond")
 
-Draw.circle(346, 556, 10.5, ink, {stroke: paper, "stroke-width": 1.2})
-Draw.polygon("346,550 351,558 347,557 347,562 345,562 345,557 341,558", paper)
-Draw.text(346, 590, "MAIN ENTRANCE", 11, ink, {class: "caps center"})
+// Fountain
+Draw.circle(372, 350, 36, "#c9bd98", {stroke: edge, "stroke-width": 2})
+Draw.circle(372, 350, 27, "#78afb5")
+Draw.circle(372, 350, 16, "none", {stroke: "#d8efec", "stroke-width": 2})
+Draw.circle(372, 350, 7, cream, {stroke: edge, "stroke-width": 2})
 
-// North arrow, grid scale and planting key.
-Draw.text(82, 159, "N", 12, ink, {class: "caps center"})
-Draw.circle(82, 188, 17, "none", {stroke: rule, "stroke-width": 0.8})
-Draw.line(61, 188, 103, 188, rule)
-Draw.polygon("82,165 89,193 82,189 75,193", ink)
-Draw.polygon("82,211 75,193 82,189 89,193", "#d1c9ac", {stroke: ink, "stroke-width": 0.8})
-
-Draw.line(721, 136, 721, 594, rule)
-Draw.text(744, 157, "PLANTING BEDS", 11, muted, {class: "caps"})
-let names = ["Rose Parterre", "Fern Glade", "Pollinator Meadow", "Herb Garden", "Lily Pond", "Alpine Bed"]
-let notes = ["Old garden roses", "Ferns and woodland sedges", "Native flowers and grasses", "Culinary and fragrant herbs", "Water lilies and rushes", "Saxifrages and stonecrops"]
-let colors = [rose, fern, meadow, herb, water, rock]
-for i = 0 to 6 {
-  let y = 189 + i * 49
-  badge(753, y - 4, str(i + 1), colors[i])
-  Draw.text(770, y, names[i], 15, ink, {class: "serif"})
-  Draw.text(770, y + 16, notes[i], 10.4, muted, {class: "copy"})
-  Draw.line(744, y + 26, 910, y + 26, "#d8cfb6")
+// Specimen trees in open lawn
+let spots = [[66, 244], [88, 290], [65, 390], [90, 437], [70, 483], [662, 244], [680, 294], [658, 397], [684, 444], [660, 484], [236, 132], [260, 179], [490, 128], [512, 178]]
+for i = 0 to len(spots) {
+  let spot = spots[i]
+  tree(spot[0], spot[1], 15 + (i % 3) * 3, "#739a55")
 }
-Draw.text(744, 476, "MAP KEY", 11, muted, {class: "caps"})
-Draw.rect(745, 489, 29, 8, "#f5e6c7", {rx: 4, stroke: "#bba987"})
-Draw.text(783, 497, "Garden path", 11, ink, {class: "copy"})
-tree(760, 517, 7, 200)
-Draw.text(783, 521, "Tree canopy", 11, ink, {class: "copy"})
-Draw.rect(746, 536, 27, 8, "#a1c7bf", {rx: 4, stroke: "#5f8e83"})
-Draw.text(783, 544, "Water", 11, ink, {class: "copy"})
-Draw.rect(746, 569, 29, 5, ink)
-Draw.rect(775, 569, 29, 5, paper, {stroke: ink, "stroke-width": 0.8})
-Draw.rect(804, 569, 29, 5, ink)
-Draw.text(746, 589, "0", 9, muted, {class: "copy"})
-Draw.text(797, 589, "20", 9, muted, {class: "copy"})
-Draw.text(825, 589, "30 m", 9, muted, {class: "copy"})
+
+// Walk names
+path_name(250, 350, "FERN LANE", 0)
+path_name(494, 350, "FERN LANE", 0)
+path_name(372, 444, "LIME WALK", -90)
+path_name(372, 263, "LIME WALK", -90)
+path_name(252, 220, "ORCHARD LOOP", 0)
+path_name(494, 500, "ORCHARD LOOP", 0)
+path_name(130, 424, "ORCHARD LOOP", -90)
+
+// Entrance
+Draw.rect(348, 592, 8, 20, ink)
+Draw.rect(388, 592, 8, 20, ink)
+plate(437, 594, "South Gate")
+
+// Planting guide
+words(824, 116, "Planting Guide", 19, ink)
+Draw.line(736, 128, 912, 128, edge)
+guide(148, "#bfdcd8", "Glasshouse", "Orchids, palms, citrus")
+guide(194, "#c8c1ab", "Alpine Rockery", "Saxifrage, thyme, sedum")
+guide(240, "#a9bd6d", "Bamboo Grove", "Black and golden bamboo")
+guide(286, "#c8566b", "Rose Garden", "Damask and climbing roses")
+guide(332, "#6f9a55", "Herb Beds", "Sage, mint, chives, basil")
+guide(378, "#8267ad", "Lavender Rows", "English and French lavender")
+guide(424, "#f4cc4d", "Meadow Border", "Daisy, poppy, cornflower")
+guide(470, "#57784a", "Woodland Shade", "Ferns, hostas, wood anemone")
+guide(516, "#78afb5", "Lily Pond", "Water lilies and iris")
+
+// Compass and scale
+Draw.circle(756, 576, 22, "none", {stroke: edge, "stroke-width": 1.5})
+Draw.polygon("756,556 763,576 756,572 749,576", ink)
+Draw.polygon("756,596 763,576 756,580 749,576", "#bca97f")
+words(756, 551, "N", 12, ink)
+Draw.rect(808, 576, 40, 7, ink)
+Draw.rect(848, 576, 40, 7, cream, {stroke: ink, "stroke-width": 1})
+words(808, 599, "0", 11, ink)
+words(888, 599, "40 m", 11, ink)
 
 Draw.save_svg("docs/garden.svg", 960, 640)
