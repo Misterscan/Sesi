@@ -2161,9 +2161,11 @@ Draws raster shape primitives directly into the raster pixel buffer:
 
 Text options include `"font-family"`, `"font-weight"`, `"font-style"`, `"letter-spacing"`, `"line-height"`, `"text-anchor"` (`"start"`, `"middle"`, or `"end"`), `stroke`, `"stroke-width"`, and `opacity` (0–1). Letter spacing, line height, and stroke width use pixels. Font family, weight, or style supplied with a classic face selects smooth rendering. Bitmap options support spacing, alignment, outlines, line height, and opacity. Named raster gradients can be used as the text color.
 
+`pixel_text` renders color emoji using bundled Noto Color Emoji in both bitmap and smooth faces. Joined sequences, skin tones, flags, keycaps, and emoji variation selectors are supported. Bitmap emoji occupy a `7 * scale` square; mixed smooth lines use native text shaping with a top-left line origin before anchor adjustment. Emoji retain intrinsic colors under text gradients and outlines, while text alpha and `opacity` still apply. SVG `Draw.text` uses the viewer's font support rather than this raster emoji renderer. See the [emoji example](../examples/drawing/emoji-text.sesi).
+
 Smooth `pixel_text` faces preserve fractional scales and use a nominal font size of `max(8, 7 * max(1, scale))` pixels. For a 16px font, pass `16 / 7` as the scale. The `classic` bitmap face keeps integral cells with `max(1, floor(scale))`. Coordinates and scale must be finite.
 
-Smooth text preserves leading/repeated spaces and font side bearings. `(x, y)` is the line origin, with a baseline at `y + nominal_font_size`; text is not cropped and repositioned per token. Calls with equal Y and nominal font size therefore retain a common baseline. Explicit newlines advance by `1.4 * nominal_font_size`, including blank lines. A whitespace-only string paints no pixels. See [Raster text sizing and layout](../getting-started/SVG-AND-PIXELS.md#raster-text-sizing-and-layout).
+Smooth text without emoji preserves leading/repeated spaces and font side bearings. `(x, y)` is the line origin, with a baseline at `y + nominal_font_size`; text is not cropped and repositioned per token. Calls with equal Y and nominal font size therefore retain a common baseline. Mixed emoji lines use the top-left origin described above. Explicit newlines advance by `1.4 * nominal_font_size`, including blank lines. A whitespace-only string paints no pixels. See [Raster text sizing and layout](../getting-started/SVG-AND-PIXELS.md#raster-text-sizing-and-layout).
 
 ### pixel_grid(grid, palette, scale = 1, x = 0, y = 0)
 

@@ -81,7 +81,7 @@ const drawUsage: Record<string, string> = {
   pixel_ring: 'Paint a ring using its radius and thickness.',
   pixel_arc: 'Paint an arc. Angles are in degrees and the raster Y axis points down.',
   pixel_bezier: 'Paint a quadratic Bézier curve given start, control, and end coordinates.',
-  pixel_text: 'Paint text from its line origin. The classic (also 5x7 or bitmap) face uses integral cells. Smooth faces use nominal size max(8, 7 * max(1, scale)) and a baseline one nominal size below y. Faces: bubble, impact, sans, light, serif, mono, script, comic, marker, wide, italic, outline. Optional options object: "font-family", "font-weight", "font-style", "letter-spacing", "line-height", "text-anchor" (start/middle/end), stroke, "stroke-width", opacity. Spacing, line height and stroke width are in pixels. Font family/weight/style on classic select smooth rendering. Use finite coordinates and scale.',
+  pixel_text: 'Paint text from its line origin. The default font face uses integral cells. Smooth faces use nominal size max(8, 7 * max(1, scale)) and a baseline one nominal size below y. Faces: bubble, impact, sans, light, serif, mono, script, comic, marker, wide, italic, outline. Optional options object: "font-family", "font-weight", "font-style", "letter-spacing", "line-height", "text-anchor" (start/middle/end), stroke, "stroke-width", opacity. Spacing, line height and stroke width are in pixels. Font family/weight/style on classic select smooth rendering. Use finite coordinates and scale.',
   pixel_grid: 'Paint a palette-indexed grid. Rows are arrays of keys or strings of single-character keys. Scale is a positive whole-pixel cell size after flooring; x/y offset the grid. Define a color for each key.',
   save_png: 'Write the composited raster buffer as RGBA PNG. Pixels outside the canvas are omitted. Background accepts the same colors as pixel. Set export_layers=true as the fifth argument to also write full-size transparent PNGs for individual layers, named <stem>_<order>_<layer>.png. Layer opacity is preserved; hidden layers are exported individually.',
 };
@@ -152,11 +152,12 @@ The program creates one image.
 For raster pixel scenes, construct the artwork with Draw.pixel and the raster drawing primitives. Compute color, coverage, shading, texture, and compositing as needed for the requested scene and aesthetic. A PNG export alone does not satisfy a request for pixel-based construction: do not substitute layers of SVG-style path data through pixel_path for the requested raster scene. That is LAZY BEHAVIOR. Do NOT default to path silhouettes and flat layered fills across subjects out of convenience. ONLY SVG requests use vectors explicitly in their workflow.
 For PNGs, end with Draw.save_png(path, width, height, background?, export_layers?) with literal dimensions. Set export_layers to true when the user requests separate layer images. For text, use pixel_text or create custom typography relating to the users' request. Include exactly one final export call. Use a literal filename with the matching extension. Preserve an explicitly requested path exactly and escape backslashes in Sesi string literals. Canvas options override the brief.
 - You are NOT creating a style guide, design guide, or any form of documentation. Unless specificied otherwise, you are creating images. NOT presentation frames with metadata. THIS EXTENDS TO WEB DESIGN.
-- FOCUS ON GENERATING ACTUAL IMAGE CONTENT. No em-dashes, no forward slashes, no backslashes, and no other special punctuation outside of standard ASCII characters in image content.
+- FOCUS ON GENERATING ACTUAL IMAGE CONTENT. No em-dashes, no forward slashes, no backslashes, no AI-favored punctuation.
 - AVOID AI GENERATED PUNCTUATION, WORDING, AND MARKUP.
 - Reference attachments are visual guidance.
 
 Sesi requirements for the generated program:
+- Build the scene in isolated layers, keeping each element separate until compositing. Each Draw.layer() initiation can be edited by referencing its layer name and modifying its contents before final compositing. This allows you to build the scene incrementally and maintain full control over each element's appearance and placement as new layers are added.
 - Create reusable helper functions at the top of the program before any drawing operations.
 - Define every variable and function before use EXPLICITLY. Variables cannot be defined such as 'x = 42' if not declared before usage with 'let'. Unusued parameters should be prefixed with an underscore to prevent warnings. Do not define a variable if you aren't going to use it. Likewise, if you define a variable, you MUST use it. Same for functions.
 - Use let for bindings and fn for functions. Reserved keywords cannot be names. These include prompt, image, model, from, to, in, as, make, let, const, fn, if, else, while, for, return, break, continue, try, catch, finally, true, false, null, show, convert, async, await, structured_output, tool_call, memory, import, export, allow, and with.
@@ -164,6 +165,16 @@ Sesi requirements for the generated program:
 - Write fractional literals with a leading zero, such as 0.5.
 - Use integers for dimensions and for pixel coordinates. For computed paint opacity, round to a byte with Math.round(Math.clamp(a) * 255), then pass the byte divided by 255 to Draw.rgba. Skip zero-alpha marks. This keeps tiny values from becoming unsupported scientific-notation color strings.
 - Use if/else for conditional values. Sesi has no ternary operator.
+- Concatenate strings using 'prompt' blocks, as this ensures proper handling of long strings, variables, and avoids unintended line breaks or formatting issues:
+  let red = "#ff0000"
+  let green = "#00ff00"
+  let blue = "#0000ff"
+  prompt colors {"This example uses "red", "green", and "blue" for its colors."}
+  Draw.pixel_text(10, 10, "Red", red)
+  Draw.pixel_text(10, 20, "Green", green)
+  Draw.pixel_text(10, 30, "Blue", blue)
+  Draw.pixel_text(10, 40, colors, "#000000")
+  Draw.save_png("colors.png", 400, 50, "#ffffff")
 - Use &&, ||, and ! for logic. Follow the expression formatting rules above, including for string concatenation with +.
 - Separate statements with newlines or semicolons. Increment using counter = counter + 1. Sesi has no ++ or += operators, JavaScript template literals, or arrow functions.
 - Give loops terminating conditions and update while-loop counters. Numeric for ranges exclude their upper bound. Use while with an explicit counter update for custom strides. This applies to both PNG and SVG drawing operations.

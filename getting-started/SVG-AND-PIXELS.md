@@ -666,7 +666,7 @@ Draw.save_png("pixel_bezier.png", 100, 100)
 
 ### Antialiasing — `Draw.antialiasing`
 
-Call `Draw.antialiasing()` or `Draw.antialiasing(true)` to enable smooth fractional-coordinate edges for subsequent raster shapes. The renderer uses 64 subpixel samples and composites adjoining shapes within the active layer before averaging their edge coverage. Call `Draw.antialiasing(false)` to restore hard edges. The initial setting is off. Direct pixels and palette grids keep integral cells.
+Call `Draw.antialiasing()` or `Draw.antialiasing(true)` to enable smooth fractional-coordinate edges for subsequent raster shapes. The renderer uses 64 subpixel samples and composites adjoining shapes within the active layer before averaging their edge coverage. Call `Draw.antialiasing(false)` to restore hard edges. The initial setting is off. Direct pixels and palette grids keep integral cells. Native pixel text does not require antialiasing.
 
 ### Reusable Raster Gradients — `Draw.pixel_gradient`
 
@@ -718,7 +718,7 @@ Rasterizes text directly into the pixel buffer. The default `classic` face uses
 the built-in 5x7 bitmap font. All other faces (`bubble`, `impact`, `sans`,
 `light`, `serif`, `mono`, `script`, `comic`, `marker`, `wide`, `italic`, and
 `outline`) render smooth, antialiased, full-scale lettering using system fonts
-with fallbacks, so exact glyphs vary by machine.
+with fallbacks, so exact glyphs vary by machine. No antialiasing() call is needed for pixel text, only on custom typography drawn directly with the pixel buffer.
 
 ```
 Draw.pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})
@@ -771,6 +771,22 @@ Draw.save_png("styled_text.png", 400, 100, "#3759ac")
 ```
 
 The classic face supports spacing, alignment, line height, stroke, and opacity. Passing `"font-family"`, `"font-weight"`, or `"font-style"` with the classic face selects smooth raster text. A named pixel gradient can also be used as the text color.
+
+#### Emoji
+
+`Draw.pixel_text` supports color emoji in every face, including the default bitmap face. Emoji use a bundled Noto Color Emoji font, so they do not require an installed emoji font. Skin tones, joined profession and family sequences, flags, keycaps, and emoji variation selectors are shaped as complete graphemes.
+
+```sesi
+allow "std/draw" in as Draw
+
+Draw.pixel_text(20, 20, "Hello 😀 👩🏽‍💻 🇺🇸", "#ffffff", 6, "sans")
+Draw.pixel_text(20, 100, "BITMAP + ❤️", "#b9d8ef", 5)
+Draw.save_png("emoji-text.png", 640, 180, "#152030")
+```
+
+Bitmap letters retain their original glyphs; each emoji occupies a `7 * scale` pixel square plus the configured letter spacing. Mixed smooth text and emoji use native text shaping, with `(x, y)` at the rendered line's top-left before anchor adjustment. Emoji retain their intrinsic colors when a text color, gradient, or outline is selected. Text color alpha and the `opacity` option still apply to emoji. Explicit newlines and `line-height` work with mixed text.
+
+`Draw.text` writes SVG text and continues to use the SVG viewer's font support; it does not use the bundled raster emoji renderer.
 
 #### Raster text sizing and layout
 
@@ -828,7 +844,7 @@ Use `light` or `sans` for interface labels and `mono` for code and terminals. Th
 
 - **Width:** The `6 * scale` character advance belongs to `classic`. Smooth `mono` uses a system monospace font with fallbacks. An estimate such as `0.6 * nominal_font_size` (about 8.4px at scale `2`) needs calibration against the actual output; it is not an API guarantee. Proportional faces cannot use a fixed advance for every character. Never copy an advance from another face or scale.
 - **Whitespace:** Leading and repeated spaces are preserved for smooth faces. Pass an indented code line directly; do not also add a manual indentation offset. A string containing only whitespace paints no pixels.
-- **Baseline:** Smooth text retains its font origin and side bearings. Calls with the same Y and nominal font size share the baseline `y + font_size`; punctuation and descenders keep their normal positions. Y is the line origin, not the topmost visible pixel of each token. Prefer complete lines when possible. For colored tokens, calibrate horizontal advances for the selected font instead of copying bitmap metrics.
+- **Baseline:** Smooth text without emoji retains its font origin and side bearings. Calls with the same Y and nominal font size share the baseline `y + font_size`; punctuation and descenders keep their normal positions. Y is the line origin, not the topmost visible pixel of each token. Mixed emoji lines use the top-left origin described in [Emoji](#emoji). Prefer complete lines when possible. For colored tokens, calibrate horizontal advances for the selected font instead of copying bitmap metrics.
 - **Multiple lines:** Smooth text honors explicit newline characters, with baselines separated by `1.4 * nominal_font_size`. Blank lines retain that spacing. Choose text line breaks and panel dimensions explicitly, and check the longest label against panel edges. Increasing PNG dimensions alone does not resize existing content.
 
 ---
@@ -859,7 +875,7 @@ This saves `scene.png`, `scene_01_sky.png`, and `scene_02_sun_glow.png`. The ind
 ### Key Differences When Working With Full Resolutions:
 1. **Canvas Allocation**: `Draw.save_png(path, width, height, "transparent")` instructs the raster engine to write a complete width×height viewport. Any primitives placed outside that bounding box are clipped, and undefined pixels receive the specified background color (or transparency).
 2. **Scale Multipliers**:
-   - `Draw.pixel_text(x, y, text, color, scale, font)`: Smooth faces preserve fractional scales and use a nominal font size of `max(8, 7 * max(1, scale))` pixels. `classic` floors the scale to enlarge whole bitmap cells.
+   - `Draw.pixel_text(x, y, text, color, scale, font, options)`: Smooth faces preserve fractional scales and use a nominal font size of `max(8, 7 * max(1, scale))` pixels. `classic` floors the scale to enlarge whole bitmap cells.
    - `Draw.pixel_grid(grid, palette, scale)`: When using palette grids on an HD canvas, set `scale` (e.g., `32`, `64`, or `128`) so that character cells map to sizable multi-pixel blocks rather than single 1px dots.
 3. **Primitive Sizing**: Coordinates for `pixel_polygon`, `pixel_triangle`, `pixel_star`, `pixel_circle`, and `pixel_rect` must scale with the destination dimensions. Radius values of `40` to `100` and heights of `300` to `600` fill out a 720p or 1080p frame proportionally for reference.
 

@@ -3212,7 +3212,7 @@ function activate(context) {
         'pixel_text': {
             signature: 'pixel_text(x, y, text, color, scale = 1, font = "classic", options = {})',
             source: 'Drawing Standard Library (std/draw)',
-            description: 'Rasterizes bitmap or smooth text. Optional font-family, font-weight, font-style, letter-spacing, line-height, text-anchor, stroke, stroke-width, and opacity customize appearance.',
+            description: 'Rasterizes bitmap or smooth text with bundled color emoji, including joined sequences, skin tones, flags, and keycaps. Emoji retain intrinsic colors; alpha and opacity apply. Optional font-family, font-weight, font-style, letter-spacing, line-height, text-anchor, stroke, stroke-width, and opacity customize appearance.',
             example: 'allow "std/draw" in as Draw\nDraw.pixel_text(20, 20, "Bubble Text", "#79e6ff", 12, "bubble")'
         },
         'pixel_grid': {

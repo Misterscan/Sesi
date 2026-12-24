@@ -1,0 +1,6 @@
+Noto Color Emoji
+Source: https://github.com/googlefonts/noto-emoji
+Revision: 3f09871afd5de7289104b2feb6192f5c196af32a
+Font: 2D/fonts/Noto-COLRv1.ttf
+Local file: Noto-COLRv1.ttf
+License: SIL Open Font License 1.1; see NotoColorEmoji-LICENSE.txt

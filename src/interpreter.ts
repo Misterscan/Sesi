@@ -68,6 +68,7 @@ import { documentationSummary, normalizeDocumentation } from './documentation';
 import { desugarMakeStatement } from './make';
 import { drawingRepairModel, drawingRequest, drawingSource, validateDrawing } from './drawing';
 import { RasterAntialias, RasterGradients, RasterLayers, bumpMap, rasterOptions, rasterNumber, subpixelOffsets, fullSubpixelMask, withOpacity, type PixelBuffer, type PixelColor, type Point, type SubpixelMask } from './raster-draw';
+import { emojiBitmap, emojiLine, emojiSegments, hasEmoji, type TextBitmap } from './emoji-text';
 
 function getSharp(): typeof import('sharp') {
   // Core Text can fail to load fallback fonts in headless macOS processes.
@@ -4636,6 +4637,19 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         outline: { family: "Impact,Haettenschweiler,'Arial Narrow Bold','DejaVu Sans Condensed',sans-serif", weight: 900, letterSpacing: 0.02, stroke: 0.06, hollow: true, stretch: 'condensed' },
       };
 
+      const bitmapPixels = (image: TextBitmap, x: number, y: number, alpha = 1): PixelBuffer => {
+        const result: PixelBuffer = new Map();
+        for (let row = 0; row < image.height; row++) {
+          for (let col = 0; col < image.width; col++) {
+            const offset = (row * image.width + col) * 4;
+            const opacity = Math.round(image.data[offset + 3] * alpha);
+            if (opacity) result.set(`${Math.floor(x + col)},${Math.floor(y + row)}`,
+              [image.data[offset], image.data[offset + 1], image.data[offset + 2], opacity]);
+          }
+        }
+        return result;
+      };
+
       const drawStyledPixelText = async (
         x: number,
         y: number,
@@ -4661,6 +4675,48 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         const anchor = options['text-anchor'] ?? 'start';
         if (!['start', 'middle', 'end'].includes(String(anchor)) || strokeWidth < 0 || lineHeight <= 0 || opacity < 0 || opacity > 1) {
           throw new Error('pixel_text expects valid text-anchor, nonnegative stroke-width, positive line-height and opacity 0–1');
+        }
+        if (hasEmoji(text)) {
+          const rendered: PixelBuffer = new Map();
+          for (let index = 0; index < lines.length; index++) {
+            if (!lines[index].trim()) continue;
+            const line = await emojiLine(getSharp(), lines[index], {
+              size: fontSize,
+              family: String(options['font-family'] ?? spec.family),
+              weight: String(options['font-weight'] ?? spec.weight),
+              style: String(options['font-style'] ?? spec.style ?? 'normal'),
+              stretch: spec.stretch,
+              letterSpacing,
+            });
+            const left = x - (anchor === 'middle' ? line.text.width / 2 : anchor === 'end' ? line.text.width : 0);
+            const top = y + index * lineHeight;
+            const mask = bitmapPixels(line.text, left, top);
+            const textPaint = new Map<string, PixelColor>();
+            for (const [key, pixel] of mask) textPaint.set(key, [red, green, blue, Math.round(pixel[3] * alpha / 255)]);
+            if (strokeWidth > 0 && options.stroke !== 'none') {
+              const stroke = options.stroke === undefined
+                ? spec.hollow ? [red, green, blue, alpha] as PixelColor : [Math.round(red * 0.32), Math.round(green * 0.32), Math.round(blue * 0.32), alpha] as PixelColor
+                : parsePixelColor(options.stroke);
+              const radius = strokeWidth / 2;
+              for (const [key, pixel] of mask) {
+                const [px, py] = key.split(',').map(Number);
+                for (let dy = -Math.ceil(radius); dy <= Math.ceil(radius); dy++) {
+                  for (let dx = -Math.ceil(radius); dx <= Math.ceil(radius); dx++) {
+                    if (Math.hypot(dx, dy) > radius) continue;
+                    const point = `${px + dx},${py + dy}`;
+                    const coverage = Math.round(stroke[3] * pixel[3] / 255);
+                    const previous = rendered.get(point);
+                    if (!previous || previous[3] < coverage) rendered.set(point, [stroke[0], stroke[1], stroke[2], coverage]);
+                  }
+                }
+              }
+            }
+            if (!spec.hollow) paintBuffer(rendered, gradient ? gradients.apply(textPaint, gradient) : textPaint, true);
+            paintBuffer(rendered, bitmapPixels(line.emoji, left, top, alpha / 255), true);
+          }
+          if (opacity !== 1) for (const [key, pixel] of rendered) rendered.set(key, withOpacity(pixel, opacity));
+          paintBuffer(target, rendered, true);
+          return;
         }
         const textWidth = Math.ceil(Math.max(...lines.map(line => line.length)) * (fontSize * 1.5 + Math.max(0, letterSpacing)));
         const estimatedWidth = Math.max(1, textWidth * (anchor === 'middle' ? 2 : 1) + padding * 2);
@@ -4795,12 +4851,23 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
           throw new Error('pixel_text expects valid text-anchor, nonnegative stroke-width, positive line-height and opacity 0–1');
         }
         const color = gradient ? [255, 255, 255, 255] as PixelColor : parsePixelColor(colorVal);
-        const lines = custom ? str.replace(/\r\n?/g, '\n').split('\n') : [str];
+        const containsEmoji = hasEmoji(str);
+        const emojiPaint: PixelBuffer = new Map();
+        const lines = custom || containsEmoji ? str.replace(/\r\n?/g, '\n').split('\n') : [str];
         for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-          const line = [...lines[lineIndex]];
-          const width = Math.max(0, line.length * (5 * scale + spacing) - spacing);
+          const line = containsEmoji
+            ? emojiSegments(lines[lineIndex]).flatMap(part => part.emoji ? [part] : [...part.text].map(text => ({ text, emoji: false })))
+            : [...lines[lineIndex]].map(text => ({ text, emoji: false }));
+          const width = Math.max(0, line.reduce((sum, part) => sum + (part.emoji ? 7 : 5) * scale + spacing, 0) - spacing);
           let charOffset = anchor === 'middle' ? -width / 2 : anchor === 'end' ? -width : 0;
-          for (const ch of line) {
+          for (const part of line) {
+            const ch = part.text;
+            if (part.emoji) {
+              const image = await emojiBitmap(getSharp(), ch, 7 * scale);
+              paintBuffer(emojiPaint, bitmapPixels(image, startX + charOffset, startY + lineIndex * lineHeight, color[3] / 255), true);
+              charOffset += 7 * scale + spacing;
+              continue;
+            }
             const glyph = font5x7[ch] || font5x7[ch.toUpperCase()] || font5x7['?'];
             for (let row = 0; row < 7; row++) {
               const bits = glyph[row];
@@ -4835,6 +4902,8 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
         paintBuffer(rendered, gradient ? gradients.apply(mask, gradient) : mask, custom && strokeWidth > 0);
         if (opacity !== 1) for (const [key, pixel] of rendered) rendered.set(key, withOpacity(pixel, opacity));
         paintBuffer(target, rendered, custom);
+        if (opacity !== 1) for (const [key, pixel] of emojiPaint) emojiPaint.set(key, withOpacity(pixel, opacity));
+        paintBuffer(target, emojiPaint, true);
       };
 
       exports.set('pixel', {
