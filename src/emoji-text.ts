@@ -1,12 +1,13 @@
 import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { graphemeSegments } from 'unicode-segmenter/grapheme';
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const emojiPresentation = /\p{Emoji_Presentation}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F/u;
 
 export function emojiSegments(text: string): Array<{ text: string; emoji: boolean }> {
-  return Array.from(segmenter.segment(text), ({ segment }) => ({
+  // pkg's small-ICU builds cannot safely use Intl.Segmenter, even when present.
+  return Array.from(graphemeSegments(text), ({ segment }) => ({
     text: segment,
     emoji: !segment.includes('\uFE0E') && emojiPresentation.test(segment),
   }));
