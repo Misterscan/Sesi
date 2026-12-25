@@ -1016,6 +1016,10 @@ export fn logo(request, config) {
   let imgs = []
   let refinement = null
   let res = null
+  let meta = {}
+  let outputs = []
+  let metadataFile = ""
+  
   let typeBriefs = {
     auto: "Choose a single logo type that fits the request. If the request specifies a type, follow it.",
     wordmark: "Make the brand name the mark. Focus on distinctive lettering, spacing, and legibility. Do not add a standalone symbol.",
@@ -1032,9 +1036,7 @@ export fn logo(request, config) {
   let extension = "." + format
   if !ends_with(filename, extension) { raise_error("LogoError", "Output filename must end with " + extension + ".") }
   let stem = slice(filename, 0, len(filename) - len(extension))
-  if variations > 1 { filename = stem + "_ver" + str(variations) + extension }
-  let scriptFile = filename | swap(extension, ".sesi")
-  if exists(filename) || exists(scriptFile) { raise_error("LogoError", "Output artwork or drawing script already exists. Choose a fresh filename.")}
+  let scriptFile = ""
   if references != [] {
     for ref in references {
       if !exists(ref) { raise_error("FileError", ref + " doesn't exist, make sure you're passing the correct filename.") }
@@ -1075,48 +1077,66 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
     if variations > 1 {
       let i = 0
       while i < variations {
-        show "Generating variation" (i + 1) "of" variations "..."
+        filename = stem + "_ver" + str(i + 1) + extension
+        scriptFile = filename | swap(extension, ".sesi")
+        if exists(filename) || exists(scriptFile) { raise_error("LogoError", "Output artwork or drawing script already exists. Choose a fresh filename.")}
+        show "Generating variation" i + 1 "of" variations "..."
         res = track_drawing(promptText, {
-          model_name: modelName,
-          width: width,
-          height: height,
-          transparent: transparent,
-          format: format,
-          images: imgs,
-          filename: filename,
-          search: search_enabled,
-          cache: cache,
-          full: true
-        })
+                model_name: modelName,
+                width: width,
+                height: height,
+                transparent: transparent,
+                format: format,
+                images: imgs,
+                filename: filename,
+                search: search_enabled,
+                cache: cache,
+                full: true
+            }
+        )
+        meta = {
+            filename: filename,
+            brand_name: brandName,
+            logo_type: logoType,
+            enhancement: refinement,
+            drawing: res
+        }
+        outputs | push(meta)
+        metadataFile = swap(filename, extension, ".json")
         i = i + 1
       }
     } else {
-      res = track_drawing(promptText, {
-        model_name: modelName,
-        width: width,
-        height: height,
-        transparent: transparent,
-        format: format,
-        images: imgs,
-        filename: filename,
-        search: search_enabled,
-        cache: cache,
-        full: true
-      })
+        scriptFile = filename | swap(extension, ".sesi")
+        if exists(filename) || exists(scriptFile) { raise_error("LogoError", "Output artwork or drawing script already exists. Choose a fresh filename.")}
+        res = track_drawing(promptText, {
+                model_name: modelName,
+                width: width,
+                height: height,
+                transparent: transparent,
+                format: format,
+                images: imgs,
+                filename: filename,
+                search: search_enabled,
+                cache: cache,
+                full: true
+            }
+        )
+        meta = {
+            filename: filename,
+            brand_name: brandName,
+            logo_type: logoType,
+            enhancement: refinement,
+            drawing: res
+        }
+        outputs | push(meta)
+        metadataFile = swap(filename, extension, ".json")
     }
   } catch (e) { raise_error("LogoError", str(e)) }
   if !exists(filename) { raise_error("LogoError", "The drawing did not produce the expected logo: " + filename) }
-  let metadataFile = stem + ".json"
-  let meta = {
-    filename: filename,
-    brand_name: brandName,
-    logo_type: logoType,
-    enhancement: refinement,
-    drawing: res
-  }
-  write_file(metadataFile, meta | to_json)
+  for out in outputs { write_file(metadataFile, out | to_json) }
   if exists(metadataFile) { TERM.success("Logo metadata and generation log saved to '" + metadataFile + "'") }
-  return meta
+  if variations == 1 { return outputs[0] }
+  return outputs
 }
 
 /**
@@ -1130,8 +1150,8 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
     - style: The style of the diagram (default is "minimalist").
     - ratio: The aspect ratio of the diagram (default is "standard").
         - custom: Optional. An object specifying custom width and height for the diagram's aspect ratio (default is not set). Overrides aspect ratio preset if provided.
-    - kind: The format of the diagram, either "svg" or "png" (default is "svg").
-    - filename: The filename to save the generated diagram (default is "diagram_<timestamp>.svg").
+    - format: The format of the diagram, either "svg" or "png" (default is "png").
+    - filename: The filename to save the generated diagram (default is "diagram_<timestamp>.png").
     - cached: Boolean flag indicating whether to use cached diagrams if available (default is false).
     - images: An array of image file paths to use as references for the diagram (default is an empty array).
     - search_enabled: Boolean flag indicating whether to enable search for additional resources (default is true).
@@ -1144,8 +1164,8 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
 
   Example:
   ```sesi
-  let diagramData = diagram("User authentication for a web application", { type: "flowchart", theme: "dark", style: "corporate", ratio: "standard", kind: "png", filename: "auth_flow.png" })
-  show diagramData
+  let data = diagram("User authentication for a web application", { type: "flowchart", theme: "dark", style: "corporate", ratio: "standard", filename: "auth_flow.png" })
+  show data
   ```
 
   Notes:
@@ -1163,7 +1183,7 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     let theme = options.theme | to_lower || "light"
     let style = options.style | to_lower || "educational"
     let ratio = options.ratio | to_lower || "standard"
-    let format = options.format | to_lower || "svg"
+    let format = options.format | to_lower || "png"
     let filename = options.filename || "diagram_" + time() + "." + format
     let cached = options.cached || false
     let tokens = options.max_tokens || 25000
@@ -1295,9 +1315,12 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
         an empty array. Each file is read as text.
     - format: Optional output format; defaults to `"png"`.
     - cache: Optional drawing cache setting; defaults to `false`.
+    - search: Optional truthy value that enables search functionality; defaults to `false`.
     - filename: Optional output filename; defaults to `"poster_"`
         followed by a timestamp and the configured format extension.
     - enhance: Optional truthy value that enables prompt enhancement.
+    - refine: Optional truthy value that enables prompt refinement; defaults to `false`.
+    - refine_steps: Optional number of refinement steps; defaults to `1`.
 
   Returns:
   - None.
@@ -1331,7 +1354,9 @@ export fn poster(request, config) {
   let references = config.references || []
   let format = config.format || "png"
   let cache = config.cache || false
-  let search_enabled = false
+  let search_enabled =  config.search || false
+  let refine = config.refine || false
+  let refine_steps = config.refine_steps || 1
   let filename = config.filename || "poster_" + time() + "." + format
   let res = ""
   let refs = []
@@ -1387,7 +1412,51 @@ Content:" content}
   } catch (e) { raise_error("PosterError", str(e)) }
   let JSON = filename | swap("." + format, ".json")
   write_file(JSON, res | to_json)
-  if exists(JSON) { show "Poster metadata and generation log saved to '" + JSON + "'" }
+  if exists(JSON) {
+    if refine { show "Original poster metadata and generation log saved to '" + JSON + "'" }
+    else { show "Poster metadata and generation log saved to '" + JSON + "'" }
+  }
+  if refine {
+    let refined = ""
+    let step = 0
+    while step < refine_steps {
+      let newName = filename | swap("." + format, "_original_" + str(step) + "." + format)
+      let newNameScript = filename | swap("." + format, "_original_script_" + str(step) + ".sesi")
+      let scriptFile = filename | swap("." + format, ".sesi")
+      if !exists(scriptFile) { scriptFile = newNameScript }
+      try {
+        rename(scriptFile, newNameScript)
+        rename(filename, newName)
+        archive(newName)
+        archive(newNameScript)
+      } catch (e) { raise_error("FileError", str(e)) }
+      
+      prompt refineDrawing {"Review your generated poster and improve the composition for clarity, detail, and overall visual appeal. Do not diminish the quality of the original design, only enhance it where necessary.
+    Drafted poster script: "res.response}
+      try {
+        refined = track_drawing(refineDrawing, {
+          model_name: modelName,
+          width: 1080,
+          height: 1440,
+          format: format,
+          images: [newName],
+          filename: filename,
+          search: search_enabled,
+          cache: cache,
+          full: true
+        })
+      } catch (e) { raise_error("RefineError", str(e)) }
+      finally {
+        if exists(newName) { trash(newName) }
+        if exists(newNameScript) { trash(newNameScript) }
+        show "Backed up original poster and script to '.archive/" + newName + "' and '.archive/" + newNameScript + "'"
+      }
+      let refinedJSON = filename | swap("." + format, "_refined_" + str(step) + ".json")
+      write_file(refinedJSON, refined | to_json)
+      if exists(refinedJSON) { show "Refined poster metadata and generation log saved to '" + refinedJSON + "'" }
+      step = step + 1
+    }
+  }
 }
 
 /**
