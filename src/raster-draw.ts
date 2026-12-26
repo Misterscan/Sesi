@@ -24,7 +24,8 @@ export const withOpacity = (color: PixelColor, opacity: number): PixelColor =>
   [color[0], color[1], color[2], byte(color[3] * opacity)];
 
 // Eight regular samples per axis. Two 32-bit words retain their exact coverage.
-export const subpixelOffsets = Array.from({ length: 8 }, (_, i) => (i + 0.5) / 8 - 0.5);
+// Pixel (x, y) spans [x, x + 1) × [y, y + 1) for every sampled primitive.
+export const subpixelOffsets = Array.from({ length: 8 }, (_, i) => (i + 0.5) / 8);
 export type SubpixelMask = [number, number];
 export const fullSubpixelMask = (mask: SubpixelMask) => mask[0] === -1 && mask[1] === -1;
 

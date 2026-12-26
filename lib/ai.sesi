@@ -840,7 +840,7 @@ Extract:
       type: "banner",
       theme: "dark",
       style: "modern",
-      ratio: "medium",
+      ratio: {width: 1280, height: 720},
       kind: "png",
       filename: "bakery-banner.png",
       cached: true
@@ -865,17 +865,13 @@ export fn asset(request: string, options: object, provider: string = "gpt", conf
     let theme = options.theme || "light"
     if theme != "light" && theme != "dark" { raise_error("ValueError", "Invalid theme.") }
     let style = options.style || "modern"
-    if style != "modern" && style != "professional" && style != "retro" && style != "minimalist" && style != "expressive" { raise_error("ValueError", "Invalid style.") }
-    let ratio = options.ratio || "small"
+    let ratio = options.ratio
     if !is_object(ratio) { raise_error("ValueError", "Ratio must be an object with width and height.") }
-    let w = ratio.width
-    let h = ratio.height
-    if !is_number(w) || !is_number(h) { raise_error("TypeError", "Custom ratio must have numeric width and height.") }
-    if w <= 0 || h <= 0 { raise_error("ValueError", "Custom ratio must have positive width and height.") }
+    let w = ratio.width | num
+    let h = ratio.height | num
+    if !is_number(w) || !is_number(h) { raise_error("TypeError", "Ratio must have numeric width and height.") }
+    if w <= 0 || h <= 0 { raise_error("ValueError", "Ratio must have positive width and height.") }
     ratio = w + "x" + h
-    let aspect_ratio = ratio | split("x")
-    let w = aspect_ratio[0] | num
-    let h = aspect_ratio[1] | num
     let format = options.kind || "svg"
     if format != "svg" && format != "png" { raise_error("ValueError", "Invalid format.") }
     let filename = options.filename || style + "_asset_" + time() + "." + format
@@ -890,7 +886,7 @@ export fn asset(request: string, options: object, provider: string = "gpt", conf
     if !is_bool(transparent) { raise_error("ValueError", "Invalid transparent flag.") }
     let modelName = ""
     if provider == "gpt" { modelName = "gpt-6.2-sol" }
-    else if provider == "claude" { modelName = "claude-opus-5-5" }
+    else if provider == "claude" { modelName = "claude-sonnet-5-6" }
     else if provider == "gemini" { modelName = "gemini-helium" }
     else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-helium" }
     prompt illustration {"A "style" ("type") based on the user's request. Theme: '"theme"'.\n\n# IMPORTANT:
@@ -1145,13 +1141,13 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
   Parameters:
   - promptText: Description or requirements of the diagram to generate.
   - options: An object containing optional parameters for the diagram generation, such as:
-    - type: The type of diagram to generate (default is "auto").
-    - theme: The theme of the diagram, either "light" or "dark" (default is "light").
-    - style: The style of the diagram (default is "minimalist").
-    - ratio: The aspect ratio of the diagram (default is "standard").
+    - type: The type of diagram to generate (default is `auto`).
+    - theme: The theme of the diagram, either `light` or `dark` (default is `light`).
+    - style: The style of the diagram (default is `modern`).
+    - ratio: The aspect ratio of the diagram (default is `standard`).
         - custom: Optional. An object specifying custom width and height for the diagram's aspect ratio (default is not set). Overrides aspect ratio preset if provided.
-    - format: The format of the diagram, either "svg" or "png" (default is "png").
-    - filename: The filename to save the generated diagram (default is "diagram_<timestamp>.png").
+    - format: The format of the diagram, either `svg` or `png` (default is `png`).
+    - filename: The filename to save the generated diagram (default is `diagram_<timestamp>.png`).
     - cached: Boolean flag indicating whether to use cached diagrams if available (default is false).
     - images: An array of image file paths to use as references for the diagram (default is an empty array).
     - search_enabled: Boolean flag indicating whether to enable search for additional resources (default is true).
@@ -1169,11 +1165,11 @@ Use clean contours, deliberate spacing, and enough clear space around the mark. 
   ```
 
   Notes:
-  - Supported types are "auto", "flowchart", "architecture", "sequence", "erd", "class", "state", "network", "mindmap", "timeline", "infographic", and "illustration".
-  - Supported formats include "svg" and "png".
-  - Supported styles are "minimalist", "corporate", "editorial", "sketch", and "educational".
-  - Supported themes are "light" and "dark".
-  - Supported aspect ratios are "standard", "landscape", "portrait", "square", "banner", "ultra_wide", "document", "presentation", and "custom".
+  - Supported types are `auto`, `flowchart`, `architecture`, `sequence`, `erd`, `class`, `state`, `network`, `mindmap`, `timeline`, `infographic`, and `illustration`.
+  - Supported formats include `svg` and `png`.
+  - Supported styles are `minimalist`, `corporate`, `editorial`, `modern`, `sketch`, `educational`, `raw`, `memphis`, `village`, `cartoon`, `swiss`, `brutalist`, `retro`, `cyber`, `blueprint`, or a custom object defining the style.
+  - Supported themes are `light` and `dark`.
+  - Supported aspect ratios are `standard`, `landscape`, `portrait`, `square`, `banner`, `ultra_wide`, `document`, `presentation`, and `custom`.
   - The diagram is automatically saved to disk with the specified filename.
   - The returned value is a base64 encoded string of the diagram unless `config` is set to true, in which case detailed information is returned.
 */
@@ -1181,31 +1177,56 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     if !is_object(options) && !is_null(options) { raise_error("ParameterError", "Invalid options parameter " + options + ". Expected an object.")}
     let type = options.type | to_lower || "auto"
     let theme = options.theme | to_lower || "light"
-    let style = options.style | to_lower || "educational"
     let ratio = options.ratio | to_lower || "standard"
     let format = options.format | to_lower || "png"
     let filename = options.filename || "diagram_" + time() + "." + format
     let cached = options.cached || false
     let tokens = options.max_tokens || 25000
     if !is_number(tokens) { raise_error("ParameterError", "Invalid max_tokens parameter " + tokens + ". Expected an integer.") }
-    let images = options.images || []
     let search_enabled = options.search_enabled || true
     if !is_bool(search_enabled) { raise_error("ParameterError", "Invalid search_enabled parameter " + search_enabled + ". Expected a boolean.") }
+    let images = options.images || []
     if !is_array(images) { raise_error("ParameterError", "Invalid images parameter " + images + ". Expected an array.") }
-    for img in images { if !exists(img) { raise_error("FileError", img +" does not exist.") } }
-
+    for img in images { if !exists(img) { raise_error("FileError", img + " does not exist.") } }
     if theme != "light" && theme != "dark" { TERM.warning("Invalid theme specified. Defaulting to 'light'."); theme = "light" }
+
     let types = ["auto", "flowchart", "architecture", "sequence", "erd", "class", "state", "network", "mindmap", "timeline", "infographic", "illustration"]
-    let styles = {
-        minimalist: "Restrained palette, generous whitespace, simple geometry",
-        corporate: "Professional typography, structured grids, muted accent colors",
-        editorial: "Expressive typography, asymmetric composition, publication-style layout",
-        sketch: "Hand-drawn appearance, informal connectors, whiteboard aesthetic",
-        educational: "Clear annotations, explanatory labels, accessible visual hierarchy"
-    }
-    if !includes(types, type) { TERM.warning("Invalid diagram type specified. Defaulting to 'infographic'."); type = "infographic" }
+    if !includes(types, type) { TERM.warning("Invalid diagram type specified. Defaulting to 'auto'."); type = "auto" }
     if type == "auto" { type = "relevant to the user's request" }
-    if !includes(styles | keys, style) { TERM.warning("Invalid diagram style specified. Defaulting to 'minimalist'."); style = "minimalist" }
+
+    let styles = {
+        minimalist: "Restrained palette, generous whitespace, simple geometry, understated elegance",
+        corporate: "Professional typography, soft extruded shapes, subtle shadows, pastel color palette, tactile depth, structured grids, muted accent colors",
+        editorial: "Magazine-like rhythm, expressive serif type, asymmetric composition, dynamic visual storytelling",
+        modern: "Translucent surfaces, frosted glass effect, subtle shadows, layered depth, contemporary aesthetics",
+        sketch: "Chalk art style, rough textured lines, glowing chalk colors, deep matte chalkboard background, sketchy gradients",
+        raw: "Unprocessed, natural textures, raw handmade manifesto, imperfect typography, jagged marks, stark contrast",
+        memphis: "Squiggles, dots, diagonals, bright geometric forms, playful patterns",
+        educational: "Optimistic edutainment unites classical imagery, photographic specimens, richly composed learning collages, clear annotations, explanatory labels, accessible visual hierarchy",
+        village: "Handmade postmodern world of woodcut figures, Cubist faces, swirling natural symbols, richly layered pigments",
+        cartoon: "Exuberant kid-culture postmodernism, elastic lettering, zany cutouts, mischievous visual surprises.",
+        swiss: "Rigorous grid, purposeful type, clarity without compromise, minimalistic aesthetics",
+        brutalist: "Vibrant rigid grid cells, heavy outlines, hard shadows, tactile edge",
+        retro: "Mid-90s desktop portal, teal wallpaper, gray windows, heavy dithering, pixel icons",
+        cyber: "Mid-90s corporate futurism, manipulated imagery, experimental typography, sculpted multimedia interfaces",
+        blueprint: "Drafting lines, dimension marks, numbered callouts, technical annotations",
+        custom: ""
+    }
+    let style = options.style
+    if is_object(style) {
+        if is_null(style) || style == "" {
+            TERM.warning("Custom style specified but no custom style provided. Defaulting to 'modern'.")
+            style = "modern"
+        } else {
+            styles.custom = to_json_str(style)
+            style = "custom"
+        }
+    } else {
+        if is_null(style) || style == "" { style = "modern" }
+        style = style | to_lower
+    }
+    if !includes(styles | keys, style) { TERM.warning("Invalid diagram style specified. Defaulting to 'modern'."); style = "modern" }
+
     let sizes = {
         standard: { width: 1024, height: 768 },
         landscape: { width: 1600, height: 900 },
@@ -1232,6 +1253,7 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
         TERM.warning("Invalid diagram ratio specified. Defaulting to 'standard'.")
         ratio = "standard"
     }
+
     if get_ext(filename) != format { format = get_ext(filename) }
     if format != "svg" && format != "png" { raise_error("FormatError", "Invalid format specified. Only 'svg' and 'png' are supported.") }
     let modelName = ""
@@ -1240,6 +1262,7 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
     else if provider == "gemini" { modelName = "gemini-helium" }
     else { TERM.warning("Invalid provider specified. Defaulting to Gemini."); modelName = "gemini-helium" }
     style = style + ": " + styles[style | to_lower]
+
     prompt illustration {"A professional, accurate, detailed self-contained diagram ("type") based on the user's request. Theme: '"theme" mode'. Style: '"style"'.\n\n# IMPORTANT:
 (For SVGs)
 - Use reusable definitions and patterns.
@@ -1259,7 +1282,7 @@ export fn diagram(promptText: string, options: object, provider: string = "gpt",
 - No clipped content
 - No text outside the canvas
 - Sufficient padding around content
-- All requested concepts are represented\n\nPreserve the user's terminology and do not invent unsupported relationships or technical details.\nUser Request: " promptText}
+- All requested concepts are represented\n\nPreserve the user's terminology and do not invent unsupported relationships or technical details.\nUser Request:\n" promptText}
     show "Creating your" theme style type to_upper(format) "for" promptText "at" sizes[ratio].width + "x" + sizes[ratio].height + "..."
     let r = track_drawing(illustration, {
             model_name: modelName,

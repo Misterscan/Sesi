@@ -4247,8 +4247,8 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
               for (let i = 0; i + 1 < intersections.length; i += 2) {
                 // Each span is measured in the same global subpixel grid as
                 // the other shapes. Mark its horizontal samples in one step.
-                const start = Math.ceil((intersections[i] + 0.5) * 8 - 0.5);
-                const end = Math.ceil((intersections[i + 1] + 0.5) * 8 - 0.5);
+                const start = Math.ceil(intersections[i] * 8 - 0.5);
+                const end = Math.ceil(intersections[i + 1] * 8 - 0.5);
                 for (let x = Math.floor(start / 8); x * 8 < end; x++) {
                   const first = Math.max(0, start - x * 8);
                   const last = Math.min(8, end - x * 8);
@@ -4273,7 +4273,8 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
                 for (let sy = 0; sy < 8; sy++) {
                   let row = 0;
                   for (let sx = 0; sx < 8; sx++) {
-                    const px = px0 + subpixelOffsets[sx], py = py0 + subpixelOffsets[sy];
+                    // Stroke coordinates identify pixel centers, including integer hairlines.
+                    const px = px0 + subpixelOffsets[sx] - 0.5, py = py0 + subpixelOffsets[sy] - 0.5;
                     const t = length ? clamp((px * dx + py * dy) / length) : 0;
                     if ((px - t * dx) ** 2 + (py - t * dy) ** 2 <= 0.25) row |= 1 << sx;
                   }
@@ -4288,7 +4289,7 @@ private async evaluateToolCall(expr: ToolCallExpression): Promise<RuntimeValue> 
 
       const drawPixelRect = (x: any, y: any, w: any, h: any, colorVal: RuntimeValue, filled: boolean = true) => {
         if (antialias) {
-          const left = Number(x) - 0.5, top = Number(y) - 0.5;
+          const left = Number(x), top = Number(y);
           const right = left + Number(w), bottom = top + Number(h);
           if (right <= left || bottom <= top) return;
           sampleShape(left, top, right, bottom, colorVal, (px, py) =>
