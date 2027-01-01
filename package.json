@@ -95,6 +95,10 @@
     "cli"
   ],
   "author": "Misterscan",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Misterscan/Sesi.git"
+  },
   "license": "MIT",
   "engines": {
     "node": ">=22"
