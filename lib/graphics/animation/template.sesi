@@ -1,0 +1,34 @@
+let sample_styles = [
+  {
+    id: "pixel_art",
+    name: "Pixel Art",
+    aka: ["pixelart"],
+    description: "A style that emulates the look of retro video game graphics.",
+    details: "Uses small, distinct pixels to create images, often with limited color palettes.",
+    examples: ["Classic 8-bit and 16-bit video games"]
+  },
+  {
+    id: "stop_motion",
+    name: "Stop Motion",
+    aka: ["stopmotion"],
+    description: "A style that simulates the appearance of stop motion animation.",
+    details: "Involves capturing individual frames of physical objects and playing them in sequence to create motion.",
+    examples: ["Claymation films", "Puppet animation"]
+  },
+  {
+    id: "hand_drawn",
+    name: "Hand Drawn",
+    aka: ["handdrawn"],
+    description: "A style that mimics traditional hand-drawn animation.",
+    details: "Involves creating each frame by hand, often with visible brush strokes or pencil lines.",
+    examples: ["Classic Disney animations", "Studio Ghibli films"]
+  },
+  {
+    id: "3d",
+    name: "3D",
+    aka: ["cgi"],
+    description: "A style that uses three-dimensional computer graphics.",
+    details: "Involves creating models, textures, and lighting in a 3D space to produce animations.",
+    examples: ["Pixar films", "Blender animations"]
+  }
+]

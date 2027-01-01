@@ -16,7 +16,7 @@ allow "std/terminal" in with {color}
 fn theory(output: string = "text", both: bool = false) -> string {
     let message = color("
     /*
-        Welcome to Sesi 1.9.3-beta.
+        Welcome to Sesi 1.9.3.
         Sesi is a concise, readable scripting language for general programming,
         automation, creative tools, web services, and optional AI workflows.
     */
@@ -39,7 +39,7 @@ fn theory(output: string = "text", both: bool = false) -> string {
 
     * Practical Runtime Library: Built-ins and standard modules cover files, JSON, HTTP, databases, terminal interfaces, browser automation, drawing, audio, video, archives, cryptography, games, and process automation.
 
-    * Optional AI Primitives: prompt values work as ordinary text templates. Explicit model, image, video, speech, structured-output, tool, and memory features can use Gemini, OpenAI, or supported local models when a program needs them. Ordinary Sesi programs do not require an AI provider.
+    * Optional AI Primitives: prompt values work as ordinary text templates. Explicit model, image, video, speech, structured-output, tool, and memory features can use Gemini, OpenAI, Claude, or supported local models when a program needs them. Ordinary Sesi programs do not require an AI provider.
 
     * Safety by Default: Safe mode restricts filesystem access, process execution, browser automation, native servers, and other sensitive operations. Local mode is an explicit opt-in for trusted programs that require broader system access.
 

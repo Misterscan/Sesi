@@ -78,11 +78,11 @@ fn diff_value(before, after, path, changes) {
     let after_keys = keys(after)
     for key in before_keys {
       let child_path = path + "." + key
-      if contains(after_keys, key) { diff_value(before[key], after[key], child_path, changes)
+      if includes(after_keys, key) { diff_value(before[key], after[key], child_path, changes)
       } else { push(changes, "- " + child_path + ": " + to_json(before[key])) }
     }
     for key in after_keys {
-      if !contains(before_keys, key) { push(changes, "+ " + path + "." + key + ": " + to_json(after[key])) }
+      if !includes(before_keys, key) { push(changes, "+ " + path + "." + key + ": " + to_json(after[key])) }
     }
     return
   }

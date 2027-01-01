@@ -631,8 +631,8 @@ Converts all alphabetic characters in a string to uppercase.
 to_upper("hello")      // "HELLO"
 "hello" | to_upper
 
-to_upper("Sesi V1.9.3-beta")  // "SESI V1.9.3-beta"
-"Sesi V1.9.3-beta" | to_upper
+to_upper("Sesi V1.9.3")  // "SESI V1.9.3"
+"Sesi V1.9.3" | to_upper
 ```
 
 **Returns**: `string` or `null` if not a string
@@ -647,8 +647,8 @@ Converts all alphabetic characters in a string to lowercase.
 to_lower("SESI")      // "sesi"
 "SESI" | to_lower
 
-to_lower("Sesi V1.9.3-beta")  // "sesi v1.9.3-beta"
-"Sesi V1.9.3-beta" | to_lower
+to_lower("Sesi V1.9.3")  // "sesi v1.9.3"
+"Sesi V1.9.3" | to_lower
 ```
 
 **Returns**: `string` or `null` if not a string
@@ -3705,7 +3705,7 @@ JSON serialization and parsing are built in as `to_json(value)` for formatted ou
 ```sesi
 let original = {
   "project": "Sesi",
-  "version": "1.9.3-beta"
+  "version": "1.9.3"
 }
 let encoded = to_json(original)
 show from_json(encoded).project

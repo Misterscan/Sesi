@@ -1,0 +1,283 @@
+/**
+  Animation generation request module for creating, structuring, and validating Sesi animation scripts.
+
+  Imports:
+  - `animation_instruction` from `"context"`: Provides the system prompt instructions for generating animation scripts.
+  - `track_structured_model` from `"lib/usage"`: Executes a structured AI model call with schema validation and usage tracking.
+
+  Notes:
+  - Exposes the `request` function to orchestrate prompt building, model invocation, syntax validation, and automatic retry loops.
+*/
+allow "context" in with {animation_instruction}
+allow "lib/usage" in with {track_structured_model}
+allow "timestamp" in with {formattedTime}
+
+/**
+  Requests a structured animation script from an AI model and optionally validates its syntax with automatic retries.
+
+  Parameters:
+  - promptText: The natural-language description of the desired animation. Must be a non-empty string.
+  - options: An optional configuration object overriding default generation and validation settings. Allowed keys are:
+    - `model_name`: The AI model identifier to use. Defaults to the system's preferred model if not specified, with a fallback to `gpt-6.2-sol`.
+    - `cache`: Boolean flag controlling whether Sesi logic caching is enabled. Defaults to `true` if not specified.
+    - `max_tokens`: Maximum number of output tokens allowed for the model response. Defaults to 25000.
+    - `thinking`: Reasoning effort level passed to the model. Defaults to `medium`.
+    - `style`: Animation style applied to the generated animation. Defaults to `"Pixel Art"` if not specified.
+    - `width`: Canvas width in pixels. Defaults to 512 if not specified.
+    - `height`: Canvas height in pixels. Defaults to 512 if not specified.
+    - `transparent`: Boolean flag controlling whether the animation background is transparent. Defaults to `false` if not specified.
+    - `ext`: Output file extension. Defaults to `"gif"` if not specified.
+    - `filename`: Output animation filename. Defaults to `"animation_<timestamp>.<ext>"` if not specified.
+    - `images`: Array of reference image paths or inputs. Defaults to an empty array if not specified.
+    - `videos`: Array of reference video paths or inputs. Defaults to an empty array if not specified.
+    - `search`: Boolean flag enabling web search grounding. Defaults to `false` if not specified.
+    - `retries`: Maximum number of validation repair attempts. Defaults to 2 if not specified.
+    - `validate`: Boolean flag controlling whether the generated script is syntax-checked. Defaults to `true` if not specified.
+
+  Returns:
+  - The structured response object returned by `track_structured_model`, containing `title`, `canvas_size`, `fps`, `script`, `frames_directory`, `gif_path` (if `ext` is `"gif"`, otherwise empty string), `video_path` (if `ext` is one of `"mp4"`, `"webm"`, or `"avi"`, otherwise empty string), `details`, and `tags`.
+
+  Example:
+  ```sesi
+  let anim = animation("A bouncing neon ball on a dark grid", {
+    width: 640,
+    height: 480,
+    filename: "bounce.gif",
+    retries: 2,
+    validate: true
+  })
+  show "Title:" anim.response.title
+  write_file("animation.sesi", anim.response.script)
+  ```
+
+  Notes:
+  - Throws an `InputError` if `promptText` is empty, if an unrecognized option key is supplied, or if any option fails its type check.
+  - Selects a fallback repair model (`fix_model`) based on the `model_name` prefix (`gpt-`, `gemini-`, `claude-`).
+  - When `validate` is `true`, writes `response.script` to a temporary `.sesi` file and checks it using `sesi(temp, false, true)`. If validation fails, retries up to `retries` times before throwing a `ValidationError`.
+  - Temporary validation files are cleaned up using `trash(temp)` in a `finally` block.
+*/
+export fn animation(promptText: string, options: object = {}) {
+  if !promptText || trim(promptText) == "" { raise_error("InputError", "Prompt text cannot be empty or null, got: " + promptText) }
+  let exts = ["gif", "mp4", "webm", "avi"]
+  let opts = ["model_name", "cache", "max_tokens", "thinking", "transparent", "style", "width", "height", "filename", "images", "videos", "search", "retries", "validate", "ext"]
+  /**
+  * Default configuration values for animation generation requests.
+  *
+  * Fields:
+  * - model_name: Default AI model identifier, resolved from the `ANIMATION_MODEL` environment variable or `"gpt-6.2-sol"`.
+  * - cache: Boolean flag controlling whether Sesi logic caching is enabled (`true`).
+  * - max_tokens: Maximum number of output tokens allowed for the model response (`25000`).
+  * - thinking: Reasoning effort level passed to the model (`"medium"`).
+  * - style: Animation style applied to the generated animation, defaulting to `"Pixel Art"`.
+  * - width: Default canvas width in pixels (`512`).
+  * - height: Default canvas height in pixels (`512`).
+  * - transparent: Boolean flag controlling whether the animation background is transparent (`false`).
+  * - ext: Default output file extension (`"gif"`).
+  * - filename: Default output animation filename (`"animation_<timestamp>.gif"`).
+  * - images: Array of reference image paths or inputs (`[]`).
+  * - videos: Array of reference video paths or inputs (`[]`).
+  * - search: Boolean flag enabling web search grounding (`false`).
+  * - retries: Maximum number of validation repair attempts (`3`).
+  * - validate: Boolean flag controlling whether the generated script is syntax-checked (`true`).
+  *
+  * Notes:
+  * - Any key present in the caller's `options` object overrides the corresponding field in `defaults`.
+  *
+  * Output:
+  * - A reference object used to populate and validate runtime options inside `request`.
+  */
+  let defaults = {
+    model_name: env("ANIMATION_MODEL", "gpt-6.2-sol"),
+    cache: true,
+    max_tokens: 25000,
+    thinking: "medium",
+    style: "Pixel Art",
+    transparent: false,
+    width: 512,
+    height: 512,
+    ext: exts[0],
+    filename: "animation_" + formattedTime() + "." + exts[0],
+    images: [],
+    videos: [],
+    search: false,
+    retries: 2,
+    validate: true
+  }
+  for choice in keys(options) { if !includes(opts, choice) { raise_error("InputError", "Invalid option: " + choice + "\nOnly allowed options are: " + join(opts, ", ")) } }
+  let model_name = options.model_name || defaults.model_name
+  let fix_model = ""
+  if model_name | starts_with("gpt-") { fix_model = "gpt-6-luna" }
+  else if model_name | starts_with("gemini-") { fix_model = "gemini-3.5-flash-lite" }
+  else if model_name | starts_with("claude-") { fix_model = "claude-haiku-5-5" }
+  else { fix_model = "gemini-3.5-flash-lite" }
+  let cache = options.cache || defaults.cache
+  let max_tokens = options.max_tokens | num || defaults.max_tokens
+  let thinking = options.thinking || defaults.thinking
+  let style = options.style || defaults.style
+  let transparent = options.transparent || defaults.transparent
+  let ext = options.ext || defaults.ext
+  let width = options.width | num || defaults.width
+  let height = options.height | num || defaults.height
+  let filename = options.filename || defaults.filename
+  let images = options.images || defaults.images
+  let videos = options.videos || defaults.videos
+  let search = options.search || defaults.search
+  let retries = options.retries | num || defaults.retries
+  let validate = options.validate || defaults.validate
+  if !is_bool(transparent) { raise_error("InputError", "transparent must be a boolean, got: " + transparent) }
+  if !is_string(style) { raise_error("InputError", "style must be a string, got: " + style) }
+  if !is_bool(cache) { raise_error("InputError", "cache must be a boolean, got: " + cache) }
+  if !is_number(max_tokens) { raise_error("InputError", "max_tokens must be a number, got: " + max_tokens) }
+  if !is_string(thinking) { raise_error("InputError", "thinking must be a string, got: " + thinking) }
+  if !is_string(ext) { raise_error("InputError", "ext must be a string, got: " + ext) }
+  if !includes(exts, ext) { raise_error("InputError", "ext must be one of: " + join(exts, ", ") + ", got: " + ext) }
+  if !is_number(width) { raise_error("InputError", "width must be a number, got: " + width) }
+  if !is_number(height) { raise_error("InputError", "height must be a number, got: " + height) }
+  if !is_string(filename) { raise_error("InputError", "filename must be a string, got: " + filename) }
+  if !is_array(images) { raise_error("InputError", "images must be an array, got: " + images) }
+  for img in images { if !exists(img) { raise_error("InputError", "image file does not exist: " + img) } }
+  if !is_array(videos) { raise_error("InputError", "videos must be an array, got: " + videos) }
+  for vid in videos { if !exists(vid) { raise_error("InputError", "video file does not exist: " + vid) } }
+  if !is_bool(search) { raise_error("InputError", "search must be a boolean, got: " + search) }
+  if !is_number(retries) { raise_error("InputError", "retries must be a number, got: " + retries) }
+  if !is_bool(validate) { raise_error("InputError", "validate must be a boolean, got: " + validate) }
+
+  allow "template" in with {sample_styles}
+  for s in sample_styles {
+    if s.name == style { style = to_json_str(s) }
+    else { style = style }
+  }
+
+  /**
+  * Constructs the formatted user prompt string combining the request text and target output metadata.
+  *
+  * Parameters:
+  * - None. (Captures `promptText`, `width`, `height`, and `filename` from the enclosing `request` scope.)
+  *
+  * Returns:
+  * - A formatted multi-line prompt string containing the user request, canvas width, canvas height, and output filename.
+  *
+  * Notes:
+  * - Uses a Sesi `prompt` block to assemble the final text without manual concatenation.
+  * - The `style` field is automatically resolved using `getAnimationStyle` to ensure a valid animation style string.
+  */
+  fn build_user() {
+    prompt user {"User Request: "promptText"
+Style: "style"
+Width: "width"
+Height: "height"
+Output Filename: "filename"
+Transparent background: "transparent"
+"}
+    return user
+  }
+
+  /**
+  * Expected structured output schema enforced on the AI model response.
+  *
+  * Fields:
+  * - title: String title of the animation.
+  * - canvas_size: String describing the canvas dimensions.
+  * - style: String representing the animation style applied.
+  * - fps: Number representing the target frames per second.
+  * - script: String containing the generated Sesi animation source code.
+  * - frames_directory: String path for intermediate rendered frames.
+  * - gif_path: String output path for the generated GIF if `ext` is `"gif"`.
+  * - video_path: String output path for the generated video if `ext` is one of `"mp4"`, `"webm"`, or `"avi"`.
+  * - details: String describing implementation details of the animation.
+  * - tags: Array of descriptive tag strings.
+  *
+  * Notes:
+  * - Passed directly to `track_structured_model` to validate and shape the model's JSON response.
+  *
+  * Output:
+  * - A schema definition object mapping each expected response property name to its required type string.
+  */
+  let schema = {
+    title: "string",
+    canvas_size: "string",
+    style: "string",
+    fps: "number",
+    script: "string",
+    frames_directory: "string",
+    gif_path: "string",
+    video_path: "string",
+    details: "string",
+    tags: "array"
+  }
+  let defaultUser = build_user()
+  /**
+  * Invokes `track_structured_model` with the configured model options, system instruction, and output schema.
+  *
+  * Parameters:
+  * - msg: The user prompt string to send to the model. Defaults to `defaultUser` from `build_user()`.
+  *
+  * Returns:
+  * - The full structured response object conforming to `schema`.
+  *
+  * Notes:
+  * - Captures `schema`, `model_name`, `max_tokens`, `cache`, `thinking`, `images`, `videos`, and `search` from the enclosing `request` scope.
+  * - Always sets `response: "full"` and uses `animation_instruction()` as the system prompt.
+  */
+  fn generate(msg = defaultUser) {
+    return track_structured_model(msg, schema, {
+        model_name: model_name,
+        system: animation_instruction() | swap("\r", ""),
+        max_tokens: max_tokens,
+        response: "full",
+        cache: cache,
+        thinking: thinking,
+        images: images,
+        videos: videos,
+        search: search
+      }
+    )
+  }
+  show "Generating animation for: '" + promptText + "'..."
+  let response = generate()
+  /**
+  * Writes the generated animation script to a temporary file and runs a check-only Sesi parse/compile pass.
+  *
+  * Parameters:
+  * - None. (Captures `filename` and `response` from the enclosing `request` scope.)
+  *
+  * Returns:
+  * - An object containing `error` (`null` on success or the stringified exception on failure), `response` (the current model response object), and `result` (the return value of `sesi(temp, false, true)` when validation succeeds).
+  *
+  * Notes:
+  * - Uses a timestamped temporary filename prefixed with `temp_<ext>_`.
+  * - Ensures the temporary file is moved to trash via `trash(temp)` inside a `finally` block if it exists.
+  */
+  fn validation() {
+    show "Validating animation script..."
+    let temp = "temp_" + ext + "_" + str(time()) + ".sesi"
+    try {
+      write_file(temp, response.response.script)
+      let check = sesi(temp, false, true)
+      show "Validation check passed."
+      return { error: null, result: check, response: response }
+    } catch (e) { return { error: str(e), response: response } }
+    finally { if exists(temp) { trash(temp) } }
+  }
+  if validate {
+    let result = validation()
+    if !is_null(result.error) {
+      if retries == 0 {
+        raise_error("ValidationError", "Validation failed: " + result.error)
+      } else {
+        let i = 0
+        while i < retries {
+          show "Validation failed: " + result.error + ".\nRetrying animation generation..."
+          response = generate("Fix this concrete error: " + result.error + "\n" + defaultUser)
+          result = validation()
+          if is_null(result.error) { break }
+          i = i + 1
+        }
+        if i == retries { raise_error("ValidationError", "Validation failed after " + str(retries) + " retries: " + result.error) }
+      }
+    } else { return result.response }
+  } else {
+    response.transparent = transparent
+    return response
+  }
+}

@@ -217,6 +217,10 @@ show cheap
 - `gemini-3.5-flash` - No longer selectable; API requests automatically route to `gemini-3.6-flash`.
 - `gemini-2.5-flash` - Deprecated and limited to existing active users. From December 1, 2026, requests will route to `gemini-3.5-flash-lite` and use its pricing.
 
+Sesi calls the Gemini API `v1beta` version by default, which preview models,
+speech, and transcription can require. Set `GOOGLE_GENAI_API_VERSION` to
+override it.
+
 #### Pro Models
 
 - `gemini-3.1-pro-preview` - Preview model for reasoning, coding, and agentic workflows

@@ -585,10 +585,10 @@ export let BUILTINS = {
     example: 'let rand_val = random()\nif rand_val < 0.2 { show "Critical failure trigger" }'
   },
   'raise_error': {
-    signature: 'raise_error(message)',
+    signature: 'raise_error(type, message)',
     source: 'Exception Handling Standard Library',
     description: 'Aborts current execution flow and raises a custom error message exception to be caught in a try-catch block.',
-    example: 'if path == "" { raise_error("Directory path cannot be empty") }'
+    example: 'if path == "" { raise_error("InvalidPath", "Directory path cannot be empty") }'
   },
   'error_type': {
     signature: 'error_type(caught_error)',

@@ -20,7 +20,7 @@ Sesi is a **clean, minimal, side-effect-oriented** scripting language. It is:
 ```sesi
 let name    = "Sesi"
 let retries: number = 3
-let version = 1.9.3-beta
+let version = 1.9.3
 let active  = true
 let missing         // null (uninitialized)
 ```
@@ -341,10 +341,10 @@ Sesi's unique string-composition primitive. Replaces template literals.
 
 ```sesi
 let name = "Ada"
-let ver  = "1.9.3-beta"
+let ver  = "1.9.3"
 
 prompt header {"Welcome to Sesi "ver". Hello, "name}
-// header = "Welcome to Sesi 1.9.3-beta. Hello, Ada"
+// header = "Welcome to Sesi 1.9.3. Hello, Ada"
 
 show header
 write_file("out.txt", header)
@@ -389,7 +389,7 @@ show "Hello, " + name + " version " + str(version)
 
 ```sesi
 export fn add(a, b) { return a + b }
-export let VERSION = "1.9.3-beta"
+export let VERSION = "1.9.3"
 ```
 
 ### Importing — `import` (named)

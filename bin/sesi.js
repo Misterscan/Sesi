@@ -22,7 +22,7 @@ const path = require('path');
 const args = process.argv.slice(2);
 
 const argsHeader = `
-Sesi Programming Language v1.9.3-beta
+Sesi Programming Language v1.9.3
 
 Usage:
   sesi <file> [options] <args>  Run a Sesi program
@@ -110,7 +110,7 @@ function parseArgs(args) {
     const isHelpFlag = arg === 'help' || arg === '-h';
 
     if (arg === '-v' || arg === 'version') {
-      console.log('Sesi v1.9.3-beta');
+      console.log('Sesi v1.9.3');
       process.exit(0);
     } else if (isHelpFlag && i === 0 && !options.file && !options.eval) {
       if (args[i + 1] && !args[i + 1].startsWith('-')) {

@@ -1,0 +1,219 @@
+allow "engine" in with {animation}
+allow "timestamp" in with {format_time, formattedTime}
+
+/**
+  Generates, writes, and executes a Sesi animation script from a text prompt using CLI arguments, interactive console prompts, or an options object, then displays the resulting metadata and file paths.
+
+  Parameters:
+  - request: The text prompt describing the animation to generate. Defaults to `"A beautiful sunrise and sunset mountain landscape."` and can be overridden by `args[0]`.
+  - options: Configuration object supplying fallback defaults for animation generation and output. Supports the following fields:
+    - `ext`: Output video file extension (default: `"mp4"`).
+    - `width`: Output animation width in pixels (default: `512`).
+    - `height`: Output animation height in pixels (default: `512`).
+    - `style`: Animation style for the generated video (default: `"Pixel Art"`).
+    - `transparent`: Boolean flag controlling whether the animation background is transparent (default: `false`).
+    - `filename`: Output media filename (default: `"animation_" + formattedTime() + "." + ext`).
+    - `retries`: Number of repair retry attempts on invalid output (default: `2`).
+    - `validate`: Whether to validate generated output (default: `true`).
+    - `model_name`: AI model identifier used for generation (default: `"gpt-6.2-sol"`).
+    - `thinking`: Thinking/reasoning level for the model (default: `"medium"`).
+    - `search`: Whether to enable live web search grounding (default: `false`).
+    - `cache`: Whether to enable Sesi logic caching (default: `true`).
+    - `max_tokens`: Maximum token limit for the model response (default: `25000`).
+    - `images`: Array of reference image file paths (default: `[]`).
+    - `videos`: Array of reference video file paths (default: `[]`).
+
+  Returns:
+  - The output object returned by the `animation()` engine call, containing metadata and file paths for the generated video.
+
+  Example:
+  ```sesi
+  video_animation(
+    "A glowing neon city skyline with drifting clouds.",
+    {
+      ext: "mp4",
+      width: 1280,
+      height: 720,
+      style: "Pixel Art",
+      filename: "skyline.mp4",
+      model_name: "gpt-6.2-sol",
+      thinking: "medium",
+      max_tokens: 25000,
+      validate: true,
+      cache: true,
+      search: false,
+      retries: 2,
+      images: [],
+      videos: []
+    }
+  )
+  ```
+  Notes:
+  - Reads CLI flags (`--ext`, `--width`, `--height`, `--style`, `--transparent`, `--fname`, `--retries`, `--validate`, `--model`, `--search`, `--cache`, `--max-tokens`, `--thinking`, `--images`, `--videos`) first, then positional `args[]` entries, and finally falls back to interactive `input()` prompts when values are not supplied.
+  - Derives the generated `.sesi` script path by replacing `"." + ext` with `".sesi"` in `filename`, writes `output.response.script` via `write_file()`, and immediately executes it with `sesi(out)`.
+  - Raises `"InvalidArgument"` when positional `--validate`, `--search`, or `--cache` values are neither `"true"` nor `"false"`, and raises `"FileWriteError"` if writing or executing the generated script fails.
+  - Prints `Title:`, `Style:`, `Details:`, `Video Path:`, and `Saved to:` from `output.response` after rendering completes.
+*/
+export fn video_animation(request = "A beautiful sunrise and sunset mountain landscape.", options) {
+  let ext = options.ext || "mp4"
+  let initial = args[0]
+  if starts_with(initial, "--") { initial = input("Enter request: ") }
+  request = initial || request || input("Enter request: ")
+  let width = options.width || 512
+  let height = options.height || 512
+  let style = options.style || "Pixel Art"
+  let transparent = options.transparent || false
+  let filename = options.filename || "animation_" + formattedTime() + "." + ext
+  let retries = options.retries || 2
+  let validate = options.validate || true
+  let model_name = options.model_name || "gpt-6.2-sol"
+  let thinking = options.thinking || "medium"
+  let search = options.search || false
+  let cache = options.cache || true
+  let max_tokens = options.max_tokens || 25000
+  let images = options.images || []
+  let videos = options.videos || []
+
+  if includes(args, "--ext") { ext = args[index_of(args, "--ext") + 1] || ext }
+  else if args[1] { ext = args[1] || ext }
+  else { ext = input("Enter file extension (Default: " + ext + "): ") || ext }
+
+  if includes(args, "--width") { width = args[index_of(args, "--width") + 1] | num || width }
+  else if args[2] | num { width = args[2] | num }
+  else { width = input("Enter width (Default: " + str(width) + "): ") | num || width }
+
+  if includes(args, "--height") { height = args[index_of(args, "--height") + 1] | num || height }
+  else if args[3] | num { height = args[3] | num }
+  else { height = input("Enter height (Default: " + str(height) + "): ") | num || height }
+
+  if includes(args, "--style") { style = args[index_of(args, "--style") + 1] || style }
+  else if args[4] { style = args[4] || style }
+  else { style = input("Enter style (Default: " + style + "): ") || style }
+
+  if includes(args, "--transparent") { transparent = args[index_of(args, "--transparent") + 1] || transparent }
+  else if !is_null(args[5]) {
+    let choice = args[5]
+    if choice == "true" { transparent = true }
+    else if choice == "false" { transparent = false }
+    else { raise_error("InvalidArgument", "Expected 'true' or 'false' for --transparent. Got '" + choice + "'") }
+  } else {
+    transparent = input("Transparent background (true/false) (Default: " + str(transparent) + "): ") || transparent
+    if transparent == "true" { transparent = true }
+    else if transparent == "false" { transparent = false }
+    else { transparent = false }
+  }
+
+  if includes(args, "--fname") { filename = args[index_of(args, "--fname") + 1] || filename }
+  else if args[6] { filename = args[6] || filename }
+  else { filename = input("Enter filename (Default: " + filename + "): ") || filename }
+
+  if includes(args, "--retries") { retries = args[index_of(args, "--retries") + 1] | num || retries }
+  else if args[7] | num { retries = args[7] | num }
+  else { retries = input("Enter number of retries (Default: " + str(retries) + "): ") | num || retries }
+
+  if includes(args, "--validate") { validate = args[index_of(args, "--validate") + 1] || validate }
+  else if !is_null(args[8]) {
+    let choice = args[8]
+    if choice == "true" { validate = true }
+    else if choice == "false" { validate = false }
+    else { raise_error("InvalidArgument", "Expected 'true' or 'false' for --validate. Got '" + choice + "'") }
+  } else {
+    validate = input("Validate (true/false) (Default: " + str(validate) + "): ") || validate
+    if validate == "true" { validate = true }
+    else if validate == "false" { validate = false }
+    else { validate = false }
+  }
+
+  if includes(args, "--model") { model_name = args[index_of(args, "--model") + 1] || model_name }
+  else if args[9] { model_name = args[9] || model_name }
+
+  if includes(args, "--search") { search = args[index_of(args, "--search") + 1] || search }
+  else if !is_null(args[10]) {
+    let choice = args[10]
+    if choice == "true" { search = true }
+    else if choice == "false" { search = false }
+    else { raise_error("InvalidArgument", "Expected 'true' or 'false' for --search. Got '" + choice + "'") }
+  } else {
+    search = input("Search (true/false) (Default: " + str(search) + "): ") || search
+    if search == "true" { search = true }
+    else if search == "false" { search = false }
+    else { search = false }
+  }
+
+  if includes(args, "--cache") { cache = args[index_of(args, "--cache") + 1] || cache }
+  else if !is_null(args[11]) {
+    let choice = args[11]
+    if choice == "true" { cache = true }
+    else if choice == "false" { cache = false }
+    else { raise_error("InvalidArgument", "Expected 'true' or 'false' for --cache. Got '" + choice + "'") }
+  } else {
+    cache = input("Cache (true/false) (Default: " + str(cache) + "): ") || cache
+    if cache == "true" { cache = true }
+    else if cache == "false" { cache = false }
+    else { cache = false }
+  }
+
+  if includes(args, "--max-tokens") { max_tokens = args[index_of(args, "--max-tokens") + 1] | num || max_tokens }
+  else if args[12] | num { max_tokens = args[12] | num || max_tokens }
+  else { max_tokens = input("Enter max tokens (Default: " + str(max_tokens) + "): ") | num || max_tokens }
+
+  if includes(args, "--thinking") { thinking = args[index_of(args, "--thinking") + 1] || thinking }
+  else if args[13] { thinking = args[13] || thinking }
+  else { thinking = input("Enter thinking (Default: " + thinking + "): ") || thinking }
+
+  if includes(args, "--images") { images = args[index_of(args, "--images") + 1] || images; images = [images] }
+  else if !is_null(args[14]) { images = args[14] || images; images = [images] }
+  else {
+    images = input("Enter image path(s) (comma-separated): ")
+    if contains(images, ",") { images = split(images, ",") }
+    if is_null(images) || len(images) == 0 { images = [] }
+  }
+
+  if includes(args, "--videos") { videos = args[index_of(args, "--videos") + 1] || videos; videos = [videos] }
+  else if !is_null(args[15]) { videos = args[15] || videos; videos = [videos] }
+  else {
+    videos = input("Enter video path(s) (comma-separated): ")
+    if contains(videos, ",") { videos = split(videos, ",") }
+    if is_null(videos) || len(videos) == 0 { videos = [] }
+  }
+
+  let output = animation(
+    request,
+    {
+      width: width,
+      height: height,
+      style: style,
+      filename: filename,
+      retries: retries,
+      validate: validate,
+      model_name: model_name,
+      search: search,
+      cache: cache,
+      max_tokens: max_tokens,
+      thinking: thinking,
+      images: images,
+      videos: videos
+    }
+  )
+
+  let out = filename | swap("." + ext, ".sesi")
+  try {
+    write_file(out, output.response.script)
+    let start = time()
+    sesi(out)
+    let end = time()
+    let render_time = format_time(end - start)
+    output.duration = {generation: output.duration, render: "Rendering duration: " + render_time}
+  } catch (e) {
+    let meta = filename | swap(".sesi", ".json")
+    write_file(meta, to_json(output))
+    raise_error("FileWriteError", "Failed to render animation: " + str(e) + "\nSaved output to: " + meta)
+  }
+  show "Render Time:" output.duration.render
+  show "Title:" output.response.title
+  show "Style:" output.response.style
+  show "Details:" output.response.details
+  show "Video Path:" output.response.video_path
+  show "Saved to:" out
+  return output
+}

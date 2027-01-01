@@ -1249,7 +1249,8 @@ export class AIRuntime {
     if (!this._client) {
       try {
         const { GoogleGenAI } = require('@google/genai');
-        this._client = new GoogleGenAI({});
+        // SDK 3.x defaults to v1, which lacks preview models, TTS and transcription.
+        this._client = new GoogleGenAI({ apiVersion: process.env.GOOGLE_GENAI_API_VERSION || 'v1beta' });
       } catch (error: any) {
         throw new Error(
           'Failed to initialize Gemini SDK. Ensure @google/genai is installed ' +

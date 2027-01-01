@@ -82,7 +82,7 @@ fn check_media(filename) {
   - Automatically calculates the new filename by swapping the file extension with `.md`.
   - Catches errors during conversion and returns them as a string.
 */
-fn toMD(filename: string) -> string {
+export fn toMD(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "md"} {filename}
@@ -114,7 +114,7 @@ fn toMD(filename: string) -> string {
   - Swaps the source file extension with `txt`.
   - Captures any thrown exceptions and returns the error representation as a string.
 */
-fn toTxt(filename: string) -> string {
+export fn toTxt(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "txt"} {filename}
@@ -146,7 +146,7 @@ fn toTxt(filename: string) -> string {
   - Resolves target naming by swapping the detected extension to `json`.
   - Safely traps errors inside a `try/catch` block.
 */
-fn toJSON(filename: string) -> string {
+export fn toJSON(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "json"} {filename}
@@ -177,7 +177,7 @@ fn toJSON(filename: string) -> string {
   - Uses `convert(doc)` with `output_type: "html"`.
   - Calculates the output path by replacing the existing extension with `html`.
 */
-fn toHTML(filename: string) -> string {
+export fn toHTML(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "html"} {filename}
@@ -208,7 +208,7 @@ fn toHTML(filename: string) -> string {
   - Uses `convert(doc)` with `output_type: "yaml"`.
   - Modifies the file extension from the original to `yaml`.
 */
-fn toYAML(filename: string) -> string {
+export fn toYAML(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "yaml"} {filename}
@@ -239,7 +239,7 @@ fn toYAML(filename: string) -> string {
   - Uses `convert(doc)` with `output_type: "csv"`.
   - Swaps the original file extension with `csv`.
 */
-fn toCSV(filename: string) -> string {
+export fn toCSV(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "csv"} {filename}
@@ -270,7 +270,7 @@ fn toCSV(filename: string) -> string {
   - Uses `convert(doc)` with `output_type: "tsv"`.
   - Replaces the extension with `tsv`.
 */
-fn toTSV(filename: string) -> string {
+export fn toTSV(filename: string) -> string {
     check(filename)
     try {
         convert(doc) {output_type: "tsv"} {filename}
@@ -301,7 +301,7 @@ fn toTSV(filename: string) -> string {
   - Uses `convert(media)` with `output_type: "svg"`.
   - For raster inputs, wraps the image data into an embedded SVG container.
 */
-fn toSVG(filename: string) -> string {
+export fn toSVG(filename: string) -> string {
     check(filename)
     try {
         convert(media) {output_type: "svg"} {filename}
@@ -333,7 +333,7 @@ fn toSVG(filename: string) -> string {
   - Uses `convert(media)` with `output_type: "png"`.
   - Replaces source extension with `png`.
 */
-fn toPNG(filename: string) -> string {
+export fn toPNG(filename: string) -> string {
     check_media(filename)
     try {
         convert(media) {output_type: "png"} {filename}
@@ -365,7 +365,7 @@ fn toPNG(filename: string) -> string {
   - Uses `convert(media)` with `output_type: "jpg"`.
   - Replaces source extension with `jpg`.
 */
-fn toJPG(filename: string) -> string {
+export fn toJPG(filename: string) -> string {
     check_media(filename)
     try {
         convert(media) {output_type: "jpg"} {filename}
@@ -396,7 +396,7 @@ fn toJPG(filename: string) -> string {
   - Performs media integrity check using `check_media()`.
   - Uses `convert(media)` with `output_type: "webp"`.
 */
-fn toWEBP(filename: string) -> string {
+export fn toWEBP(filename: string) -> string {
     check_media(filename)
     try {
         convert(media) {output_type: "webp"} {filename}
@@ -427,7 +427,7 @@ fn toWEBP(filename: string) -> string {
   - Verifies media with `check_media()`.
   - Uses `convert(media)` with `output_type: "bmp"`.
 */
-fn toBMP(filename: string) -> string {
+export fn toBMP(filename: string) -> string {
     check_media(filename)
     try {
         convert(media) {output_type: "bmp"} {filename}
@@ -458,7 +458,7 @@ fn toBMP(filename: string) -> string {
   - Verifies media with `check_media()`.
   - Invokes `convert(media)` targeting the configured output format.
 */
-fn toTIFF(filename: string) -> string {
+export fn toTIFF(filename: string) -> string {
     check_media(filename)
     try {
         convert(media) {output_type: "tiff"} {filename}
@@ -490,7 +490,7 @@ fn toTIFF(filename: string) -> string {
   - Uses `convert(audio)` with `output_type: "wav"`.
   - Replaces source extension with `wav`.
 */
-fn toWAV(filename: string) -> string {
+export fn toWAV(filename: string) -> string {
     check_media(filename)
     try {
         convert(audio) {output_type: "wav"} {filename}
@@ -522,7 +522,7 @@ fn toWAV(filename: string) -> string {
   - Uses `convert(audio)` with `output_type: "mp3"`.
   - Swaps the original extension to `mp3`.
 */
-fn toMP3(filename: string) -> string {
+export fn toMP3(filename: string) -> string {
     check_media(filename)
     try {
         convert(audio) {output_type: "mp3"} {filename}
@@ -554,7 +554,7 @@ fn toMP3(filename: string) -> string {
   - Uses `convert(audio)` with `output_type: "ogg"`.
   - Swaps the original extension to `ogg`.
 */
-fn toOGG(filename: string) -> string {
+export fn toOGG(filename: string) -> string {
     check_media(filename)
     try {
         convert(audio) {output_type: "ogg"} {filename}
@@ -586,7 +586,7 @@ fn toOGG(filename: string) -> string {
   - Uses `convert(audio)` with `output_type: "flac"`.
   - Swaps the original extension to `flac`.
 */
-fn toFLAC(filename: string) -> string {
+export fn toFLAC(filename: string) -> string {
     check_media(filename)
     try {
         convert(audio) {output_type: "flac"} {filename}

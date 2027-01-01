@@ -4,7 +4,8 @@
 <head>
   <meta charset='UTF-8'>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sesi Support Chatbot | The Future of Programming</title>
+  <title>Sesi Support Chatbot</title>
+  <link rel="icon" type="image/png" href="icon.png">
   <style>
     :root {
       --bg-base: #030811;
@@ -379,13 +380,13 @@
   <div class='container'>
     <header>
       <div class="logo" style="display: flex; align-items: center; gap: 8px;">
-        <img src="favicon.svg" alt="Sesi logo" width="30px" height="30px">
+        <img src="icon.png" alt="Sesi logo" width="30px" height="30px">
         <h1>SESI <span class="glow-text">SUPPORT</span></h1>
       </div>
       <nav style="display: flex; gap: 10px;">
         <div style="font-size: 10px; color: var(--silver-dark); text-align: right;">
           STATUS: <span style="color: var(--accent-green);">ONLINE</span><br>
-          VERSION: 1.9.3-beta
+          VERSION: 1.9.3
         </div>
       </nav>
     </header>
@@ -487,7 +488,7 @@
 
       statusDot.className = 'status-dot loading';
       statusText.innerText = 'Compiling reasoning context...';
-      appendLog("Invoking model('gemini-3.1')...", "COMPILER");
+      appendLog("Invoking model...", "COMPILER");
 
       try {
         const response = await fetch(`http://localhost:8000/chat?q=${encodeURIComponent(query)}&sessionId=${sessionId}`);

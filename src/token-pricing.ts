@@ -125,14 +125,10 @@ const PRICING_RULES: PricingRule[] = [
     source: GEMINI_PRICING_SOURCE,
   },
   {
-    models: ['gemini-3.8-flash'],
-    standard: { inputPerMillion: 0.75, outputPerMillion: 3.75 },
+    models: ['gemini-3.6-flash', 'gemini-3.8-flash'],
+    standard: { inputPerMillion: 1.5, outputPerMillion: 7.5 },
     source: GEMINI_PRICING_SOURCE,
-  },
-  {
-    models: ['gemini-3.6-flash'],
-    standard: { inputPerMillion: 0.75, outputPerMillion: 3.75 },
-    source: GEMINI_PRICING_SOURCE,
+    asOf: '2027-01-01'
   },
   {
     models: ['gemini-3-flash-preview'],
@@ -146,13 +142,15 @@ const PRICING_RULES: PricingRule[] = [
   },
   {
     models: ['gemini-3.8-flash-tts'],
-    standard: { inputPerMillion: 0.5, outputPerMillion: 9 },
+    standard: { inputPerMillion: 1, outputPerMillion: 18 },
     source: GEMINI_PRICING_SOURCE,
+    asOf: '2027-01-01'
   },
   {
     models: ['gemini-3.8-flash-lite-tts'],
-    standard: { inputPerMillion: 0.5, outputPerMillion: 6 },
+    standard: { inputPerMillion: 1, outputPerMillion: 12 },
     source: GEMINI_PRICING_SOURCE,
+    asOf: '2027-01-01'
   },
   {
     models: ['gemini-3.5-transcribe'],

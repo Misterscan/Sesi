@@ -326,6 +326,48 @@ button.on_click(restart)
 
 GUI constructors are `gui_text`, `gui_image`, `gui_button`, `gui_panel`, and `gui_stack`. Controls expose mutable `text`, `source`, `color`, `background`, `width`, `height`, `left`, `top`, `horizontal_alignment`, `vertical_alignment`, `visible`, and `enabled` properties. Width, height, and offsets accept finite numbers or strings such as `"220px"` and `"10%"`; width and height also accept `"auto"`. Horizontal alignment is `"left"`, `"center"`, or `"right"`; vertical alignment is `"top"`, `"center"`, or `"bottom"`. Alignment defaults to the center. Panels and stacks accept controls through `add(control)`.
 
+### Control styles and navigation
+
+Unpositioned focusable controls flow vertically in the center of their parent. Use `scene.gui_theme.spacing` through the scene theme to set their spacing in pixels. Explicit offsets or alignment opt a control out of this flow. A `gui_panel` groups controls. A `gui_stack` arranges its children vertically by default, or horizontally with `orientation: "horizontal"`. Set `spacing` on the stack to change the default 12-pixel gap. Automatic child sizes are measured along the stacking axis.
+
+Set `focusable: true` on controls that should participate in navigation. Call `focus()` to select the first control when a menu opens. Use `blur()` to clear the selection. The read-only properties `focused`, `hovered`, and `pressed` report interaction state.
+
+```sesi
+let play = scene.gui_button("play", {
+  text: "Start run", width: "280px", height: "64px", focusable: true,
+  style: {
+    font_size: 28, color: "#fff5cb", thickness: 0, corner_radius: 18,
+    gradient: ["#56427d", "#261c46"]
+  },
+  focused_style: {color: "#77ffef", outline_color: "#19182e", outline_width: 2},
+  pressed_style: {scale: 0.96},
+  disabled_style: {opacity: 0.5}
+})
+play.on_click(restart)
+play.focus()
+```
+
+Tab and Shift+Tab follow creation order. Arrow keys, the gamepad D-pad, and the left stick use the rendered layout. Navigation skips hidden and disabled controls, including children of hidden or disabled parents. Enter, Space, and gamepad button 0 activate the focused control on release through the same `on_click` handler as a pointer click. Navigation keys used by the GUI are reserved until release. Hide the menu when gameplay resumes.
+
+The writable objects `style`, `focused_style`, `hover_style`, `pressed_style`, and `disabled_style` accept partial styles. Replace a style object to update it. A control can combine focus, hover, and press styling in that order. Disabled controls use the base style and disabled overrides.
+
+Set `scene.gui_theme` to share styles across the scene. Its `style` applies to all controls. The `button`, `text`, `image`, `panel`, and `stack` entries override it by kind. Per-control styles take precedence. Set `wrap: false` to stop at the ends of the navigation order and `motion_ms: 0` to disable scale transitions. The desktop runtime also respects the system preference for reduced motion.
+
+```sesi
+scene.gui_theme = {
+  button: {font_size: 30, font_weight: "600", thickness: 0},
+  focused_style: {marker: "›", color: "#ffe092", font_weight: "700", scale: 1.045},
+  motion_ms: 130, wrap: false
+}
+```
+
+Use `focus_scope: true` on a dialog panel to confine focus and activation to its children while it is visible. The last visible scope takes precedence. Hiding it restores the previous selection if it is still available.
+
+- Use `source` with a registered texture name to display raster artwork on a panel, button, or image. Button text appears above the artwork.
+- Use `background` or a top-to-bottom `gradient` with two or more colors. Panels default to zero border thickness. Set `thickness`, `border_color`, and `corner_radius` for panel and button outlines.
+- Text accepts `font_family`, `font_weight`, `font_size`, `color`, `outline_color`, and `outline_width`.
+- Set `shadow_color`, `shadow_blur`, `shadow_x`, `shadow_y`, `opacity` from 0 to 1, positive `scale`, and `rotation` in radians.
+
 ## Save storage
 
 App-scoped key/value storage is always available:

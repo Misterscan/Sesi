@@ -56,7 +56,7 @@ The generated installer files are written to `releases/`.
 
 **Migration is required for legacy syntax when upgrading to Sesi 1.8.5 or later.** That version replaced `print` with `show`, changed namespace imports from `in with Name` to `in as Name`, and removed `std/json` in favor of built-in JSON functions. If your scripts already use the current syntax, no migration is needed.
 
-Run [migrate.sesi](./migrate.sesi) with **Sesi 1.9.3-beta or later**, which provides the `to_json_str()` function used for compact JSON output. Download or copy the script into your workspace, then run it directly from that workspace:
+Run [migrate.sesi](./migrate.sesi) with **Sesi 1.9.2 or later**, which provides the `to_json_str()` function used for compact JSON output. Download or copy the script into your workspace, then run it directly from that workspace:
 
 ```bash
 # Review proposed changes without overwriting source files
@@ -280,7 +280,7 @@ Structured output allows you to extract structured data natively or via Reasonin
 ### Basic Structured Output
 
 ```sesi
-let rawJson = "{\"projectName\": \"Sesi\", \"version\": \"1.9.3-beta\", \"status\": \"active\"}"
+let rawJson = "{\"projectName\": \"Sesi\", \"version\": \"1.9.3\", \"status\": \"active\"}"
 let analysis = structured_output({projectName: string, version: string, status: string})(rawJson)
 show "Project: " analysis.projectName
 show "Version: " analysis.version
@@ -297,6 +297,9 @@ To use Reasoning features, set up your API key:
 export GEMINI_API_KEY="your-gemini-key-here"
 # Or your OpenAI key
 export OPENAI_API_KEY="your-openai-key-here"
+# or your Anthropic keys
+export ANTHROPIC_API_KEY="your-anthropic-key-here"
+export ANTHROPIC_WORKSPACE_ID="your-anthropic-workspace-id-here"
 ```
 
 Or you can set it up in an `.env` file:
@@ -304,16 +307,18 @@ Or you can set it up in an `.env` file:
 ```env
 GEMINI_API_KEY="your-api-key-here"
 OPENAI_API_KEY="your-openai-key-here"
+ANTHROPIC_API_KEY="your-anthropic-key-here"
+ANTHROPIC_WORKSPACE_ID="your-anthropic-workspace-id-here"
 ```
 
-Get your key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+Get a free Google API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
 
 ### Simple Model Call
 
 Reasoning features allow passing configuration options via a block format before the prompt.
 
 ```sesi
-let response = model("gemini-3-flash-preview") {temperature: 0.8, max_tokens: 1000} {"What is 2 + 2?"}
+let response = model("gemini-3.5-flash-lite") {thinking: "low", max_tokens: 1000} {"What is 2 + 2?"}
 show response
 ```
 
@@ -330,7 +335,7 @@ show "Score: " analysis.score
 Like `model`, the `image` command takes configuration parameters.
 
 ```sesi
-let logo = image("gemini-3.1-flash-image") {ratio: "1:1", size: "512", temperature: 0.3} {"Make a beautiful logo for the word Sesi"}
+let logo = image("gemini-3.1-flash-image") {ratio: "1:1", size: "512"} {"Make a beautiful logo for the word Sesi"}
 "logo.png" | write_image(logo)
 show "Generated image successfully!"
 ```
@@ -339,7 +344,7 @@ show "Generated image successfully!"
 
 ```sesi
 memory chat {"You are helpful."}
-let response = model("gemini-3-flash-preview") {chat "User: Hello!"}
+let response = model("gemini-3.5-flash-lite") {chat "User: Hello!"}
 show response
 chat = chat "Assistant:" response
 ```
@@ -708,7 +713,7 @@ if response == "" {
 - **Use appropriate models**:
   For Gemini, use gemini-3.5-flash-lite for most tasks, gemini-4-neon for complex reasoning, and gemini-helium for balanced use.
   For OpenAI, use gpt-6-luna for most tasks, gpt-6.3-astra for complex reasoning, and gpt-6.2-sol for balanced use.
-  For Anthropic, use claude-haiku-5-5 for most tasks, claude-fable-5-2 for complex reasoning, and claude-sonnet-5-5 for balanced use.
+  For Anthropic, use claude-haiku-5-5 for most tasks, claude-opus-5-6 for complex reasoning, and claude-sonnet-5-6 for balanced use.
 - **Batch operations**: Ask Reasoning to process multiple items in one call instead of looping
 
 ## Next Steps

@@ -27,9 +27,9 @@
   <a href="https://code-with-sesi.netlify.app/">Homepage</a>
 </p>
 
-## ✨ New: Sesi Studio IDE
+## Sesi Studio IDE
 
-We are excited to announce the release of **Sesi Studio**, a high-performance, browser-based IDE built specifically for Sesi developers. It combines the power of VS Code's editor with deep native integration for the Sesi toolchain.
+**Sesi Studio**, a browser-based IDE built specifically for Sesi developers. It combines the power of VS Code's editor with deep native integration for the Sesi toolchain.
 
 - **Pro Editor Features**: Bracket pair colorization, document symbols, and go-to-definition.
 - **Integrated Terminal**: Run Sesi scripts and manage your system directly from the IDE.
@@ -59,13 +59,17 @@ npm install -g sesi
 
 Don't want to install Node.js? Download the standalone executables bundled for Windows, Mac, and Linux directly from our [Downloads page](https://code-with-sesi.netlify.app/downloads). Drop the executable in your system PATH and you're good to go!
 
-For macOS users, Sesi also supports a native PKG installer flow when building from source:
+Sesi also supports a native installer flow when building from source:
 
 ```bash
+# MacOS Installer
 npm run build:mac:installer
+
+# Windows Installer
+npm run build:installer
 ```
 
-This generates installer packages in `releases/` (for available architectures) that install `sesi` to `/usr/local/bin`.
+This generates installer packages in `releases/` (for available architectures) that install `sesi` to `/usr/local/bin` or either `C:\Program Files\Sesi\` or `C:\Windows\Program Files(x86)\Sesi\`.
 
 ### 3. Build from Source (For contributors)
 
@@ -119,12 +123,14 @@ Browser `model()`, `image()`, and `video()` make requests from the page. Set `gl
 the page's `localStorage`. Never place a private server key in a public page.
 
 Provider-backed reasoning needs an API key. Local reasoning with
-`model("local")` needs no API key. To use Gemini, create
+`model("local")` needs no API key. To use provider-backed reasoning, create
 a `.env` file referencing your key where you run your scripts:
 
 ```env
 GEMINI_API_KEY="AIzaSy..."
 OPENAI_API_KEY="sk-......"
+ANTHROPIC_API_KEY="sk-......"
+ANTHROPIC_WORKSPACE_ID="your-workspace-id"
 ```
 
 Then run any program directly:
@@ -270,7 +276,7 @@ show result // 30
 
 // Reasoning-powered code generation
 prompt generateCode {"Write a TypeScript function that reverses a string"}
-let code = model("gemini-3.1-pro-preview") {generateCode}
+let code = model("gemini-helium") {generateCode}
 show code
 ```
 
@@ -330,7 +336,8 @@ const interpreter = new Interpreter(scriptDir, {
 
 ```
 Sesi/
-├── SKILLS.md                        # Workspace context and repo guardrails
+├── .agents/                         # Workspace context and repo guardrails
+│                          
 ├── eslint.config.mjs                # ESLint configuration
 ├── example.js                       # Helper script to run basic examples
 ├── example-ai.js                    # Helper script to run reasoning examples
@@ -338,92 +345,21 @@ Sesi/
 ├── migrate.sesi                     # Migrate legacy Sesi syntax in a workspace
 ├── README.md                        # Project overview
 ├── QUICKSTART.md                    # Getting started guide
+├── GUIDE.md                         # Usage guide for writing Sesi scripts
+├── IMPLEMENTATION_SUMMARY.md        # Implementation overview and design decisions
+├── getting-started/                 # Getting started guides and tutorials
 ├── package.json                     # Dependencies & scripts
 ├── tsconfig.json                    # TypeScript configuration
 ├── dist/                            # Compiled TypeScript output
-│
 ├── src/                             # Source code
-│   ├── types.ts                     # Type definitions & AST nodes (400+ lines)
-│   ├── lexer.ts                     # Tokenization (350+ lines)
-│   ├── parser.ts                    # Recursive descent parser (700+ lines)
-│   ├── compiler.ts                  # AST → Bytecode compiler
-│   ├── chunk.ts                     # Bytecode Chunk & OpCode definitions
-│   ├── vm.ts                        # Bytecode virtual machine
-│   ├── interpreter.ts               # Tree-walking interpreter (fallback, 600+ lines)
-│   ├── builtins.ts                  # Built-in functions (250+ lines)
-│   ├── ai-runtime.ts                # Integrated reasoning integration (120+ lines)
-│   └── index.ts                     # Entry point (30+ lines)
-│
-├── bin/
-│   └── sesi.js                      # CLI executable
-│
+├── bin/                             # CLI executable and scripts
 ├── main/                            # Playgrounds & debugging
 │   └── tests/                       # Additional syntax validation scripts
-│
-├── docs/
-│   ├── CLI.md                       # Comprehensive CLI & Parametric Eval guide
-│   ├── SPECIFICATION.md             # Complete language spec (600+ lines)
-│   ├── ARCHITECTURE.md              # Runtime & system design (400+ lines)
-│   ├── BUILTINS.md                  # Built-in functions reference (450+ lines)
-│   ├── COMPARISON.md                # Language comparison showcase
-│   ├── IMAGE_GENERATION.md          # Image generation guide (>100 lines)
-│   ├── REASONING.md                 # Reasoning and simple logic guide (>500 lines)
-│   └── ROADMAP.md                   # V2-V4+ development plan (400+ lines)
-│
-│
+├── docs/                            # Documentation files
 ├── examples/
 │   ├── main/                        # Core language & systems feature examples
-│   │   ├── 01_hello.sesi            # Hello World
-│   │   ├── 02_variables.sesi        # Variables & operations
-│   │   ├── 03_functions.sesi        # Functions with parameters
-│   │   ├── 04_conditionals.sesi     # If/else control flow
-│   │   ├── 05_loops.sesi            # While, for, for-in loops
-│   │   ├── 06_arrays_objects.sesi   # Collections
-│   │   ├── 07_prompts.sesi          # Prompt blocks composition
-│   │   ├── 09_structured_output.sesi # Type-safe reasoning responses
-│   │   ├── 11_memory_storage.sesi   # Multi-turn stateful reasoning
-│   │   ├── 12_classification.sesi   # Systems classification loop
-│   │   ├── 13_data_pipeline.sesi    # Complete systems pipeline with lazy summaries
-│   │   ├── 16_modules.sesi          # Modules & standard library imports
-│   │   ├── 17_http_client.sesi      # Native HTTP client (web_get/web_send)
-│   │   ├── 18_parallel_requests.sesi # Parallel request concurrency with profiling
-│   │   ├── 19_search_web.sesi       # Built-in search_web integration
-│   │   ├── 21_custom_tools.sesi     # Declaring and using custom tools
-│   │   ├── 23_file_conversion.sesi  # File and format conversions
-│   │   ├── 24_http_handler.sesi     # Native HTTP server request routing
-│   │   ├── 24_http_server.sesi      # Non-blocking native HTTP server
-│   │   ├── 25_webpage_server.sesi   # Native webpage hosting
-│   │   ├── 26_database.sesi         # Embedded document database operations
-│   │   ├── 27_robust_web_db.sesi    # Dynamic database-backed web analytics
-│   │   ├── 29_tool_piping.sesi      # Functional piping operator (|)
-│   │   ├── 30_error_recovery.sesi   # Error retry, backoff, and timeout handling
-│   │   ├── 31_synthesizer.sesi      # Sound/music synthesis & SVG drawing
-│   │   ├── 32_browser_automation.sesi # Headless browser automation with Playwright
-│   │   ├── 33_base64.sesi           # Base64 encoding and string encryption
-│   │   ├── 34_sesi_api.sesi         # SwaggerUI API setup
-│   │   ├── 35_speech_language.sesi  # Speech and language helpers
-│   │   └── 36_regex_media.sesi     # Regex and media processing
-│   │
 │   └── optional/                    # Optional reasoning & advanced AI examples
-│       ├── 08_model_call.sesi       # Basic reasoning model calls
-│       ├── 10_code_generation.sesi  # Code generation logic
-│       ├── 14_folder_explainer.sesi # Workspace directory analyzer
-│       ├── 15_image_generation.sesi # Image generation API
-│       ├── 20_model_aliases.sesi    # Custom model naming aliases
-│       ├── 22_reasoning_plus_custom_tools.sesi # Reasoning composed with custom tools
-│       ├── 28_streaming.sesi        # Real-time response streaming
-│       └── 37_ai_video_generation.sesi # AI video generation workflow
-│
 └── tests/                           # Engine test suite
-    ├── basic.test.ts                # Core parsing & evaluation tests
-    ├── cache.test.ts                # Execution caching tests
-    ├── http.test.ts                 # Web request builtins testing
-    ├── module.test.ts               # Imports & module loading tests
-    ├── parallel.test.ts             # Concurrent execution tests
-    ├── security.test.ts             # Sandbox & guardrail tests
-    ├── test-gemini.ts               # Base model integration test
-    ├── test-gemini2.ts              # Extended model integration test
-    └── workflow.test.ts             # Complex sequence workflows tests
 ```
 
 ## Features
@@ -449,6 +385,7 @@ Build live 3D scenes with mutable Sesi-native handles, fixed-step callbacks, inp
 - `model()` calls with Reasoning provider configuration
 - Native `model("local")` inference through a cached, quantized ONNX model
 - `image()` calls with specific ratio/size generation capabilities
+- `drawing()` calls for generating drawings (either vector SVG or raster PNG) with specific dimensions and other configurable options
 - **Async Polling**: Native looping to auto-resume generation when hitting `MAX_TOKENS` limit
 
 ### System Features ✅

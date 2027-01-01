@@ -10,12 +10,12 @@
     <stop offset="100%" stop-color="#11a4c9ff" stop-opacity="0.15" />
   </linearGradient>
   </defs>
-  <title>Version: 1.9.2</title>
+  <title>Version: 1.9.3</title>
   <rect x="0" y="0" width="139" height="28" fill="url(#surface)" rx="7" />
   <rect x="0" y="0" width="139" height="28" fill="url(#tint)" rx="7" />
   <line x1="74" y1="1" x2="74" y2="27" stroke="#ffffff" stroke-opacity="0.16" />
   <rect x="0.5" y="0.5" width="138" height="27" fill="none" rx="6.5" stroke="#ffffff" stroke-opacity="0.19" />
   <circle cx="85" cy="14" r="3.5" fill="#11a4c9ff" stroke="#ffffff" stroke-opacity="0.44" stroke-width="1" />
   <text x="37" y="18.5" font-size="13" fill="#dbe5f1" font-family="system-ui, -apple-system, sans-serif" font-weight="550" text-anchor="middle">Version</text>
-  <text x="97" y="18.5" font-size="13" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-weight="700">1.9.2</text>
+  <text x="97" y="18.5" font-size="13" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-weight="700">1.9.3</text>
 </svg>

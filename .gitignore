@@ -232,5 +232,9 @@ midi*
 output
 out
 animation/
+!lib/graphics/animation/
 !.github/prompts/
 !.github/prompts/MakeInSesi.prompt.md
+frames/
+runs/
+illustrated-*
