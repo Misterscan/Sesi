@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { aiRuntime } from '../src/ai-runtime';
@@ -38,13 +38,14 @@ async function execute(source: string, engine: 'interpreter' | 'vm') {
 
 async function main() {
   const originalCwd = process.cwd();
-  const directory = mkdtempSync(join(tmpdir(), 'sesi-drawing-options-'));
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'sesi-drawing-options-')));
   const first = join(directory, 'first.png');
   const second = join(directory, 'second.jpg');
   const originalCall = aiRuntime.callModel;
   const originalClient = aiRuntime['_client'];
   const originalPost = aiRuntime['postOpenAIResponses'];
   const originalOpenAIKey = process.env.OPENAI_API_KEY;
+  const originalAnthropicKey = process.env.ANTHROPIC_API_KEY;
   const requests: AIRequest[] = [];
   try {
     writeFileSync(first, 'first image');
@@ -58,8 +59,12 @@ async function main() {
     for (const engine of ['interpreter', 'vm'] as const) {
       const promptCall = 'let brief = "Draw the moon."\nlet source = drawing(brief)';
       delete process.env.OPENAI_API_KEY;
+      delete process.env.ANTHROPIC_API_KEY;
       assert.equal(await execute(promptCall, engine), generated);
       assert.equal(requests.at(-1)?.model, 'gemini-helium');
+      process.env.ANTHROPIC_API_KEY = 'test-anthropic-key';
+      assert.equal(await execute(promptCall, engine), generated);
+      assert.equal(requests.at(-1)?.model, 'claude-sonnet-5-6');
       process.env.OPENAI_API_KEY = 'test-openai-key';
       assert.equal(await execute(promptCall, engine), generated);
       assert.equal(requests.at(-1)?.model, 'gpt-6.2-sol');
@@ -125,6 +130,8 @@ async function main() {
     aiRuntime['postOpenAIResponses'] = originalPost;
     if (originalOpenAIKey === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = originalOpenAIKey;
+    if (originalAnthropicKey === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = originalAnthropicKey;
     process.chdir(originalCwd);
     unlinkSync(first);
     unlinkSync(second);

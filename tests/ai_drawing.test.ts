@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { aiRuntime } from '../src/ai-runtime';
@@ -149,7 +149,7 @@ show sketch("A forest")`;
     }
   }
   const workingDirectory = process.cwd();
-  const tempDirectory = mkdtempSync(join(tmpdir(), 'sesi-drawing-'));
+  const tempDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'sesi-drawing-')));
   const previousCallModel = aiRuntime.callModel;
   const requests: AIRequest[] = [];
   let responseText = '';

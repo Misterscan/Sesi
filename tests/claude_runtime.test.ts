@@ -207,8 +207,21 @@ async function main() {
       assert.deepEqual(readdirSync(directory), []);
       reply = () => new Response(JSON.stringify(message(source, 'max_tokens')));
       const drawingImport = `allow ${JSON.stringify(join(__dirname, '..', 'lib', 'usage.sesi'))} in with {track_drawing}`;
-      await assert.rejects(execute(drawingImport + '\nlet result = track_drawing("Draw", {model_name: "claude-sonnet-5-5", cache: false})', engine, directory), /generation did not complete.*MAX_TOKENS/);
-      assert.equal(last().body.model, 'claude-sonnet-5-5');
+      const beforeDrawing = requests.length;
+      await assert.rejects(execute('let result = drawing("claude-sonnet-5-5") {cache: false} {"Draw"}', engine, directory), /generation did not complete.*MAX_TOKENS/);
+      assert.deepEqual(requests.slice(beforeDrawing).map(request => request.body.model), [
+        'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5',
+      ]);
+      assert.deepEqual(readdirSync(directory), []);
+      const imagePath = join(directory, 'drawing.png');
+      const scriptPath = join(directory, 'drawing.sesi');
+      const recoverySource = source.replace('"drawing.png"', JSON.stringify(imagePath));
+      reply = () => new Response(JSON.stringify(message(recoverySource, 'max_tokens')));
+      await execute(drawingImport + `\nlet result = track_drawing("Draw", {model_name: "claude-sonnet-5-5", cache: false, filename: ${JSON.stringify(imagePath)}})`, engine, directory);
+      assert.equal(readFileSync(scriptPath, 'utf8'), recoverySource);
+      assert.equal(readFileSync(imagePath).subarray(1, 4).toString(), 'PNG');
+      unlinkSync(scriptPath);
+      unlinkSync(imagePath);
       assert.deepEqual(readdirSync(directory), []);
       await assert.rejects(execute('let picture = image("claude-sonnet-5-5") {"image"}', engine, directory), /does not support image/);
     }

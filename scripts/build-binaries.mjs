@@ -32,7 +32,12 @@ function stageNativeRuntime(targets) {
         const packed = JSON.parse(execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm',
           ['pack', `${name}@${version}`, '--ignore-scripts', '--json', '--pack-destination', temporary],
           { cwd: repoRoot, encoding: 'utf8', shell: process.platform === 'win32' }));
-        const archive = path.join(temporary, path.basename(packed[0].filename));
+        // npm 11 returns an array. npm 12 keys the results by package name.
+        const metadata = Array.isArray(packed) ? packed[0] : packed?.[name];
+        if (!metadata?.filename) {
+          throw new Error(`npm pack did not report an archive for ${name}@${version}`);
+        }
+        const archive = path.join(temporary, path.basename(metadata.filename));
         const extracted = path.join(temporary, 'extracted');
         fs.mkdirSync(extracted);
         execFileSync('tar', ['-xzf', archive, '-C', extracted, '--strip-components=1']);
